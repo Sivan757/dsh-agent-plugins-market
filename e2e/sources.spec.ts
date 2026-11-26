@@ -32,6 +32,11 @@ test('the source editor adds a local source, lists its suite, then removes it', 
     await added.locator('xpath=..').getByRole('button', { name: '×' }).click()
     const confirm = market.page.getByRole('dialog', { name: /^Remove source/ })
     await expect(confirm).toBeVisible()
+    // A confirmation is a question, not a document: it keeps the small frame
+    // instead of inheriting the settings-sized one with its empty height.
+    const confirmBox = await confirm.boundingBox()
+    expect(confirmBox?.width ?? 0).toBeLessThan(520)
+    expect(confirmBox?.height ?? 0).toBeLessThan(400)
     await confirm.getByRole('button', { name: 'Delete' }).click()
     await expect(confirm).toBeHidden()
     await expect(added).toBeHidden()

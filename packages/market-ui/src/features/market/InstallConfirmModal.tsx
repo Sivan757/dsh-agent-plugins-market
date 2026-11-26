@@ -51,6 +51,10 @@ export function InstallConfirmModal(props: InstallConfirmModalProps): ReactNode 
     title: t('installConfirmTitle'),
     description: t('installConfirmDesc'),
     closeLabel: t('cancel'),
+    // The confirmation is a short form of facts: medium width, content height,
+    // outside the settings frame the workspace rides.
+    size: 'md',
+    frame: false,
     actions: [
       h(Button, { key: 'cancel', variant: 'ghost', disabled: busy, onClick: props.onClose }, t('cancel')),
       h(

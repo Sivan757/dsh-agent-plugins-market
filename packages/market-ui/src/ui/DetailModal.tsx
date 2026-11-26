@@ -114,6 +114,13 @@ export function DetailModal(
   props: ComponentProps<typeof Modal> & {
     size?: DetailSize
     height?: DetailHeight
+    /**
+     * Whether the settings-sized frame reaches this dialog. A resource detail
+     * opened from the preset manager rides that frame; a one-sentence
+     * confirmation opts out, because a question about a delete is not a
+     * document to read and should not carry the frame's empty height.
+     */
+    frame?: boolean
     /** The dialog's actions, in reading order; they render as one right-aligned row. */
     actions?: ReactNode
     /** A failed save or refused request, reported under the title. */
@@ -124,9 +131,10 @@ export function DetailModal(
   const settingsFrame = useContext(SettingsFrame)
   // A detail opened from the preset manager rides the manager's frame: its own
   // width and height are the frame's, not a second size chosen at random.
-  const { size: sizeProp, height: heightProp, actions, alert, ...modal } = props
-  const size: DetailSize = settingsFrame ? 'lg' : (sizeProp ?? 'lg')
-  const height: DetailHeight = settingsFrame ? 'frame' : (heightProp ?? 'auto')
+  const { size: sizeProp, height: heightProp, frame: frameProp, actions, alert, ...modal } = props
+  const inFrame = settingsFrame !== null && frameProp !== false
+  const size: DetailSize = inFrame ? 'lg' : (sizeProp ?? 'lg')
+  const height: DetailHeight = inFrame ? 'frame' : (heightProp ?? 'auto')
   // A dialog with no description keeps only the header's own 12px under the
   // title: the host's body margin assumes a sentence sits between the two.
   const compactTop = modal.description === undefined || modal.description === '' ? ` ${css.compactTop}` : ''

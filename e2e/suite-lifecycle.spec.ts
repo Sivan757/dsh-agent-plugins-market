@@ -17,6 +17,11 @@ test('installs the seeded suite, lists its skill, then uninstalls it', async ({ 
     await card.getByRole('button', { name: 'Install', exact: true }).click()
     const confirm = market.page.getByRole('dialog', { name: 'Confirm install' })
     await expect(confirm).toBeVisible()
+    // The facts fit a medium, content-height frame; the confirmation is not a
+    // settings-sized document.
+    const confirmBox = await confirm.boundingBox()
+    expect(confirmBox?.width ?? 0).toBeLessThan(700)
+    expect(confirmBox?.height ?? 0).toBeLessThan(520)
     await confirm.getByRole('button', { name: 'Install', exact: true }).click()
     await expect(confirm).toBeHidden()
     await expect(card).toHaveAttribute('data-resource-state', 'active')

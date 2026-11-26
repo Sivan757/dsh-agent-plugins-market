@@ -514,6 +514,10 @@ export function MarketSection({ t, mode = 'settings' }: MarketSectionProps): Rea
             title: t('removeSourceConfirmTitle', { sourceId: confirm.sourceId }),
             closeLabel: t('cancel'),
             description: t('removeSourceConfirmDesc'),
+            // One question and one checkbox: the small frame, and never the
+            // settings-sized frame a resource detail rides.
+            size: 'sm',
+            frame: false,
             actions: [
               h(Button, { key: 'cancel', variant: 'ghost', disabled: busy !== undefined, onClick: () => setConfirm(undefined) }, t('cancel')),
               h(

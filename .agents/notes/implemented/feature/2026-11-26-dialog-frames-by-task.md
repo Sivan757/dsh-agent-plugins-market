@@ -15,6 +15,7 @@ Two smaller exceptions pointed at the same gap. The preset manager was a hard-co
 - **The preset manager stops being an off-scale exception.** It is `lg` plus `frame`: 880px wide, 800px tall, and the details it opens ride that frame instead of choosing their own size.
 - **The suggestion dialog is `md` plus `short`.** The purpose field spans a 640px dialog instead of the viewport, and the reserved rows area holds its place before the answer: it shows one line about what will land there, the same 640x480 frame stays when the answer arrives or is cleared, and the list takes the space the frame leaves instead of a guessed pixel height.
 - **Editors pick the frame their work needs.** The server editor is `md` plus `regular`; ordinary detail and editor dialogs keep `lg` plus `auto`.
+- **Confirmations opt out of the settings frame.** The settings-sized wrapper reaches every dialog inside the workspace, including resource details. A delete question is not a document, so `DetailModal` gained a `frame` flag: a confirmation passes `frame: false`, renders `sm` with content height, and never inherits the 800px frame. The shared `ConfirmModal` is `sm`; the source removal and install confirmations declare their own small or medium frame.
 
 ## Alternatives considered
 
@@ -30,3 +31,4 @@ Two smaller exceptions pointed at the same gap. The preset manager was a hard-co
 - Fixed frames need the content to fill them; `DetailModal` marks them with `fixedHeight`, and a form inside one grows to take the room its frame leaves.
 - The preset manager and the details it opens share one 880x800 frame; a nested detail can no longer choose a different width.
 - The 80%-of-overlay height is gone: a fixed tier is a size, not a share of whatever the reader's window happens to be.
+- A one-sentence confirmation stays question-sized even inside the settings frame: the frame flag is the one place a dialog can opt out of its owner's size.
