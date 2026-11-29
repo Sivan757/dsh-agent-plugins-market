@@ -25,10 +25,11 @@ Status: implemented
 ## Related
 
 - [Resolve the alignment baseline from the prerelease candidate line](../process/2026-09-23-next-channel-baseline.md) 记录了更早的「只看 `next`」规则；本 Note 取代它的单 tag 默认，但把 `next` 保留为候选 tag 之一。
+- [Move the host baseline to 0.2.3-alpha.3](../process/2026-11-29-host-0.2.3-alpha.3.zh.md) 部分取代了上文的基线与 vendor 坐标；套件设计与证据结构不变。
 
 ## Consequences
 
 - 一条用例通过，意味着用户能在真实宿主里完成那个操作，包括市场周边宿主自己的设置页与插件页。
 - 扫描、路由、挂载、MCP 桥、翻译引擎与 hook 事件表不再有自动化测试。它们改为在宿主里手工验证，推送前的证据表也这样写。
 - 机器上第一次 `pnpm run test` 需要联网安装宿主 CLI 与一个 profile，之后缓存在 `node_modules/.cache/e2e`，后续启动只需数秒。宿主 engines 要求 Node `^24.22.3 || >=26.13.1`。
-- desktop profile 链接本仓库时 app 仍跑 `0.2.2-rc.5`，而本插件现在要求 `0.2.3-alpha.2`。app 升到 alpha 线、或把 desktop profile 换回已发布的稳定包之后，链接的插件才恢复可用。
+- desktop profile 链接本仓库时 app 仍跑 `0.2.2-rc.5`，而本插件现在要求 `0.2.3-alpha.3`。app 升到 alpha 线、或把 desktop profile 换回已发布的稳定包之后，链接的插件才恢复可用。

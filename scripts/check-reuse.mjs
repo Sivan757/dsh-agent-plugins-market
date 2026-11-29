@@ -213,7 +213,12 @@ function collectExportedNames(packageDir, subpath) {
     }
     text = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
     for (const match of text.matchAll(/export\s+\*\s+from\s+'([^']+)'/g)) {
-      const base = resolve(file, '..', match[1]).replace(/\.d\.ts$/, '')
+      // The host's declaration files may name a source-style '.ts' specifier
+      // (alpha.3's client-store re-exports from './client/index.ts'), so strip
+      // either the declaration suffix or the runtime suffix before probing.
+      const base = resolve(file, '..', match[1])
+        .replace(/\.d\.(ts|cts|mts)$/, '')
+        .replace(/\.(ts|cts|mts)$/, '')
       walkDts(base + '.d.ts')
       walkDts(base + '.d.cts')
       walkDts(base + '.d.mts')
@@ -473,16 +478,19 @@ async function selfTest() {
         "import type { TypeAlias } from './real.d.ts';",
         'export type { TypeAlias as RenamedAlias };',
         "export * from './leaf.d.ts';",
+        "export * from './leaf-ts.ts';",
         'export declare const DeclaredConst: string;',
         'export interface DeclaredInterface {}'
       ].join('\n')
     )
     writeFileSync(join(tmp, 'lib', 'types', 'real.d.ts'), 'export const RealName = 1\nexport type TypeAlias = number\n')
     writeFileSync(join(tmp, 'lib', 'types', 'leaf.d.ts'), 'export interface LeafName {}\n')
+    writeFileSync(join(tmp, 'lib', 'types', 'leaf-ts.d.ts'), 'export interface LeafFromTsName {}\n')
     const names = collectExportedNames(tmp, '.')
     assert(names.has('RealName'), 'collectExportedNames reads named re-exports')
     assert(names.has('RenamedAlias'), 'collectExportedNames reads renamed type exports')
     assert(names.has('LeafName'), 'collectExportedNames follows export * chains')
+    assert(names.has('LeafFromTsName'), 'collectExportedNames follows a .ts re-export to its .d.ts')
     assert(names.has('DeclaredConst') && names.has('DeclaredInterface'), 'collectExportedNames reads local declarations')
     assert(!names.has('FakeName'), 'collectExportedNames ignores names inside comments')
   } finally {

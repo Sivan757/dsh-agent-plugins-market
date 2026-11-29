@@ -27,10 +27,11 @@ The repository carried 302 Vitest files across the eight package test trees. The
 - [Resolve the alignment baseline from the prerelease candidate line](../process/2026-09-23-next-channel-baseline.md) records the earlier `next`-only rule; this note supersedes its single-tag default while keeping `next` among the candidate tags.
 - [Typecheck the suites, lint them with types, and run the checks where development stops](../../archived/testing/2026-09-12-test-typecheck-projects.md) is archived: the test projects it added are gone, and the typed-lint decision it recorded now covers the server, client and Playwright projects.
 - [Tests live beside their packages](../../archived/architecture/2026-10-11-tests-live-beside-their-packages.md) is archived: no package carries a test tree now. Its schema relocation under `market-catalog/schemas/` still holds.
+- [Move the host baseline to 0.2.3-alpha.3](../process/2026-11-29-host-0.2.3-alpha.3.md) partially supersedes the baseline and vendor coordinates recorded above; the suite design and evidence structure stand.
 
 ## Consequences
 
 - A passing spec means a user can perform that gesture in a booted host, including the host's own settings and plugin pages around the market.
 - Scanning, routes, mounts, the MCP bridge, the translation engine and the hook event table no longer have an automated test. They are verified through the host by hand, and the pre-push evidence map says so.
 - The first `pnpm run test` on a machine installs the host CLI and a profile (network), then caches both under `node_modules/.cache/e2e`; later runs boot in seconds. The host's engines require Node `^24.22.3 || >=26.13.1`.
-- The desktop profile links this checkout while its app runs `0.2.2-rc.5`, and this plugin now requires `0.2.3-alpha.2`. The linked plugin works again when the app moves to the alpha line, or the desktop profile returns to a published stable package.
+- The desktop profile links this checkout while its app runs `0.2.2-rc.5`, and this plugin now requires `0.2.3-alpha.3`. The linked plugin works again when the app moves to the alpha line, or the desktop profile returns to a published stable package.
