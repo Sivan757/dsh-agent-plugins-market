@@ -23,24 +23,31 @@ updates:
       # every other mirror stale and fail the gate. Packages whose peer and dev
       # entries move together, such as @deepseek-ai/cordis, stay eligible.
       - dependency-name: '@deepseek-ai/dsh-*'
-      # The DSH host pins React 18 (dsh-client-ui-* peers: ^18.2.0) and the
-      # client bundle consumes the host's runtime — follow the host, not upstream.
+      # The host line pins React 19 and the client bundle consumes the host's
+      # runtime — follow the host, not upstream.
       - dependency-name: 'react'
-        versions: ['>=19']
+        versions: ['>=20']
       - dependency-name: 'react-dom'
-        versions: ['>=19']
+        versions: ['>=20']
       - dependency-name: '@types/react'
-        versions: ['>=19']
+        versions: ['>=20']
       - dependency-name: '@types/react-dom'
-        versions: ['>=19']
-      # TypeScript 6 drops ambient node types (TS2591 across src/) — a real
-      # migration with a tsconfig change, not a routine bump.
+        versions: ['>=20']
+      # TypeScript 6 is the host's compiler; hold the line until the host moves.
       - dependency-name: 'typescript'
-        versions: ['>=6']
-      # `engines` starts at Node 22, so newer types would type-check APIs the
-      # shipped runtime does not have.
+        versions: ['>=7']
+      # The host toolchain pins @types/node 22.20.1; newer types would describe
+      # APIs the shipped runtime does not target.
       - dependency-name: '@types/node'
         versions: ['>=23']
+      # The host lock resolves tsdown 0.22.2 and Playwright 1.61.1; these move
+      # with the host baseline, not upstream.
+      - dependency-name: 'tsdown'
+        versions: ['>=0.23']
+      - dependency-name: '@tsdown/css'
+        versions: ['>=0.23']
+      - dependency-name: '@playwright/test'
+        versions: ['>=1.62']
 
   - package-ecosystem: github-actions
     directory: '/'

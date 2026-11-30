@@ -32,12 +32,12 @@ Issue、PR 和文档均可使用英文或简体中文。为了方便审查，如
 
 ### Requirements / 环境要求
 
-- Node.js 22 or later
+- Node.js 24.22.3 or a 26.13.1+ release
 - pnpm (the repository uses a pnpm workspace)
 - Git
 - DeepSeek Harness dependencies are installed from the checked-in lockfile
 
-- Node.js 22 或更高版本
+- Node.js 24.22.3 或 26.13.1 及以后版本
 - pnpm（仓库使用 pnpm workspace）
 - Git
 - DeepSeek Harness 依赖通过仓库锁文件安装

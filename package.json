@@ -70,9 +70,9 @@
     }
   },
   "engines": {
-    "node": ">=22"
+    "node": "^24.22.3 || >=26.13.1"
   },
-  "packageManager": "pnpm@11.17.0",
+  "packageManager": "pnpm@11.28.5",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -210,19 +210,19 @@
     "@deepseek-ai/dsh-tools": "0.2.3-alpha.3",
     "@deepseek-ai/dsh-util-workspace-path": "0.2.3-alpha.3",
     "@eslint/js": "^10.0.1",
-    "@playwright/test": "^1.65.1",
-    "@tsdown/css": "^0.22.2",
+    "@playwright/test": "1.61.1",
+    "@tsdown/css": "0.22.2",
     "@types/mdast": "^4.0.4",
-    "@types/node": "^22.20.1",
-    "@types/react": "~19.3.2",
-    "@types/react-dom": "~19.3.0",
+    "@types/node": "22.20.1",
+    "@types/react": "19.3.2",
+    "@types/react-dom": "19.3.0",
     "dependency-cruiser": "^18.4.0",
     "eslint": "^10.11.0",
     "prettier": "^3.9.6",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "tsdown": "^0.22.2",
-    "typescript": "^6.0.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tsdown": "0.22.2",
+    "typescript": "6.0.3",
     "typescript-eslint": "^8.67.0"
   },
   "publishConfig": {
