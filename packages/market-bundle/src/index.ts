@@ -516,7 +516,7 @@ export async function apply(
   const listRoles = sessionExtensions.roles
 
   ctx.inject(['tools', 'llm', 'subagents', 'agents', 'systemPrompt'], hostCtx => {
-    hostCtx.effect(() => mountAgentRoleTool(hostCtx, listRoles), 'dsh-agent-plugins-market: agent role routing')
+    hostCtx.effect(() => mountAgentRoleTool(hostCtx, listRoles, { extensionPresets: () => sessionExtensions.rolePresets() }), 'dsh-agent-plugins-market: agent role routing')
   })
 
   // The output-style section is per agent: a selection belongs to a workspace,

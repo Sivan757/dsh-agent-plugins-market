@@ -1,6 +1,7 @@
 /** Execute user and installed-suite agent cards through the host subagent service. */
 import { readFile } from 'node:fs/promises'
 import type { Context } from '@deepseek-ai/cordis'
+import type { ExtensionSelection } from '../../../../market-contracts/src/contracts/extension-presets.js'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { mountSubagentCatalog, type SubagentCatalogEntry } from './subagent-catalog.js'
 import { isAbsentPath } from '../../application/fs-probe.js'
@@ -56,6 +57,14 @@ export interface AgentRoleHost {
    * view.
    */
   roleComposition: RoleChildComposition
+  /** Optional session extension-preset resolver/reserver for role-scoped capabilities. */
+  extensionPresets?: AgentRolePresetScope
+}
+
+/** Minimal extension-preset seam used by role delegation to scope a child's capabilities. */
+export interface AgentRolePresetScope {
+  resolvePreset(workspace: string, selector: string): Promise<ExtensionSelection>
+  reserveChildSelection(childId: string, selection: ExtensionSelection): () => void
 }
 
 /**
@@ -345,6 +354,15 @@ export async function executeAgentRole(
   if (composition !== undefined) {
     composition.requirePersistence(agentName)
   }
+  let roleSelection: ExtensionSelection | undefined
+  if (policy.extensionPreset !== undefined) {
+    const cwd = sessionCwd(parent)
+    if (host.extensionPresets === undefined || cwd === undefined) {
+      throw new Error(`agent "${agentName}" declares extension_preset "${policy.extensionPreset}" but session extension presets are unavailable`)
+    }
+    roleSelection = await host.extensionPresets.resolvePreset(cwd, policy.extensionPreset)
+    signal.throwIfAborted()
+  }
   const request: AgentRoleDelegation = {
     prompt: [{ type: 'text', text: prompt }],
     parent,
@@ -353,6 +371,7 @@ export async function executeAgentRole(
     ...(agentOptions === undefined ? {} : { agentOptions })
   }
   composition?.reserve(childId, { roleId: entry.name, role: agentName, persona: policy.content })
+  const releaseSelection = roleSelection === undefined ? undefined : host.extensionPresets?.reserveChildSelection(childId, roleSelection)
   // The composition is keyed by the reserved id, so the host must publish that
   // id. The older line's one-shot start allocates its own identity, which is why
   // the guard is scoped to the channel that composes.
@@ -390,6 +409,7 @@ export async function executeAgentRole(
     }
   } catch (error) {
     // A call that fails before or after the start leaves no reservation behind.
+    releaseSelection?.()
     composition?.release(childId)
     throw error
   }
@@ -425,7 +445,11 @@ export function roleSnapshot(observation: AgentRoleObservation): AgentRoleSnapsh
   return Array.isArray(observation) ? { entries: observation, complete: true } : observation
 }
 
-export function mountAgentRoleTool(ctx: Context, listRoles: (parent?: unknown) => Promise<AgentRoleObservation>): () => void {
+export function mountAgentRoleTool(
+  ctx: Context,
+  listRoles: (parent?: unknown) => Promise<AgentRoleObservation>,
+  options?: { extensionPresets?: () => AgentRolePresetScope | undefined }
+): () => void {
   const surface = ctx as unknown as AgentRoleHost
   // The role-instruction composition is this mount's own effect: one reservation
   // map and one `agent/created` subscription per mounted role tool. Reads stay
@@ -440,6 +464,9 @@ export function mountAgentRoleTool(ctx: Context, listRoles: (parent?: unknown) =
     },
     get subagents() {
       return surface.subagents
+    },
+    get extensionPresets() {
+      return options?.extensionPresets?.()
     },
     roleComposition: composition
   }
