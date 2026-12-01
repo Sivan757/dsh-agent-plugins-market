@@ -23,12 +23,10 @@ Two cases, and only two. A module the walk cannot follow, such as a file the hos
 ## Ledger
 
 | module | reason |
-| --- | --- |
-| `packages/market-bundle/src/application/server-config.ts` | Read only by `test/integration/server-config.test.ts`. The route path stopped importing it; the wired behaviour lives in the server-config route group. |
-| `packages/market-runtime/src/application/state/surface-toggles.ts` | Read only by `resource-window-state.test.ts` and `surface-toggles.test.ts`. The runtime keeps surface state through the host settings document instead. |
+| ------ | ------ |
 
-## Why two are recorded instead of deleted
+## Why this page is empty
 
-Both are still covered by a passing test. Deleting them retires behaviour a test asserts, which is a decision rather than an audit cleanup. The resource-window surface that shared this page was retired on request: its four files, its integration test and 74 locale lines are gone, so the rows for it are gone too.
+Every module under `packages/*/src` is reachable from its package entry. A row is the exception, so an empty table is the healthy state.
 
 Part of `check:refactor`; [the gate map](gate-map.md) lists what every member protects and what none of them can see.
