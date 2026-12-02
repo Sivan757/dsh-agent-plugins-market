@@ -205,11 +205,16 @@ function routingRows(t: Translate, metadata: Record<string, unknown>): ReactNode
   const snake = typeof metadata['reasoning_effort'] === 'string' ? metadata['reasoning_effort'] : undefined
   const camel = typeof metadata['reasoningEffort'] === 'string' ? metadata['reasoningEffort'] : undefined
   const reasoning = snake ?? camel
+  const presetSnake = typeof metadata['extension_preset'] === 'string' ? metadata['extension_preset'].trim() : undefined
+  const presetCamel = typeof metadata['extensionPreset'] === 'string' ? metadata['extensionPreset'].trim() : undefined
+  const extensionPreset = presetSnake || presetCamel || undefined
+  const presetLabel = extensionPreset === undefined ? t('personaExtensionPresetInherit') : extensionPreset === 'none' ? t('personaExtensionPresetNone') : extensionPreset
   const tools = Array.isArray(metadata['tools']) ? metadata['tools'].map(tool => String(tool)).join(', ') : typeof metadata['tools'] === 'string' ? metadata['tools'] : undefined
   return [
     kvCell(t('personaProvider'), provider ?? t('personaInherit'), true, 'provider'),
     kvCell(t('personaModel'), model ?? t('personaInherit'), true, 'model'),
     kvCell(t('personaReasoningEffort'), reasoning ?? t('personaEffortAutomatic'), true, 'reasoning'),
+    kvCell(t('personaExtensionPreset'), presetLabel, true, 'extensionPreset'),
     tools === undefined ? null : kvCell(t('detailToolsLabel'), tools, true, 'tools')
   ]
 }

@@ -3,7 +3,7 @@ import type { Translate } from '../i18n.js'
 import { fetchModelCatalog } from '../api.js'
 import type { ModelCatalogPayload } from '../../../market-contracts/src/contracts/market.js'
 import formCss from './form.module.css'
-import { readRoleFields, updateFrontmatter, updateRoleReasoning } from './frontmatter.js'
+import { readRoleFields, updateFrontmatter, updateRoleExtensionPreset, updateRoleReasoning } from './frontmatter.js'
 
 /** Structured controls edit the same frontmatter as the raw Markdown editor. */
 export function RoleMetadataFields(props: { text: string; onChange: (text: string) => void; t: Translate; disabled?: boolean }): ReactNode {
@@ -151,6 +151,19 @@ function RoleFields(props: { text: string; onChange: (text: string) => void; t: 
           )
         )
       )
+    ),
+    h(
+      'label',
+      { className: formCss.field },
+      h('span', null, t('personaExtensionPreset')),
+      h('input', {
+        type: 'text',
+        'aria-label': t('personaExtensionPreset'),
+        value: fields.extensionPreset,
+        placeholder: t('personaExtensionPresetPlaceholder'),
+        disabled: props.disabled,
+        onChange: (event: { target: HTMLInputElement }) => props.onChange(updateRoleExtensionPreset(props.text, event.target.value))
+      })
     ),
     providerError || modelError || effortError === route
       ? h(

@@ -112,6 +112,8 @@ export class ExtensionRuntime implements ExtensionRouteService {
   /** Per-agent read sequence: a slow earlier response must not overwrite a newer inventory. */
   private readonly reads = new Map<Agent, number>()
   private readonly targets = new Map<Agent, ExtensionSelection>()
+  /** Role-scoped selections reserved for newly spawned children before `agent/created`. */
+  private readonly reservedChildSelections = new Map<string, ExtensionSelection>()
   /** Retries armed for an agent whose refresh could not finish yet. */
   private readonly retries = new Map<Agent, ReturnType<typeof setTimeout>>()
   private readonly retryAttempts = new Map<Agent, number>()
@@ -575,7 +577,39 @@ export class ExtensionRuntime implements ExtensionRouteService {
       return undefined
     }
   }
+  /**
+   * Resolve a role card's `extension_preset` selector for a workspace before spawning the child.
+   *
+   * `none` yields a frozen empty selection (zero managed extensions). Any other value matches a
+   * saved preset by exact id first, then by unique exact name; missing or ambiguous names fail closed.
+   */
+  async resolveRolePreset(workspace: string, selector: string): Promise<ExtensionSelection> {
+    const trimmed = selector.trim()
+    if (trimmed === 'none') return { ...captureExtensionSelection(null, []), frozen: true }
+    const library = await this.store.read(workspace)
+    const byId = library.presets.find(row => row.id === trimmed)
+    if (byId !== undefined) return captureExtensionSelection(byId, [])
+    const byName = library.presets.filter(row => row.name === trimmed)
+    if (byName.length === 1 && byName[0] !== undefined) return captureExtensionSelection(byName[0], [])
+    if (byName.length > 1) {
+      throw new ExtensionPresetError('preset-name-conflict', `extension preset "${trimmed}" matches multiple presets; reference it by id`)
+    }
+    throw new ExtensionPresetError('preset-not-found', `extension preset "${trimmed}" not found`)
+  }
+  /** Reserve a role-scoped selection for a child id until `initialSelection` consumes it. */
+  reserveChildSelection(childId: string, selection: ExtensionSelection): () => void {
+    this.reservedChildSelections.set(childId, selection)
+    return () => {
+      this.reservedChildSelections.delete(childId)
+    }
+  }
   private async initialSelection(agent: Agent, source?: string): Promise<ExtensionSelection> {
+    const reserved = this.reservedChildSelections.get(agent.id)
+    if (reserved !== undefined) {
+      this.reservedChildSelections.delete(agent.id)
+      if (reserved.presetId !== null) await this.applyStyleOf(agent, reserved.enabledIds)
+      return reserved
+    }
     // A child session follows the session that started it. The workspace
     // default is the answer for a session nobody chose anything for.
     const inherited = this.inheritedSelection(agent)
@@ -803,6 +837,7 @@ export class ExtensionRuntime implements ExtensionRouteService {
     await this.state.dispose()
     this.resources.clear()
     this.targets.clear()
+    this.reservedChildSelections.clear()
     this.stale.clear()
     this.reads.clear()
     this.registeredIds.clear()

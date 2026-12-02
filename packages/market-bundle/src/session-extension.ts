@@ -88,6 +88,12 @@ interface SessionExtensions {
   refresh(): Promise<void> | undefined
   commandRegistrations(): ReturnType<ScopedExtensionContributors['registrations']>
   roles: (parent?: unknown) => Promise<{ entries: Awaited<ReturnType<typeof projectAgentRoles>>; complete: boolean }>
+  rolePresets():
+    | {
+        resolvePreset(workspace: string, selector: string): Promise<ExtensionSelection>
+        reserveChildSelection(childId: string, selection: ExtensionSelection): () => void
+      }
+    | undefined
   session(): SuiteRouteSessionResolver | undefined
 }
 
@@ -456,6 +462,14 @@ export function createSessionExtensions({ ctx, dataRoot, runtime, hostLocale, in
     refresh: (): Promise<void> | undefined => extensionPresets?.refreshAll(),
     commandRegistrations: () => scopedContributors?.registrations() ?? [],
     roles: (parent?: unknown) => listRoles(parent),
+    rolePresets: () => {
+      const active = extensionPresets
+      if (active === undefined) return undefined
+      return {
+        resolvePreset: (workspace: string, selector: string) => active.resolveRolePreset(workspace, selector),
+        reserveChildSelection: (childId: string, selection: ExtensionSelection) => active.reserveChildSelection(childId, selection)
+      }
+    },
     session: (): SuiteRouteSessionResolver | undefined => suiteSession
   }
 }
