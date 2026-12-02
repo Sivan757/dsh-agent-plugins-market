@@ -65,7 +65,7 @@
 
 **alpha 特殊性**：npm `alpha`（如 0.1.5-alpha.5）不满足 `^0.1.5-rc.2` 的 semver 范围，peer 解析可能直接失败——这不是「预期宿主断裂」而是 peer 合约表达的问题。alpha 轴的判定政策见 §7 决策点 D2；在 D2 拍板前 alpha 轴只 advisory 且结果旁标注「peer 范围外」。
 
-- **Node**：22（engines `>=22` 主力线）；24 待 advisory 轴验证后再考虑入硬门。
+- **Node**：24.22.3（宿主 floor；静态门禁、e2e 与 docs-site 同版本）。
 - **OS**：仅 ubuntu-latest；macOS 后续按需。
 
 ### 3.2 触发点与发布门
@@ -118,7 +118,7 @@ jobs:
       - uses: pnpm/action-setup@v6 # 版本经 packageManager 字段钉住
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24.22.3
           cache: pnpm
       - name: Build & pack # 只做一次，矩阵共享同一 tarball
         run: |
@@ -153,7 +153,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: plugin-tarball }
       - uses: actions/setup-node@v7
-        with: { node-version: 22 }
+        with: { node-version: 24.22.3 }
       - name: Install host
         run: npm i -g @deepseek-ai/dsh@${{ matrix.dsh }}
       - name: Create compat profile

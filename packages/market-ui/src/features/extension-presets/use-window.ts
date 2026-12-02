@@ -47,7 +47,7 @@ export function useExtensionWindow(sessionId: string, observer?: ExtensionWindow
   const pending = useRef(0)
   const generation = useRef(0)
   const queue = useRef(createWriteQueue())
-  const notified = useRef<{ sessionId: string; revision: number }>()
+  const notified = useRef<{ sessionId: string; revision: number } | undefined>(undefined)
   const notify = (next: ExtensionWindowPayload) => {
     if (next.status?.ready === false) return
     if (notified.current?.sessionId === sessionId && notified.current.revision === next.state.revision) return

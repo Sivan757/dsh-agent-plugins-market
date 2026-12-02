@@ -280,6 +280,10 @@ export function ConfirmModal(props: { state: PanelConfirmState | undefined; conf
       title: state.title,
       ...(state.description === undefined ? {} : { description: state.description }),
       closeLabel: props.cancelLabel,
+      // A confirmation is one sentence and one decision: the small frame, and
+      // never the settings-sized frame a resource detail rides.
+      size: 'sm',
+      frame: false,
       actions: [
         h(Button, { key: 'cancel', variant: 'ghost', onClick: props.onClose }, props.cancelLabel),
         h(
