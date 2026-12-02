@@ -280,6 +280,20 @@ export type AgentRoleRunMode = 'continuable' | 'foreground'
 export type AgentRoleResult = { kind: 'continuable'; subagentId: string } | { kind: 'foreground'; runId: string; output: AgentRoleJson[] }
 
 /**
+ * Render a foreground child's closing text for tool-calling sessions while
+ * keeping non-text blocks on the typed `output` payload.
+ */
+function renderForegroundResult(runId: string, output: readonly AgentRoleJson[]): { type: 'text'; text: string }[] {
+  const blocks: { type: 'text'; text: string }[] = [{ type: 'text', text: `subagent ${runId} finished` }]
+  for (const item of output) {
+    if (item !== null && typeof item === 'object' && !Array.isArray(item) && item.type === 'text' && typeof item.text === 'string' && item.text.length > 0) {
+      blocks.push({ type: 'text', text: item.text })
+    }
+  }
+  return blocks
+}
+
+/**
  * The composition the section channel needs, or a named refusal.
  *
  * The type requires the field, but the mount reaches the host through a cast and
@@ -482,12 +496,8 @@ export function mountAgentRoleTool(ctx: Context, listRoles: (parent?: unknown) =
           }
         ]
       },
-      render: (_args, value) => [
-        {
-          type: 'text',
-          text: value.kind === 'continuable' ? `started subagent ${value.subagentId}` : `subagent ${value.runId} finished`
-        }
-      ]
+      render: (_args, value) =>
+        value.kind === 'continuable' ? [{ type: 'text', text: `started subagent ${value.subagentId}` }] : renderForegroundResult(value.runId, value.output)
     },
     isConcurrencySafe: () => true,
     async execute(args, exec) {

@@ -1,5 +1,5 @@
 /** Explicit cross-domain entry surface. Internal modules are not import targets for siblings. */
-export { McpConfigError, restoreRedactedConfig, validateServerMcp, type McpFieldError } from './application/mcp/validation.js'
+export { restoreRedactedConfig } from './application/mcp/validation.js'
 export type { McpStatusPayload } from './application/mcp/mcp-status.js'
 export { USER_MCP_SOURCE, USER_MCP_SUITE, loadUserMcpSuite } from './application/mcp/mcp-direct-config.js'
 export { applyOverride, loadSuiteOverrides, sanitizeOverridePatch } from './application/mcp/mcp-overrides.js'
