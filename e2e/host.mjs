@@ -38,7 +38,7 @@ const TARGET = join(CACHE, 'target.json')
 
 /** Run one command to completion and fail loudly on a non-zero exit. */
 function run(command, args, options) {
-  const result = spawnSync(command, args, { stdio: 'inherit', ...options })
+  const result = spawnSync(command, args, { stdio: 'inherit', ...(process.platform === 'win32' && command !== NODE ? { shell: true } : {}), ...options })
   if (result.error !== undefined) throw result.error
   if (result.status !== 0) throw new Error(`${command} ${args.join(' ')} exited ${result.status}`)
   return result

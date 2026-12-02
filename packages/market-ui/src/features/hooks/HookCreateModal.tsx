@@ -67,6 +67,9 @@ export function HookCreateModal(props: HookCreateModalProps): ReactNode {
     FormDialog,
     {
       onClose,
+      frame: false,
+      size: 'md',
+      height: 'auto',
       title: t('hooksCreateTitle'),
       description: t('hooksCreateHint'),
       closeLabel: t('cancel'),

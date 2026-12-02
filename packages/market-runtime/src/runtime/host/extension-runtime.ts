@@ -11,6 +11,7 @@ import {
   captureExtensionSelection,
   type ExtensionResource,
   type ExtensionSelection,
+  type ExtensionPresetCatalogPayload,
   type ExtensionPresetInput,
   type ExtensionWindowPayload,
   type ExtensionHooksOverview,
@@ -483,6 +484,10 @@ export class ExtensionRuntime implements ExtensionRouteService {
     }
     return resources
   }
+  /** Sessionless directory of saved user-global and workspace presets for the role editor. */
+  async presetCatalog(): Promise<ExtensionPresetCatalogPayload> {
+    return { presets: await this.store.listAllPresets() }
+  }
   /** The settings Hooks tab: sessionless by design, so no agent is resolved and no session state is consulted. */
   async hooksOverview(): Promise<ExtensionHooksOverview> {
     if (this.ports.hooksOverview === undefined) throw failure('extension-hooks-unavailable')
@@ -586,14 +591,20 @@ export class ExtensionRuntime implements ExtensionRouteService {
   async resolveRolePreset(workspace: string, selector: string): Promise<ExtensionSelection> {
     const trimmed = selector.trim()
     if (trimmed === 'none') return { ...captureExtensionSelection(null, []), frozen: true }
-    const library = await this.store.read(workspace)
-    const byId = library.presets.find(row => row.id === trimmed)
-    if (byId !== undefined) return captureExtensionSelection(byId, [])
-    const byName = library.presets.filter(row => row.name === trimmed)
-    if (byName.length === 1 && byName[0] !== undefined) return captureExtensionSelection(byName[0], [])
-    if (byName.length > 1) {
-      throw new ExtensionPresetError('preset-name-conflict', `extension preset "${trimmed}" matches multiple presets; reference it by id`)
+    const pick = (presets: readonly { id: string; revision: number; name: string; enabledIds: string[] }[]): ExtensionSelection | undefined => {
+      const byId = presets.find(row => row.id === trimmed)
+      if (byId !== undefined) return captureExtensionSelection(byId, [])
+      const byName = presets.filter(row => row.name === trimmed)
+      if (byName.length === 1 && byName[0] !== undefined) return captureExtensionSelection(byName[0], [])
+      if (byName.length > 1) {
+        throw new ExtensionPresetError('preset-name-conflict', `extension preset "${trimmed}" matches multiple presets; reference it by id`)
+      }
+      return undefined
     }
+    const workspaceMatch = pick((await this.store.read(workspace)).presets)
+    if (workspaceMatch !== undefined) return workspaceMatch
+    const userMatch = pick((await this.store.readUser()).presets)
+    if (userMatch !== undefined) return userMatch
     throw new ExtensionPresetError('preset-not-found', `extension preset "${trimmed}" not found`)
   }
   /** Reserve a role-scoped selection for a child id until `initialSelection` consumes it. */

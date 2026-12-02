@@ -174,6 +174,7 @@ export function FormDialog(props: {
   closeLabel: string
   size?: DetailSize
   height?: DetailHeight
+  frame?: boolean
   className?: string | undefined
   contentClassName?: string | undefined
   /** The form body; fields keep their own labels and inline reasons. */
@@ -187,6 +188,7 @@ export function FormDialog(props: {
     ...(props.actions === undefined ? {} : { actions: props.actions }),
     ...(props.size === undefined ? {} : { size: props.size }),
     ...(props.height === undefined ? {} : { height: props.height }),
+    ...(props.frame === undefined ? {} : { frame: props.frame }),
     ...(props.className === undefined ? {} : { className: props.className }),
     ...(props.contentClassName === undefined ? {} : { contentClassName: props.contentClassName }),
     onClose: props.onClose,

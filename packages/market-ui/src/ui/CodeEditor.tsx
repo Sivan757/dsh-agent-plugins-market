@@ -11,9 +11,9 @@
 import { createElement as h, useEffect, useRef, type ReactNode } from 'react'
 import { history, historyKeymap, indentWithTab, defaultKeymap } from '@codemirror/commands'
 import { json } from '@codemirror/lang-json'
-import { markdown } from '@codemirror/lang-markdown'
-import { bracketMatching, syntaxHighlighting, defaultHighlightStyle } from '@codemirror/language'
-import { Compartment, EditorState, type Extension } from '@codemirror/state'
+import { markdownKeymap, markdownLanguage } from '@codemirror/lang-markdown'
+import { LanguageSupport, bracketMatching, syntaxHighlighting, defaultHighlightStyle } from '@codemirror/language'
+import { Compartment, EditorState, Prec, type Extension } from '@codemirror/state'
 import { EditorView, drawSelection, highlightActiveLine, highlightSpecialChars, keymap, lineNumbers } from '@codemirror/view'
 import css from './code-editor.module.css'
 
@@ -81,7 +81,7 @@ export function CodeEditor(props: {
         syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
         history(),
         keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
-        initial.current.language === 'markdown' ? markdown() : json(),
+        initial.current.language === 'markdown' ? new LanguageSupport(markdownLanguage, [Prec.high(keymap.of(markdownKeymap))]) : json(),
         readOnly.current.of(EditorState.readOnly.of(initial.current.disabled === true)),
         EditorView.contentAttributes.of({ 'aria-label': initial.current.label, spellcheck: 'false' }),
         EditorView.updateListener.of(update => {
