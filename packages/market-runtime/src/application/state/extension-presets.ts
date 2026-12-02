@@ -1,6 +1,6 @@
 /** Workspace-owned extension presets. Reads do not cache; writers serialize across local host processes. */
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdir, readFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join, normalize } from 'node:path'
 import { withFileLock } from '@deepseek-ai/dsh-atomic-write'
 import { writeJsonDocument } from '../../../../market-catalog/src/index.js'
@@ -9,6 +9,7 @@ import {
   parseExtensionName,
   stripConfigurationParentIds,
   type ExtensionPreset,
+  type ExtensionPresetCatalogEntry,
   type ExtensionPresetInput,
   type ExtensionPresetLibrary
 } from '../../../../market-contracts/src/contracts/extension-presets.js'
@@ -33,6 +34,11 @@ export function extensionPresetLibraryPath(dataRoot: string, workspace: string):
   return join(dataRoot, 'extension-presets', createHash('sha256').update(workspaceKey(workspace)).digest('hex') + '.json')
 }
 
+/** User-global preset library shared across workspaces as the fallback layer for role bindings. */
+export function userExtensionPresetLibraryPath(dataRoot: string): string {
+  return join(dataRoot, 'extension-presets', 'user.json')
+}
+
 function record(value: unknown): Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new ExtensionPresetError('preset-state-invalid', 'invalid extension preset state')
   return value as Record<string, unknown>
@@ -53,10 +59,11 @@ function parsePreset(value: unknown): ExtensionPreset {
   return { id: row.id, revision: revision(row.revision), name: parseExtensionName(row.name), enabledIds: parseExtensionIds(row.enabledIds) }
 }
 
-function parseLibrary(value: unknown, workspace: string): ExtensionPresetLibrary {
+function parseLibrary(value: unknown, expectedWorkspace?: string): ExtensionPresetLibrary {
   if (value === undefined) return { revision: 0, defaultPresetId: null, presets: [] }
   const document = record(value)
-  if (document.version !== 1 || document.workspace !== workspaceKey(workspace) || !Array.isArray(document.presets) || document.presets.length > 256) {
+  const scopeMatches = expectedWorkspace === undefined ? document.scope === 'user' : document.workspace === workspaceKey(expectedWorkspace)
+  if (document.version !== 1 || !scopeMatches || !Array.isArray(document.presets) || document.presets.length > 256) {
     throw new ExtensionPresetError('preset-state-invalid', 'invalid workspace extension preset library')
   }
   const presets = document.presets.map(parsePreset)
@@ -87,6 +94,57 @@ export class ExtensionPresetStore {
     } catch {
       throw new ExtensionPresetError('preset-state-invalid', 'invalid workspace extension preset library')
     }
+  }
+
+  /** Read the optional user-global preset library shared across workspaces. */
+  async readUser(): Promise<ExtensionPresetLibrary> {
+    let text: string
+    try {
+      text = await readFile(userExtensionPresetLibraryPath(this.dataRoot), 'utf8')
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return parseLibrary(undefined)
+      throw error
+    }
+    try {
+      return parseLibrary(JSON.parse(text))
+    } catch {
+      throw new ExtensionPresetError('preset-state-invalid', 'invalid user extension preset library')
+    }
+  }
+
+  /** Summarize all readable user-global and workspace presets for sessionless UI selectors. */
+  async listAllPresets(): Promise<ExtensionPresetCatalogEntry[]> {
+    const dir = join(this.dataRoot, 'extension-presets')
+    let names: string[]
+    try {
+      names = await readdir(dir)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []
+      throw error
+    }
+    const entries: ExtensionPresetCatalogEntry[] = []
+    for (const file of names.filter(name => name.endsWith('.json')).sort()) {
+      try {
+        const parsed = record(JSON.parse(await readFile(join(dir, file), 'utf8')))
+        if (parsed.version !== 1 || !Array.isArray(parsed.presets)) continue
+        const isUser = file === 'user.json' && parsed.scope === 'user'
+        const workspace = typeof parsed.workspace === 'string' && isAbsolute(parsed.workspace) ? parsed.workspace : undefined
+        if (!isUser && workspace === undefined) continue
+        for (const raw of parsed.presets) {
+          const preset = parsePreset(raw)
+          entries.push({
+            id: preset.id,
+            name: preset.name,
+            scope: isUser ? 'user' : 'workspace',
+            ...(workspace === undefined ? {} : { workspace }),
+            enabledCount: preset.enabledIds.length
+          })
+        }
+      } catch {
+        // Unreadable or corrupt sibling files never block listing valid presets.
+      }
+    }
+    return entries.sort((a, b) => (a.scope === b.scope ? a.name.localeCompare(b.name) : a.scope === 'user' ? -1 : 1))
   }
 
   /** Create a named preset at the caller's observed library revision; configuration parents never persist. */

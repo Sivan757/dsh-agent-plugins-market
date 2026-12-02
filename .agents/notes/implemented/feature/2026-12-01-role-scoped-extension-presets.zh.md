@@ -12,9 +12,9 @@
 
 - 角色卡 frontmatter 新增 `extension_preset`（同时接受驼峰别名 `extensionPreset`，两者冲突时拒绝执行）。省略时保持继承父会话。
 - 保留值 `none` 解析为冻结的空选区（`{ presetId: null, enabledIds: [], frozen: true }`），不挂载任何受管扩展。
-- 其余值按调用工作区的 `ExtensionPresetStore` 优先精确匹配预设 ID，其次匹配唯一精确预设名称。预设缺失、名称歧义或扩展预设服务不可用时，在启动子代理前失败即关闭，绝不静默降级为继承父会话更宽的能力。
+- 其余值在 `ExtensionPresetStore` 中按两层解析链查找：先查调用工作区预设库，再回退到用户级预设库（`extension-presets/user.json`），每层优先精确匹配预设 ID，其次匹配唯一精确预设名称。预设缺失、名称歧义或扩展预设服务不可用时，在启动子代理前失败即关闭，绝不静默降级为继承父会话更宽的能力。
 - `ExtensionRuntime` 提供 `resolveRolePreset` 与 `reserveChildSelection`。`executeAgentRole` 在启动子代理前按预留的 `childId` 解析并预留选区；`ExtensionRuntime.initialSelection` 在走 `inheritedSelection` 之前优先消费该预留。由于 `ExtensionSessionState` 会将初始选区持久化为子代理的 revision 1，重启恢复与 fork 会自动保留该角色作用域，且 `applySelection` 会为该子代理按需挂载 MCP/LSP，同时不扩大父会话的可见能力。
-- 角色编辑表单（`RoleMetadataFields`）与详情页（`UserEntryDetail`）同步支持 `extension_preset` 与中英双语文案。
+- 新增无会话目录接口 `GET /api/agent-plugins/extension-presets/catalog` 汇总用户级与工作区已保存预设，供角色编辑表单（`RoleMetadataFields`）渲染结构化下拉框（含「跟随主会话」「不使用受管扩展 (none)」、已保存预设及未知已保存值兜底回显），详情页（`UserEntryDetail`）同步展示绑定预设与中英双语文案。
 
 ## 考虑过的替代方案
 

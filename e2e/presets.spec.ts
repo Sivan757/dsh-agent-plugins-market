@@ -27,7 +27,7 @@ test('the composer preset entry suggests a preset from the installed suite', asy
     await page.waitForTimeout(1500)
     const entry = page.locator("[data-slot='conversation.input.left'] button[aria-haspopup='menu']").first()
     await expect(entry).toBeVisible()
-    await expect(entry).toHaveAttribute('aria-label', 'Default')
+    await expect(entry).toHaveAttribute('aria-label', 'Extension presets · Default')
     await entry.click()
     await expect(page.getByRole('menuitem', { name: 'Manage presets' })).toBeVisible()
     await page.getByRole('menuitem', { name: 'Manage presets' }).click()

@@ -66,6 +66,29 @@ export function mountExtensionPresetRoutes(host: WebHost, service: ExtensionRout
     )
   }
   add(EXTENSION_ROUTES.window, 'GET', input => Promise.resolve(id(input.sessionId)))
+  // Sessionless preset directory for settings-side selectors (role editor).
+  disposers.push(
+    host.webServer.register({
+      kind: 'exact',
+      path: EXTENSION_ROUTES.presetCatalog,
+      async handler(request, response) {
+        if (request.method !== 'GET') {
+          json(response, 405, { ok: false, code: 'method-not-allowed', error: 'method not allowed' })
+          return
+        }
+        if (!isTrustedMutation(request, requestTrustAuthoritiesOf(host))) {
+          json(response, 403, { ok: false, code: 'cross-origin', error: 'cross-origin request rejected' })
+          return
+        }
+        try {
+          json(response, 200, service.presetCatalog ? await service.presetCatalog() : { presets: [] })
+        } catch (error) {
+          const code = typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'string' ? error.code : 'invalid-extension-request'
+          json(response, 400, { ok: false, code, error: error instanceof Error ? error.message : String(error) })
+        }
+      }
+    })
+  )
   // The Hooks overview is sessionless: the route answers the read directly
   // instead of resolving a live Agent, because hook declarations belong to
   // the user Agent layout root, not to any one workspace.
