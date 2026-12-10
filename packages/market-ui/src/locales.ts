@@ -624,7 +624,20 @@ export const zh = {
   outputStylesStateSelected: '使用中',
   outputStylesStateNotSelected: '未选用',
   outputStylesUncaptured: '这个扩展风格还没有抓取到文本，选中它不会注入任何内容。请到输出风格面抓取一次。',
-  outputStylesStateUncaptured: '未捕获'
+  outputStylesStateUncaptured: '未捕获',
+  /* ---- URL schema 1-click import ---- */
+  importLinkButton: '链接一键导入',
+  importLinkTitle: '通过链接一键导入来源',
+  importLinkSubtitle: '粘贴 dsh://agent-plugins/import 链接、页内深链或仓库 HTTPS 地址，确认后拉取扩展列表。',
+  importLinkInputLabel: '导入链接或仓库地址',
+  importLinkSourceUrl: '目标来源地址',
+  importLinkKind: '获取方式',
+  importLinkTargetPlugin: '定位到扩展',
+  importLinkSecurityNote: '仅添加/刷新来源并展示列表；安装具体扩展前仍需你在详情或安装弹窗中二次确认。',
+  importLinkEmptyHint: '支持 dsh://agent-plugins/import?url=...、#/agent-plugins/import?url=... 或 https://github.com/org/repo',
+  importLinkInvalid: '导入链接无效',
+  importLinkConfirm: '确认导入来源',
+  importLinkAddedNotice: '已导入并刷新来源「{source}」'
 }
 
 export type LocaleKey = keyof typeof zh
@@ -1258,5 +1271,18 @@ export const en: Record<LocaleKey, string> = {
   outputStylesStateSelected: 'In use',
   outputStylesStateNotSelected: 'Not selected',
   outputStylesUncaptured: 'This plugin style has no captured text yet, so selecting it injects nothing. Capture it on the Output Styles page.',
-  outputStylesStateUncaptured: 'Not captured'
+  outputStylesStateUncaptured: 'Not captured',
+  /* ---- URL schema 1-click import ---- */
+  importLinkButton: 'Import from link',
+  importLinkTitle: 'Import source from link',
+  importLinkSubtitle: 'Paste a dsh://agent-plugins/import link, workspace deep link, or https:// repository URL to review and add it.',
+  importLinkInputLabel: 'Import link or repository URL',
+  importLinkSourceUrl: 'Target source URL',
+  importLinkKind: 'Acquisition kind',
+  importLinkTargetPlugin: 'Focus plugin',
+  importLinkSecurityNote: 'Adds or refreshes the source only; installing any plugin still requires your confirmation.',
+  importLinkEmptyHint: 'Supports dsh://agent-plugins/import?url=..., #/agent-plugins/import?url=..., or https://github.com/org/repo',
+  importLinkInvalid: 'Invalid import link',
+  importLinkConfirm: 'Import source',
+  importLinkAddedNotice: 'Imported and refreshed source "{source}"'
 }

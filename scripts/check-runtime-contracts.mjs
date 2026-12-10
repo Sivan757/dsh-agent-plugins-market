@@ -71,6 +71,7 @@ async function main() {
   const mcpHealth = await importLib('packages/market-runtime/src/runtime/host/mcp-health-section.js')
   const lspSpec = await importLib('packages/market-catalog/src/scanning/lsp-spec.js')
   const marketTools = await importLib('packages/market-runtime/src/runtime/host/market-assistant-tools.js')
+  const importLink = await importLib('packages/market-contracts/src/contracts/import-link.js')
 
   const createToolHarness = (overrides = {}) => {
     const calls = { addSource: 0, refreshSource: 0, install: 0, setEnabled: 0, createResource: 0, addMcpServer: 0, savePreset: 0 }
@@ -538,6 +539,43 @@ async function main() {
           saved.preset?.name === 'Focused' &&
           h.calls.savePreset === 1
         )
+      }
+    ],
+    [
+      'import-link: parses dsh://, hash, query, and raw https:// links cleanly with round-trip builder',
+      () => {
+        const built = importLink.buildImportDeepLink({ url: 'https://github.com/obra/superpowers', plugin: 'superpowers', branch: 'main' }, 'protocol')
+        const p1 = importLink.parseImportLink(built)
+        const p2 = importLink.parseImportLink(importLink.buildImportDeepLink({ url: 'https://example.com/pkg.tgz', kind: 'archive', plugin: 'demo' }, 'hash'))
+        const p3 = importLink.parseImportLink('?dsh_import=https%3A%2F%2Fgithub.com%2Fmattpocock%2Fskills&plugin=skills')
+        const p4 = importLink.parseImportLink('https://github.com/anthropics/skills')
+        return (
+          p1.ok === true &&
+          p1.intent.origin === 'protocol' &&
+          p1.intent.plugin === 'superpowers' &&
+          p1.intent.branch === 'main' &&
+          p2.ok === true &&
+          p2.intent.kind === 'archive' &&
+          p2.intent.origin === 'hash' &&
+          p3.ok === true &&
+          p3.intent.origin === 'query' &&
+          p4.ok === true &&
+          p4.intent.kind === 'git'
+        )
+      }
+    ],
+    [
+      'import-link: fails closed on javascript:, file:, http:, embedded credentials, and traversal',
+      () => {
+        const badInputs = [
+          'javascript:alert(1)',
+          'dsh://agent-plugins/import?url=file:///etc/passwd',
+          'dsh://agent-plugins/import?url=http://insecure.example.com/repo.git',
+          'dsh://agent-plugins/import?url=https://user:secret@github.com/a/b',
+          '#/agent-plugins/import?url=https://github.com/a/b&plugin=../evil',
+          'dsh://other-plugin/import?url=https://github.com/a/b'
+        ]
+        return badInputs.every(raw => importLink.parseImportLink(raw).ok === false)
       }
     ]
   ]

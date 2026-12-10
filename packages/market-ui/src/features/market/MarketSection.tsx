@@ -6,9 +6,20 @@
  * status tabs, and the card grid. Colors ride the dsh --dsw-alias-* tokens
  * with light-mode fallbacks so the page follows the active theme.
  */
-import { createElement as h, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Button, IconRefreshOutlineMedium, IconTrashOutlineMedium, RiskConfirmation, Toast } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Fragment, createElement as h, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  Button,
+  IconCloseOutlineMedium,
+  IconGlobeOutlineMedium,
+  IconRefreshOutlineMedium,
+  IconSparkleMedium,
+  IconTrashOutlineMedium,
+  RiskConfirmation,
+  Toast
+} from '@deepseek-ai/dsh-client-ui-primitives'
 import { postAction, type OverviewData, type SuiteCardData } from '../../api.js'
+import type { MarketImportIntent } from '../../../../market-contracts/src/index.js'
+import { ImportLinkModal } from './ImportLinkModal.js'
 import { loadOverview, peekOverview, invalidateOverview, startDescriptionRefresh } from './market-resource.js'
 import { SourceTabsRow, type SourceTabItem } from '../../ui/SourceTabsRow.js'
 import { SourceEditorModal, type EditorState } from './SourceEditorModal.js'
@@ -21,7 +32,6 @@ import { ResourceSurface } from '../../ui/ResourceSurface.js'
 import { buildFaceEntry, type FaceRowFacts } from '../../ui/face-entry.js'
 import { surfaceCuts } from '../../ui/surface-facets.js'
 import { AiSelectionModal } from '../../ui/AiSelectionModal.js'
-import { IconCloseOutlineMedium, IconSparkleMedium } from '@deepseek-ai/dsh-client-ui-primitives'
 import cardCss from '../../ui/resource-card.module.css'
 import { BilingualToggle } from '../../ui/BilingualToggle.js'
 import { useTranslationEnabled, useTranslationRefresh } from '../../ui/translation-enabled.js'
@@ -36,6 +46,9 @@ export interface MarketSectionProps {
   t: Translate
   /** The host surface controls only outer spacing; data and actions stay shared. */
   mode?: 'settings' | 'page'
+  /** Optional 1-click import intent received from a URL deep link. */
+  pendingImport?: { seq: number; raw: string; intent: MarketImportIntent }
+  onConsumeImport?: () => void
 }
 
 /** The source scope in force; `all` selects every source. */
@@ -54,7 +67,7 @@ interface ConfirmState {
   deleteCheckout: boolean
 }
 
-export function MarketSection({ t, mode = 'settings' }: MarketSectionProps): ReactNode {
+export function MarketSection({ t, mode = 'settings', pendingImport, onConsumeImport }: MarketSectionProps): ReactNode {
   // Seeded from the cache without starting a request: the mount effect below is
   // the single owner of that request, and render must not race it.
   const [overview, setOverview] = useState<OverviewData>(() => peekOverview().initial)
@@ -71,6 +84,7 @@ export function MarketSection({ t, mode = 'settings' }: MarketSectionProps): Rea
   const [pickedIds, setPickedIds] = useState<string[] | undefined>(undefined)
   const [suggesting, setSuggesting] = useState(false)
   const [editor, setEditor] = useState<EditorState>(undefined)
+  const [importModal, setImportModal] = useState<{ initialValue?: string; initialIntent?: MarketImportIntent } | undefined>(undefined)
   // The whole card record, so the detail dialog can offer the same install and
   // uninstall actions the card does.
   const [detail, setDetail] = useState<SuiteCardData | undefined>(undefined)
@@ -125,6 +139,12 @@ export function MarketSection({ t, mode = 'settings' }: MarketSectionProps): Rea
   useEffect(() => {
     void refresh()
   }, [refresh])
+
+  useEffect(() => {
+    if (pendingImport === undefined) return
+    setImportModal({ initialValue: pendingImport.raw, initialIntent: pendingImport.intent })
+    onConsumeImport?.()
+  }, [pendingImport, onConsumeImport])
 
   // Text translates off the read path, so the first response can carry upstream
   // text plus a count still in flight. Follow that count down and swap the
@@ -352,9 +372,18 @@ export function MarketSection({ t, mode = 'settings' }: MarketSectionProps): Rea
               void action('s:refresh:all', 'sources/refresh', {})
             },
             extra: h(
-              'button',
-              { type: 'button', className: cardCss.iconBtn, title: t('marketSuggest'), 'aria-label': t('marketSuggest'), onClick: () => setSuggesting(true) },
-              h(IconSparkleMedium, { size: 14 })
+              Fragment,
+              null,
+              h(
+                'button',
+                { type: 'button', className: cardCss.iconBtn, title: t('importLinkButton'), 'aria-label': t('importLinkButton'), onClick: () => setImportModal({}) },
+                h(IconGlobeOutlineMedium, { size: 14 })
+              ),
+              h(
+                'button',
+                { type: 'button', className: cardCss.iconBtn, title: t('marketSuggest'), 'aria-label': t('marketSuggest'), onClick: () => setSuggesting(true) },
+                h(IconSparkleMedium, { size: 14 })
+              )
             ),
             busy: busy !== undefined
           })
@@ -623,6 +652,60 @@ export function MarketSection({ t, mode = 'settings' }: MarketSectionProps): Rea
             onRemove: id => {
               setConfirm({ kind: 'removeSource', sourceId: id, deleteCheckout: true })
               setEditor(undefined)
+            }
+          }),
+      importModal === undefined
+        ? null
+        : h(ImportLinkModal, {
+            t,
+            ...(importModal.initialValue === undefined ? {} : { initialValue: importModal.initialValue }),
+            ...(importModal.initialIntent === undefined ? {} : { initialIntent: importModal.initialIntent }),
+            busy: busy !== undefined,
+            onClose: () => setImportModal(undefined),
+            onConfirm: async intent => {
+              const canonical = (value: string): string =>
+                value
+                  .trim()
+                  .replace(/\.git$/i, '')
+                  .replace(/\/+$/, '')
+                  .toLowerCase()
+              const existing = overview.sources.find(source => canonical(source.url) === canonical(intent.url) && (source.branch ?? '') === (intent.branch ?? ''))
+              setBusy(`s:import:${intent.url}`)
+              try {
+                let targetSourceId = existing?.id
+                if (existing !== undefined) {
+                  await postAction('sources/refresh', { id: existing.id })
+                } else {
+                  const body: Record<string, unknown> = { url: intent.url, local: false, kind: intent.kind }
+                  if (intent.branch !== undefined) body['branch'] = intent.branch
+                  const payload = await postAction('sources/add', body)
+                  targetSourceId = (payload['source'] as { id?: string } | undefined)?.id
+                }
+                invalidateOverview()
+                const fresh = await loadOverview().promise
+                setOverview(fresh)
+                setOverviewLanguage(languageRef.current)
+                setReadError(undefined)
+                setImportModal(undefined)
+                if (targetSourceId !== undefined) setCategory(targetSourceId)
+                if (intent.plugin !== undefined && targetSourceId !== undefined) {
+                  const needle = intent.plugin.toLowerCase()
+                  const matched = fresh.suites.find(suite => suite.sourceId === targetSourceId && (suite.suiteId.toLowerCase() === needle || suite.name.toLowerCase() === needle))
+                  if (matched !== undefined) {
+                    setDetail(matched)
+                  } else {
+                    setToast({ key: Date.now(), message: t('importLinkAddedNotice', { source: targetSourceId }) })
+                  }
+                } else if (targetSourceId !== undefined) {
+                  setToast({ key: Date.now(), message: t('importLinkAddedNotice', { source: targetSourceId }) })
+                }
+                return true
+              } catch (error) {
+                setToast({ key: Date.now(), message: `${t('actionFail')}: ${clientErrorMessage(t, error)}` })
+                return false
+              } finally {
+                setBusy(undefined)
+              }
             }
           })
     )

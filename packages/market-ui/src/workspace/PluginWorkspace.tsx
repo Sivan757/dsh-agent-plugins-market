@@ -13,6 +13,7 @@ import { SettingsSizedDetails } from '../ui/DetailModal.js'
 import { TabRail } from '../ui/TabRail.js'
 import { useTabLayout, type TabLayoutMessages } from './tab-layout-store.js'
 import { WORKSPACE_TAB_KEYS, visibleTabs, type TabLayoutWire, type WorkspaceTabKey } from '../../../market-contracts/src/contracts/tab-layout.js'
+import { parseImportLink, type MarketImportIntent } from '../../../market-contracts/src/index.js'
 import { WORKSPACE_TAB_META } from './tab-meta.js'
 import type { Translate } from '../i18n.js'
 import type { ExtensionTranslate } from '../features/extension-presets/types.js'
@@ -76,18 +77,51 @@ export interface PluginWorkspaceProps {
 /** One page, one tab row per `WORKSPACE_TAB_KEYS`; state is local so switching is instant. */
 export function PluginWorkspace({ t, credentials, mode = 'settings', sessionId }: PluginWorkspaceProps): ReactNode {
   const [active, setActive] = useState<WorkspaceTab>('market')
+  const [pendingImport, setPendingImport] = useState<{ seq: number; raw: string; intent: MarketImportIntent } | undefined>(undefined)
+  const importSeqRef = useRef(0)
 
-  // Deep links: a `#/agent-plugins/<tab>` hash selects the tab, and is then
-  // spent. The hash is a one-shot instruction carried in the URL — the resource
-  // window's "view" action hands a face over it — not tab state the plugin
-  // maintains: a click never writes it, so the plugin leaves the host page's
-  // URL as it found it and reopening always starts on the default tab. A hash
-  // left behind would be invisible and un-clearable, since nothing else in the
-  // host writes one.
+  // Deep links: a `#/agent-plugins/<tab>` hash selects the tab, or
+  // `#/agent-plugins/import?url=...` / `?dsh_import=...` opens the 1-click import modal.
   useEffect(() => {
-    const applyHash = (): void => {
+    const applyLocation = (): void => {
       if (typeof window === 'undefined') return
-      const match = /^#\/agent-plugins\/(\w+)$/.exec(window.location.hash)
+      const { hash, search, pathname } = window.location
+
+      if (hash.startsWith('#/agent-plugins/import?') || hash.startsWith('#/agent-plugins/market?import=')) {
+        const parsed = parseImportLink(hash)
+        setActive('market')
+        if (parsed.ok) {
+          setPendingImport({ seq: ++importSeqRef.current, raw: hash, intent: parsed.intent })
+        }
+        try {
+          window.history.replaceState(null, '', pathname + search)
+        } catch {
+          /* Sandboxed contexts may refuse history writes; the tab still switches. */
+        }
+        return
+      }
+
+      if (new URLSearchParams(search).has('dsh_import')) {
+        const parsed = parseImportLink(search)
+        setActive('market')
+        if (parsed.ok) {
+          setPendingImport({ seq: ++importSeqRef.current, raw: search, intent: parsed.intent })
+        }
+        try {
+          const nextParams = new URLSearchParams(search)
+          nextParams.delete('dsh_import')
+          nextParams.delete('plugin')
+          nextParams.delete('branch')
+          nextParams.delete('kind')
+          const nextSearch = nextParams.size === 0 ? '' : `?${nextParams.toString()}`
+          window.history.replaceState(null, '', pathname + nextSearch + hash)
+        } catch {
+          /* Ignore history write errors in sandboxed contexts. */
+        }
+        return
+      }
+
+      const match = /^#\/agent-plugins\/(\w+)$/.exec(hash)
       if (match === null) return
       const tab = match[1] as WorkspaceTab
       if (!TAB_ORDER.includes(tab)) return
@@ -95,15 +129,15 @@ export function PluginWorkspace({ t, credentials, mode = 'settings', sessionId }
       // Consume it so it cannot outlive the visit and reselect on a later mount.
       // `replaceState` fires no `hashchange`, so this cannot loop.
       try {
-        window.history.replaceState(null, '', window.location.pathname + window.location.search)
+        window.history.replaceState(null, '', pathname + search)
       } catch {
         // Sandboxed contexts may refuse history writes; the tab still switches.
       }
     }
-    applyHash()
+    applyLocation()
     if (typeof window === 'undefined') return
-    window.addEventListener('hashchange', applyHash)
-    return () => window.removeEventListener('hashchange', applyHash)
+    window.addEventListener('hashchange', applyLocation)
+    return () => window.removeEventListener('hashchange', applyLocation)
   }, [])
 
   // One metadata table names every tab, shared with the preset manager and the
@@ -224,7 +258,11 @@ export function PluginWorkspace({ t, credentials, mode = 'settings', sessionId }
     h(
       'div',
       { className: css.tabPanel, role: 'tabpanel', id: 'agent-plugins-panel', 'aria-labelledby': `agent-plugins-tab-${active}` },
-      h(SettingsSizedDetails, null, renderTab(active, t, credentials, mode, sessionId))
+      h(
+        SettingsSizedDetails,
+        null,
+        renderTab(active, t, credentials, mode, sessionId, pendingImport, () => setPendingImport(undefined))
+      )
     )
   )
 }
@@ -243,10 +281,18 @@ export function PluginWorkspace({ t, credentials, mode = 'settings', sessionId }
  * @param sessionId - the live session, which the instructions panel reads its chain for.
  * @returns the tab's panel.
  */
-function renderTab(tab: WorkspaceTab, t: Translate, credentials: CredentialApi | undefined, mode: 'settings' | 'page', sessionId: string | undefined): ReactNode {
+function renderTab(
+  tab: WorkspaceTab,
+  t: Translate,
+  credentials: CredentialApi | undefined,
+  mode: 'settings' | 'page',
+  sessionId: string | undefined,
+  pendingImport: { seq: number; raw: string; intent: MarketImportIntent } | undefined,
+  onConsumeImport: () => void
+): ReactNode {
   switch (tab) {
     case 'market':
-      return h(MarketSection, { t, mode })
+      return h(MarketSection, { t, mode, ...(pendingImport === undefined ? {} : { pendingImport }), onConsumeImport })
     case 'instructions':
       return h(InstructionsPanel, { t, sessionId })
     case 'outputStyles':

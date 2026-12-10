@@ -1,0 +1,94 @@
+/** 1-click URL schema import confirmation modal (`dsh://`, `#/agent-plugins/import`, or `https://`). */
+import { Fragment, createElement as h, useEffect, useState, type ReactNode } from 'react'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
+import { parseImportLink, type MarketImportIntent } from '../../../../market-contracts/src/index.js'
+import type { Translate } from '../../i18n.js'
+import { FormDialog } from '../../ui/DetailModal.js'
+import formCss from '../../ui/form.module.css'
+
+export interface ImportLinkModalProps {
+  t: Translate
+  initialValue?: string
+  initialIntent?: MarketImportIntent
+  busy: boolean
+  onClose: () => void
+  onConfirm: (intent: MarketImportIntent) => Promise<boolean>
+}
+
+export function ImportLinkModal(props: ImportLinkModalProps): ReactNode {
+  const { t, busy } = props
+  const [raw, setRaw] = useState(props.initialValue ?? props.initialIntent?.url ?? '')
+
+  useEffect(() => {
+    setRaw(props.initialValue ?? props.initialIntent?.url ?? '')
+  }, [props.initialValue, props.initialIntent])
+
+  const parsed = raw.trim() === '' && props.initialIntent !== undefined ? ({ ok: true, intent: props.initialIntent } as const) : parseImportLink(raw)
+
+  return h(FormDialog, {
+    onClose: props.onClose,
+    title: t('importLinkTitle'),
+    description: t('importLinkSubtitle'),
+    frame: false,
+    size: 'md',
+    height: 'auto',
+    closeLabel: t('cancel'),
+    actions: [
+      h(Button, { key: 'cancel', variant: 'outline', disabled: busy, onClick: props.onClose }, t('cancel')),
+      h(
+        Button,
+        {
+          key: 'confirm',
+          variant: 'primary',
+          disabled: busy || !parsed.ok,
+          onClick: () => {
+            if (!parsed.ok) return
+            void props.onConfirm(parsed.intent)
+          }
+        },
+        t('importLinkConfirm')
+      )
+    ],
+    children: h(
+      Fragment,
+      null,
+      h(
+        'label',
+        { className: formCss.field },
+        h('span', null, t('importLinkInputLabel')),
+        h('input', {
+          placeholder: 'dsh://agent-plugins/import?url=https://github.com/org/repo',
+          value: raw,
+          'aria-label': t('importLinkInputLabel'),
+          onChange: (event: { target: HTMLInputElement }) => setRaw(event.target.value)
+        })
+      ),
+      parsed.ok
+        ? h(
+            'div',
+            { className: formCss.form },
+            h('div', { className: formCss.field }, h('span', null, t('importLinkSourceUrl')), h('div', { className: formCss.readonly }, parsed.intent.url)),
+            h(
+              'div',
+              { className: formCss.formGrid },
+              h(
+                'div',
+                { className: formCss.field },
+                h('span', null, t('importLinkKind')),
+                h('div', { className: formCss.readonly }, parsed.intent.kind === 'archive' ? t('editorKindArchive') : t('editorKindGit'))
+              ),
+              parsed.intent.branch === undefined
+                ? null
+                : h('div', { className: formCss.field }, h('span', null, t('branchPh')), h('div', { className: formCss.readonly }, parsed.intent.branch)),
+              parsed.intent.plugin === undefined
+                ? null
+                : h('div', { className: formCss.field }, h('span', null, t('importLinkTargetPlugin')), h('div', { className: formCss.readonly }, parsed.intent.plugin))
+            ),
+            h('div', { className: formCss.hint }, t('importLinkSecurityNote'))
+          )
+        : raw.trim() === ''
+          ? h('div', { className: formCss.hint }, t('importLinkEmptyHint'))
+          : h('div', { className: formCss.fieldError, role: 'alert' }, `${t('importLinkInvalid')}: ${parsed.error}`)
+    )
+  })
+}
