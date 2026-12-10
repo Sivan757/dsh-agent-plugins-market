@@ -544,9 +544,12 @@ async function main() {
     [
       'import-link: parses dsh://, hash, query, and raw https:// links cleanly with round-trip builder',
       () => {
+        const digest = 'A'.repeat(64)
         const built = importLink.buildImportDeepLink({ url: 'https://github.com/obra/superpowers', plugin: 'superpowers', branch: 'main' }, 'protocol')
         const p1 = importLink.parseImportLink(built)
-        const p2 = importLink.parseImportLink(importLink.buildImportDeepLink({ url: 'https://example.com/pkg.tgz', kind: 'archive', plugin: 'demo' }, 'hash'))
+        const p2 = importLink.parseImportLink(
+          importLink.buildImportDeepLink({ url: 'https://example.com/pkg.tgz', kind: 'archive', plugin: 'demo', sha256: digest, version: '1.2.0' }, 'hash')
+        )
         const p3 = importLink.parseImportLink('?dsh_import=https%3A%2F%2Fgithub.com%2Fmattpocock%2Fskills&plugin=skills')
         const p4 = importLink.parseImportLink('https://github.com/anthropics/skills')
         return (
@@ -557,6 +560,8 @@ async function main() {
           p2.ok === true &&
           p2.intent.kind === 'archive' &&
           p2.intent.origin === 'hash' &&
+          p2.intent.sha256 === digest.toLowerCase() &&
+          p2.intent.version === '1.2.0' &&
           p3.ok === true &&
           p3.intent.origin === 'query' &&
           p4.ok === true &&
@@ -565,7 +570,7 @@ async function main() {
       }
     ],
     [
-      'import-link: fails closed on javascript:, file:, http:, embedded credentials, and traversal',
+      'import-link: fails closed on javascript:, file:, http:, embedded credentials, bad sha256/version, and traversal',
       () => {
         const badInputs = [
           'javascript:alert(1)',
@@ -573,6 +578,9 @@ async function main() {
           'dsh://agent-plugins/import?url=http://insecure.example.com/repo.git',
           'dsh://agent-plugins/import?url=https://user:secret@github.com/a/b',
           '#/agent-plugins/import?url=https://github.com/a/b&plugin=../evil',
+          'dsh://agent-plugins/import?url=https://example.com/pkg.zip&sha256=not-hex',
+          `dsh://agent-plugins/import?url=https://github.com/a/b&sha256=${'b'.repeat(64)}`,
+          'dsh://agent-plugins/import?url=https://example.com/pkg.zip&version=../1.0',
           'dsh://other-plugin/import?url=https://github.com/a/b'
         ]
         return badInputs.every(raw => importLink.parseImportLink(raw).ok === false)

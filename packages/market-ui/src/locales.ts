@@ -633,8 +633,10 @@ export const zh = {
   importLinkSourceUrl: '目标来源地址',
   importLinkKind: '获取方式',
   importLinkTargetPlugin: '定位到扩展',
+  importLinkVersion: '压缩包版本',
+  importLinkSha256: 'SHA-256 校验码',
   importLinkSecurityNote: '仅添加/刷新来源并展示列表；安装具体扩展前仍需你在详情或安装弹窗中二次确认。',
-  importLinkEmptyHint: '支持 dsh://agent-plugins/import?url=...、#/agent-plugins/import?url=... 或 https://github.com/org/repo',
+  importLinkEmptyHint: '支持 dsh://agent-plugins/import?url=...、#/agent-plugins/import?url=...、Git 仓库或 .zip/.tar.gz 压缩包 HTTPS 地址',
   importLinkInvalid: '导入链接无效',
   importLinkConfirm: '确认导入来源',
   importLinkAddedNotice: '已导入并刷新来源「{source}」'
@@ -1280,8 +1282,10 @@ export const en: Record<LocaleKey, string> = {
   importLinkSourceUrl: 'Target source URL',
   importLinkKind: 'Acquisition kind',
   importLinkTargetPlugin: 'Focus plugin',
+  importLinkVersion: 'Archive version',
+  importLinkSha256: 'SHA-256 checksum',
   importLinkSecurityNote: 'Adds or refreshes the source only; installing any plugin still requires your confirmation.',
-  importLinkEmptyHint: 'Supports dsh://agent-plugins/import?url=..., #/agent-plugins/import?url=..., or https://github.com/org/repo',
+  importLinkEmptyHint: 'Supports dsh://agent-plugins/import?url=..., #/agent-plugins/import?url=..., Git repo, or .zip/.tar.gz HTTPS archive URL',
   importLinkInvalid: 'Invalid import link',
   importLinkConfirm: 'Import source',
   importLinkAddedNotice: 'Imported and refreshed source "{source}"'

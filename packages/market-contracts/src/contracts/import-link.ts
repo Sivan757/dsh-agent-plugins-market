@@ -12,6 +12,8 @@ const IMPORT_HASH_PREFIX = '#/agent-plugins/import'
 const MAX_IMPORT_INPUT_LENGTH = 2048
 const SAFE_BRANCH_RE = /^[A-Za-z0-9._/@-]+$/
 const SAFE_PLUGIN_RE = /^[A-Za-z0-9._@-]+$/
+const SAFE_SHA256_RE = /^[0-9a-f]{64}$/i
+const SAFE_VERSION_RE = /^[A-Za-z0-9._+-]+$/
 
 /** Parsed 1-click import intent validated from a URL schema or raw repository URL. */
 export interface MarketImportIntent {
@@ -19,6 +21,8 @@ export interface MarketImportIntent {
   kind: 'git' | 'archive'
   branch?: string
   plugin?: string
+  sha256?: string
+  version?: string
   origin: 'protocol' | 'hash' | 'query' | 'raw-url'
 }
 
@@ -77,6 +81,22 @@ function validatePlugin(raw: string | null): string | undefined | null {
   return val
 }
 
+function validateSha256(raw: string | null): string | undefined | null {
+  if (raw === null || raw.trim() === '') return undefined
+  const val = raw.trim().toLowerCase()
+  if (!SAFE_SHA256_RE.test(val)) return null
+  return val
+}
+
+function validateVersion(raw: string | null): string | undefined | null {
+  if (raw === null || raw.trim() === '') return undefined
+  const val = raw.trim()
+  if (val.length > 64 || val.includes('..') || !SAFE_VERSION_RE.test(val)) {
+    return null
+  }
+  return val
+}
+
 function parseParamsIntent(params: URLSearchParams, origin: MarketImportIntent['origin'], urlParamKey = 'url'): ParseImportLinkResult {
   const rawUrl = (params.get(urlParamKey) ?? params.get('source') ?? '').trim()
   if (rawUrl === '') return { ok: false, error: 'Missing required "url" parameter.' }
@@ -88,6 +108,13 @@ function parseParamsIntent(params: URLSearchParams, origin: MarketImportIntent['
   if (branch === null) return { ok: false, error: 'Invalid "branch" parameter.' }
   const plugin = validatePlugin(params.get('plugin') ?? params.get('name'))
   if (plugin === null) return { ok: false, error: 'Invalid "plugin" identifier.' }
+  const sha256 = validateSha256(params.get('sha256'))
+  if (sha256 === null) return { ok: false, error: 'Invalid "sha256" checksum; expected 64 hex characters.' }
+  if (sha256 !== undefined && kind !== 'archive') {
+    return { ok: false, error: '"sha256" is only supported for archive imports.' }
+  }
+  const version = validateVersion(params.get('version'))
+  if (version === null) return { ok: false, error: 'Invalid "version" parameter.' }
   return {
     ok: true,
     intent: {
@@ -95,6 +122,8 @@ function parseParamsIntent(params: URLSearchParams, origin: MarketImportIntent['
       kind,
       ...(branch === undefined ? {} : { branch }),
       ...(plugin === undefined ? {} : { plugin }),
+      ...(sha256 === undefined ? {} : { sha256 }),
+      ...(version === undefined ? {} : { version }),
       origin
     }
   }
@@ -180,12 +209,17 @@ export function parseImportLink(raw: string): ParseImportLinkResult {
 }
 
 /** Build a canonical `dsh://` or `#/agent-plugins/import` deep link from validated fields. */
-export function buildImportDeepLink(input: { url: string; kind?: 'git' | 'archive'; branch?: string; plugin?: string }, format: 'protocol' | 'hash' = 'protocol'): string {
+export function buildImportDeepLink(
+  input: { url: string; kind?: 'git' | 'archive'; branch?: string; plugin?: string; sha256?: string; version?: string },
+  format: 'protocol' | 'hash' = 'protocol'
+): string {
   const params = new URLSearchParams()
   params.set('url', input.url)
   if (input.plugin !== undefined && input.plugin !== '') params.set('plugin', input.plugin)
   if (input.branch !== undefined && input.branch !== '') params.set('branch', input.branch)
   if (input.kind !== undefined && input.kind !== 'git') params.set('kind', input.kind)
+  if (input.version !== undefined && input.version !== '') params.set('version', input.version)
+  if (input.sha256 !== undefined && input.sha256 !== '') params.set('sha256', input.sha256.toLowerCase())
   const base = format === 'hash' ? IMPORT_HASH_PREFIX : IMPORT_PROTOCOL_PREFIX
   return `${base}?${params.toString()}`
 }

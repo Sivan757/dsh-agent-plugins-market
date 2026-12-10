@@ -83,7 +83,7 @@ export class SourceStore {
         url: input.url,
         ...(input.branch === undefined ? {} : { branch: input.branch }),
         ...(kind === 'local' ? { local: true as const } : { kind }),
-        ...(input.kind === 'archive' && input.sha256 !== undefined && input.sha256 !== '' ? { sha256: input.sha256 } : {})
+        ...(kind === 'archive' && input.sha256 !== undefined && input.sha256 !== '' ? { sha256: input.sha256 } : {})
       }
       const added = await this.context.changeSources([baseId], async () => {
         let checkout = this.checkoutPath(source)

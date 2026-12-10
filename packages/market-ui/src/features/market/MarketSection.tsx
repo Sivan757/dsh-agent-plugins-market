@@ -666,6 +666,7 @@ export function MarketSection({ t, mode = 'settings', pendingImport, onConsumeIm
               const canonical = (value: string): string =>
                 value
                   .trim()
+                  .replace(/\/+$/, '')
                   .replace(/\.git$/i, '')
                   .replace(/\/+$/, '')
                   .toLowerCase()
@@ -674,10 +675,20 @@ export function MarketSection({ t, mode = 'settings', pendingImport, onConsumeIm
               try {
                 let targetSourceId = existing?.id
                 if (existing !== undefined) {
+                  if (intent.kind === 'archive' && intent.sha256 !== undefined && (existing.lockCommit ?? '').toLowerCase() !== intent.sha256) {
+                    await postAction('sources/update', {
+                      id: existing.id,
+                      url: intent.url,
+                      local: false,
+                      kind: 'archive',
+                      sha256: intent.sha256
+                    })
+                  }
                   await postAction('sources/refresh', { id: existing.id })
                 } else {
                   const body: Record<string, unknown> = { url: intent.url, local: false, kind: intent.kind }
                   if (intent.branch !== undefined) body['branch'] = intent.branch
+                  if (intent.kind === 'archive' && intent.sha256 !== undefined) body['sha256'] = intent.sha256
                   const payload = await postAction('sources/add', body)
                   targetSourceId = (payload['source'] as { id?: string } | undefined)?.id
                 }

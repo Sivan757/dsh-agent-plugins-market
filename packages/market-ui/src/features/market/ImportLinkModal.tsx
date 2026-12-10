@@ -82,8 +82,14 @@ export function ImportLinkModal(props: ImportLinkModalProps): ReactNode {
                 : h('div', { className: formCss.field }, h('span', null, t('branchPh')), h('div', { className: formCss.readonly }, parsed.intent.branch)),
               parsed.intent.plugin === undefined
                 ? null
-                : h('div', { className: formCss.field }, h('span', null, t('importLinkTargetPlugin')), h('div', { className: formCss.readonly }, parsed.intent.plugin))
+                : h('div', { className: formCss.field }, h('span', null, t('importLinkTargetPlugin')), h('div', { className: formCss.readonly }, parsed.intent.plugin)),
+              parsed.intent.version === undefined
+                ? null
+                : h('div', { className: formCss.field }, h('span', null, t('importLinkVersion')), h('div', { className: formCss.readonly }, parsed.intent.version))
             ),
+            parsed.intent.sha256 === undefined
+              ? null
+              : h('div', { className: formCss.field }, h('span', null, t('importLinkSha256')), h('div', { className: formCss.readonly }, parsed.intent.sha256)),
             h('div', { className: formCss.hint }, t('importLinkSecurityNote'))
           )
         : raw.trim() === ''
