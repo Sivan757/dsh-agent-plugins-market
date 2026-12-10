@@ -56,7 +56,18 @@ const DRAG_HOLD_MS = 280
 export function TabRail<T extends string>({ value, onChange, label, stepPreviousLabel, stepNextLabel, items, onReorder }: TabRailProps<T>): ReactNode {
   const railRef = useRef<HTMLDivElement | null>(null)
   const [drag, setDrag] = useState<{ from: number; to: number; dx: number } | undefined>(undefined)
-  const press = useRef<{ index: number; x: number; started: boolean; timer?: ReturnType<typeof setTimeout> } | undefined>(undefined)
+  const press = useRef<
+    | {
+        index: number
+        x: number
+        pointerType: string
+        started: boolean
+        timer?: ReturnType<typeof setTimeout>
+        bounds: number[]
+        startScrollLeft: number
+      }
+    | undefined
+  >(undefined)
   const [holding, setHolding] = useState<number | undefined>(undefined)
   const swallowClick = useRef(false)
   const [edges, setEdges] = useState({ left: false, right: false })
@@ -176,16 +187,29 @@ export function TabRail<T extends string>({ value, onChange, label, stepPrevious
     rail.scrollBy({ left: delta, behavior: 'auto' })
   }
 
-  /** The position the pointer sits over, from each tab's midpoint. */
-  const indexAt = useCallback((x: number): number => {
+  /** Capture resting slot boundaries between adjacent tabs before any drag transform shifts them. */
+  const measureTabBounds = useCallback((): number[] => {
     const rail = railRef.current
-    if (rail === null) return 0
-    const tabs = [...rail.querySelectorAll<HTMLElement>('[role="tab"]')]
-    for (const [index, tab] of tabs.entries()) {
-      const box = tab.getBoundingClientRect()
-      if (x < box.left + box.width / 2) return index
+    if (rail === null) return []
+    const boxes = [...rail.querySelectorAll<HTMLElement>('[role="tab"]')].map(tab => tab.getBoundingClientRect())
+    const bounds: number[] = []
+    for (let i = 0; i < boxes.length - 1; i++) {
+      const current = boxes[i]
+      const next = boxes[i + 1]
+      if (current !== undefined && next !== undefined) bounds.push((current.right + next.left) / 2)
     }
-    return Math.max(0, tabs.length - 1)
+    return bounds
+  }, [])
+
+  /** The resting tab slot the pointer sits over, immune to the dragged tab's own transform. */
+  const indexAt = useCallback((bounds: readonly number[], startScrollLeft: number, x: number): number => {
+    const scrollDelta = (railRef.current?.scrollLeft ?? startScrollLeft) - startScrollLeft
+    const adjustedX = x + scrollDelta
+    for (let i = 0; i < bounds.length; i++) {
+      const boundary = bounds[i]
+      if (boundary !== undefined && adjustedX < boundary) return i
+    }
+    return bounds.length
   }, [])
 
   const finish = useCallback(() => {
@@ -206,18 +230,43 @@ export function TabRail<T extends string>({ value, onChange, label, stepPrevious
     if (onReorder === undefined) return
     const move = (event: PointerEvent): void => {
       const pending = press.current
-      if (pending === undefined || !pending.started) return
-      setDrag({ from: pending.index, to: indexAt(event.clientX), dx: event.clientX - pending.x })
+      if (pending === undefined) return
+      if (!pending.started) {
+        if (Math.abs(event.clientX - pending.x) < DRAG_THRESHOLD_PX) return
+        if (pending.timer !== undefined) clearTimeout(pending.timer)
+        if (pending.pointerType === 'touch') {
+          // Moved before the hold: this press belongs to touch scrolling, not sorting.
+          setHolding(undefined)
+          press.current = undefined
+          return
+        }
+        pending.started = true
+      }
+      setDrag({
+        from: pending.index,
+        to: indexAt(pending.bounds, pending.startScrollLeft, event.clientX),
+        dx: event.clientX - pending.x
+      })
     }
     const up = (): void => {
-      if (press.current?.started !== true) return
-      swallowClick.current = true
-      finish()
+      const pending = press.current
+      if (pending === undefined) return
+      if (pending.started) {
+        swallowClick.current = true
+        setTimeout(() => {
+          swallowClick.current = false
+        }, 0)
+        finish()
+        return
+      }
+      if (pending.timer !== undefined) clearTimeout(pending.timer)
+      setHolding(undefined)
+      press.current = undefined
     }
     // A release outside the page never reaches us: the window loses focus instead, which
     // is the last chance to put the tab down. Without this the row can stay mid-drag.
     const abandon = (): void => {
-      if (press.current?.started === true) finish()
+      if (press.current !== undefined) finish()
     }
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
@@ -315,9 +364,11 @@ export function TabRail<T extends string>({ value, onChange, label, stepPrevious
               onChange(item.value)
             },
             onFocus: () => setFocused(index),
-            onPointerDown: (event: { button: number; clientX: number }) => {
+            onPointerDown: (event: { button: number; clientX: number; pointerType: string }) => {
               if (onReorder === undefined || event.button !== 0) return
-              press.current = { index, x: event.clientX, started: false }
+              const bounds = measureTabBounds()
+              const startScrollLeft = railRef.current?.scrollLeft ?? 0
+              press.current = { index, x: event.clientX, pointerType: event.pointerType, started: false, bounds, startScrollLeft }
               setHolding(index)
               press.current.timer = setTimeout(() => {
                 const pending = press.current
@@ -325,25 +376,6 @@ export function TabRail<T extends string>({ value, onChange, label, stepPrevious
                 pending.started = true
                 setDrag({ from: index, to: index, dx: 0 })
               }, DRAG_HOLD_MS)
-            },
-            onPointerMove: (event: { clientX: number }) => {
-              const pending = press.current
-              if (pending === undefined || pending.index !== index || pending.started) return
-              if (Math.abs(event.clientX - pending.x) < DRAG_THRESHOLD_PX) return
-              // Moved before the hold: this press belongs to the browser, not to sorting.
-              if (pending.timer !== undefined) clearTimeout(pending.timer)
-              setHolding(undefined)
-              press.current = undefined
-            },
-            onPointerUp: () => {
-              if (press.current?.started === true) {
-                swallowClick.current = true
-                finish()
-                return
-              }
-              if (press.current?.timer !== undefined) clearTimeout(press.current.timer)
-              setHolding(undefined)
-              press.current = undefined
             }
           },
           item.text
