@@ -1,4 +1,9 @@
-/** Session-owned selection, cached project readers, tool gates and scoped registration. */
+/**
+ * Session-owned selection, cached project readers, tool gates and scoped registration.
+ *
+ * Construction exposes inert readers; the bundle entry mounts the module once after catalog loading,
+ * while `application/suite-queries.ts` resolves source-qualified details without caching another snapshot.
+ */
 import { homedir } from 'node:os'
 import { isAbsolute } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'

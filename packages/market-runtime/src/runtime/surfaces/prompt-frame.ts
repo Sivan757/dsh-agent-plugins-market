@@ -57,7 +57,7 @@ export interface FrameSection {
  * @returns the text with every closing marker escaped.
  */
 export function escapeFrameBody(body: string): string {
-  return body.replaceAll(SYSTEM_REMINDER_CLOSE, '<\\/system-reminder>')
+  return body.replace(/<\s*\/\s*system-reminder\b/giu, '<\\/system-reminder')
 }
 
 /**
@@ -92,8 +92,8 @@ export function attribute(sections: readonly FrameSection[]): string {
   return sections
     .filter(section => section.body.trim().length > 0)
     .map(section => {
-      const kind = section.kind === undefined || section.kind === '' ? '' : ' (' + singleLine(section.kind) + ')'
-      return 'Instructions from: ' + singleLine(section.heading) + kind + ':\n\n' + section.body.trim()
+      const kind = section.kind === undefined || section.kind === '' ? '' : ' (' + sanitizePromptLine(section.kind, 0) + ')'
+      return 'Instructions from: ' + sanitizePromptLine(section.heading, 0) + kind + ':\n\n' + section.body.trim()
     })
     .join('\n\n')
 }
@@ -112,7 +112,7 @@ export function attribute(sections: readonly FrameSection[]): string {
  * @returns the provenance line.
  */
 export function hookLine(event: string, matcher: string | undefined, status: HookStatus, text: string): string {
-  const target = matcher === undefined || matcher === '' ? event : event + ':' + singleLine(matcher)
+  const target = matcher === undefined || matcher === '' ? event : event + ':' + sanitizePromptLine(matcher, 0)
   return target + ' hook ' + status + ': ' + text
 }
 
@@ -129,9 +129,29 @@ export function escapeEntry(text: string): string {
   return escapeText(text)
 }
 
-/** Collapse a heading to one readable line. */
-function singleLine(value: string): string {
+/** Collapse control characters and Unicode separators into a single trimmed line. */
+function collapseControlChars(value: string): string {
   let single = ''
-  for (const character of value) single += character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127 ? ' ' : character
+  for (const character of value) {
+    const code = character.charCodeAt(0)
+    const isControl = code < 32 || (code >= 127 && code <= 159) || code === 0x2028 || code === 0x2029
+    single += isControl ? ' ' : character
+  }
   return single.replace(/\s+/gu, ' ').trim()
+}
+
+/**
+ * Collapse arbitrary text into a single sanitized line safe for headings or metadata.
+ *
+ * Strips C0/C1 control characters and Unicode line/paragraph separators, collapses
+ * whitespace, neutralizes opening/closing `<system-reminder>` markers, and caps length.
+ * @param value - raw input text (e.g., an error message or identifier).
+ * @param maxLength - character ceiling (`0` disables truncation, defaults to `300`).
+ * @returns one trimmed, prompt-safe line.
+ */
+export function sanitizePromptLine(value: string, maxLength = 300): string {
+  const collapsed = collapseControlChars(value)
+  const clean = escapeFrameBody(collapsed).replace(/<(\s*system-reminder\b)/giu, '<\u200b$1')
+  if (maxLength > 0 && clean.length > maxLength) return clean.slice(0, maxLength - 1).trimEnd() + '…'
+  return clean
 }
