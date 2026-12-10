@@ -502,5 +502,48 @@ export default {
     "frictions",
     "recommendations",
     "horizon"
-  ]
+  ],
+  "CAPABILITY_HEALTH_RULES": {
+    "low_cache_read_ratio": 0.7,
+    "critical_cache_read_ratio": 0.5,
+    "min_fresh_input_tokens": 10000,
+    "high_unused_tool_ratio": 0.75,
+    "min_offered_tools_median": 20,
+    "heavy_mcp_declaration_chars": 2000,
+    "heavy_mcp_declared_tools": 5,
+    "high_subagent_token_share": 0.35,
+    "min_subagent_sessions": 2
+  },
+  "CAPABILITY_HEALTH_RECOMMENDATIONS": {
+    "dormant-mcp-preset": {
+      "zhTitle": "把闲置连接器移入按需预设",
+      "enTitle": "Move dormant MCP servers into an on-demand Preset",
+      "zhAction": "以下连接器几乎未被调用却持续占用上下文：{servers}。建议将其所属扩展移出全局默认，放入按会话切换的扩展预设中。",
+      "enAction": "These MCP servers are rarely or never called while adding declarations: {servers}. Move their Plugins out of global defaults and into a per-session Preset."
+    },
+    "low-cache-reuse": {
+      "zhTitle": "降低未命中缓存的上下文前缀",
+      "enTitle": "Reduce uncached input prefix bloat",
+      "zhAction": "当前缓存读取占比为 {pct}%（未命中输入 {fresh}）。建议保持会话前缀稳定，并将低频扩展与连接器收敛到独立预设。",
+      "enAction": "Cache read share is {pct}% ({fresh} fresh input tokens). Keep the session prefix stable and move low-frequency Plugins and MCP servers into a scoped Preset."
+    },
+    "high-unused-tools": {
+      "zhTitle": "精简每轮暴露的工具声明",
+      "enTitle": "Trim unused offered tool declarations",
+      "zhAction": "会话中位提供 {offered} 个工具而仅调用 {called} 个（未使用率 {unusedPct}%）。建议按任务启用扩展预设，或把重型工具交给专职专家。",
+      "enAction": "Sessions are offered a median of {offered} tools while calling {called} ({unusedPct}% unused). Scope Plugins with a Preset or isolate heavy tools in focused Agents."
+    },
+    "skills-mentioned-not-loaded": {
+      "zhTitle": "检查未加载技能的触发描述",
+      "enTitle": "Review descriptions of uninvoked Skills",
+      "zhAction": "对话中提及但未实际加载的技能有 {count} 个（{names}）。建议检查对应 SKILL.md 的 description 触发短语与前端元数据。",
+      "enAction": "{count} Skills were mentioned without being loaded ({names}). Check their SKILL.md description trigger phrases and frontmatter."
+    },
+    "scope-subagent-preset": {
+      "zhTitle": "为子代理配置轻量预设",
+      "enTitle": "Scope subagent Agents with a lighter Preset",
+      "zhAction": "子代理消耗了 {pct}% 的总 Token（{sessions} 个子代理会话）。建议为高频专家分配仅包含必要连接器与技能的轻量预设。",
+      "enAction": "Subagents consumed {pct}% of total tokens across {sessions} sessions. Give recurring Agents a lighter Preset with only the MCP servers and Skills they use."
+    }
+  }
 }
