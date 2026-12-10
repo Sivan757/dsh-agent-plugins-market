@@ -797,6 +797,93 @@
         border-color: color-mix(in oklab, #f59e0b 35%, var(--border));
       }
 
+      .badge-archive {
+        background: color-mix(in oklab, #0ea5e9 14%, var(--bg));
+        color: #0369a1;
+        border-color: color-mix(in oklab, #0ea5e9 34%, var(--border));
+      }
+
+      .detail-actions-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .zip-dropzone {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        padding: 12px;
+        border: 1px dashed var(--border-strong);
+        border-radius: var(--radius-sm);
+        background: var(--bg-subtle);
+        margin-bottom: 12px;
+      }
+
+      .zip-dropzone input[type='file'] {
+        font-size: 0.82rem;
+      }
+
+      .zip-inspect-box {
+        padding: 8px 10px;
+        border-radius: 6px;
+        border: 1px solid color-mix(in oklab, var(--accent) 40%, var(--border));
+        background: color-mix(in oklab, var(--accent-soft) 50%, var(--bg));
+        font-size: 0.8rem;
+        color: var(--text);
+      }
+
+      .zip-inspect-box.error {
+        border-color: color-mix(in oklab, #ef4444 50%, var(--border));
+        background: color-mix(in oklab, #ef4444 10%, var(--bg));
+        color: #b91c1c;
+      }
+
+      .version-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 12px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        background: var(--bg-subtle);
+        margin-bottom: 10px;
+      }
+
+      .sha-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 3px 8px;
+        border-radius: 999px;
+        border: 1px solid var(--border);
+        background: var(--bg);
+        font-family: var(--font-mono);
+        font-size: 0.74rem;
+        color: var(--text-muted);
+        cursor: pointer;
+      }
+
+      .version-list {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .version-item {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 8px;
+        padding: 8px 10px;
+        border-radius: 6px;
+        border: 1px solid var(--border);
+        background: var(--bg-subtle);
+        font-size: 0.82rem;
+      }
+
       @media (max-width: 640px) {
         .form-grid-2 {
           grid-template-columns: 1fr;
@@ -2073,7 +2160,7 @@
             themeDark: '深色',
             themeLight: '浅色',
             themeAuto: '跟随系统',
-            submitPlugin: '提交仓库 / 许愿扩展',
+            submitPlugin: '发布压缩包 / 提交仓库',
             statPlugins: '已收录扩展',
             statFirstParty: '官方第一方扩展',
             statSkills: '索引技能总数',
@@ -2142,10 +2229,49 @@
             setupMode3Btn: '复制给 DSH 的一句话安装口令',
             copiedToast: '已复制到剪贴板',
             copyFailedToast: '复制失败，请手动选中复制',
-            feedbackTitle: '主动提交收录 / 许愿扩展',
-            feedbackSubtitle: '可直接提交开源仓库进入待收录队列，或提交能力许愿与问题反馈。',
-            tabSubmitRepo: '提交仓库收录',
+            feedbackTitle: '发布压缩包 / 提交收录 / 许愿扩展',
+            feedbackSubtitle: '支持非 Git 用户直接上传或提交压缩包并维护版本，也可提交 Git 开源仓库或功能建议。',
+            tabSubmitArchive: '压缩包发布 / 更新版本',
+            tabSubmitRepo: 'Git 仓库收录',
             tabFeedback: '许愿 / 反馈',
+            archModeNew: '首次发布新扩展',
+            archModeRelease: '为已有扩展发布新版本',
+            archTargetLabel: '目标扩展包 ID *',
+            archTargetSelectDefault: '-- 选择已有扩展 --',
+            archTargetCustomLabel: '或输入新版本对应的包 ID（仅当上方选择自定义时）',
+            archFileLabel: '选择本地 .zip / .tar.gz 压缩包（浏览器本地预检 + 自动算 SHA-256）',
+            archFileHint: '不会主动传出未确认文件；选择压缩包后会在本地浏览器解析目录结构、技能/MCP 数量与 SHA-256 校验码。',
+            archInspectPending: '正在本地解析压缩包并计算 SHA-256…',
+            archInspectOk: '预检通过：共 {files} 个文件 · 识别为 {dialect} · 技能 {skills} / 连接器 {mcp} / 快捷指令 {commands} / 专家 {agents} · SHA-256: {sha}',
+            archInspectShaMissing: '预检完成：{files} 个文件（当前页面非 HTTPS/localhost 环境，无法调用 WebCrypto，请手动填入 SHA-256）',
+            archInspectFail: '压缩包解析失败：{err}',
+            archInspectUnsafe: '压缩包包含不安全路径（../ 或绝对路径）：{path}',
+            archUrlLabel: '压缩包 HTTPS 下载地址（.zip / .tar.gz / .tgz）',
+            archUrlPlaceholder: 'https://example.com/releases/my-plugin-1.0.0.zip',
+            archUrlHint: '可填 OSS、Gitee/GitHub Release 或 CDN 直链；如当前 ToolBay 已开通 blobs 托管则留空即可自动上传生成直链。',
+            archBlobsReadyHint: '检测到 ToolBay.blobs 托管能力：点击提交将自动上传本地文件并生成不可变版本直链。',
+            archVersionLabel: '版本号 *',
+            archVersionPlaceholder: '1.0.0',
+            archChangelogLabel: '版本更新说明（Changelog）',
+            archChangelogPlaceholder: '例如：新增 SQL 审查技能并升级连接器配置',
+            archSha256Label: 'SHA-256 校验码（64 位十六进制，选择本地压缩包后自动填充）',
+            archInvalidUrl: '请输入合法的 .zip / .tar.gz / .tgz / .tar HTTPS 下载地址，或选择支持直传的本地压缩包',
+            archInvalidVersion: '请输入合法版本号（1–64 个字符，仅限字母、数字、.、_、+、-）',
+            archInvalidSha256: 'SHA-256 必须是 64 位十六进制字符（可留空跳过）',
+            archMissingTarget: '请选择或输入要更新版本的目标扩展 ID',
+            archMissingRequired: '首次发布请至少填写扩展英文名称与英文简介',
+            archDupVersion: '该扩展的版本 {version} 已存在或正在审核队列中',
+            archSuccessNew: '压缩包扩展已提交至社区待收录队列！',
+            archSuccessRelease: '新版本 v{version} 已提交至版本发布队列！',
+            archUploadFail: '压缩包直传失败：{err}',
+            archSubmitNewBtn: '发布压缩包扩展',
+            archSubmitReleaseBtn: '提交新版本',
+            archBadge: '压缩包 · v{version}',
+            detailNewRelease: '发布新版本',
+            versionSelectLabel: '选择压缩包版本',
+            versionHistoryTitle: '版本发布记录（压缩包直链 + SHA-256 校验）',
+            downloadArchiveLink: '下载当前版本压缩包 ↗',
+            copyShaBtn: '复制 SHA-256',
             subUrlLabel: 'Git 仓库 HTTPS 地址 *',
             subUrlPlaceholder: 'https://github.com/owner/repo',
             subBranchLabel: '分支（可选）',
@@ -2157,11 +2283,11 @@
             subSummaryZhLabel: '中文简介（可选）',
             subSummaryEnLabel: '英文简介 *',
             subCapsLabel: '包含能力',
-            subSubmitterLabel: '提交者联系方式（选填）',
+            subSubmitterLabel: '作者 / 联系方式（选填）',
             subSubmitterPlaceholder: 'GitHub ID / 邮箱',
             subInvalidUrl: '请输入合法的 https:// GitHub/Git 仓库地址',
             subMissingRequired: '请至少填写合法仓库地址、英文名称与英文简介',
-            subDuplicate: '该仓库已存在于目录或社区待审核队列中：{name}',
+            subDuplicate: '该来源已存在于目录或社区待审核队列中：{name}',
             subSuccess: '已提交到社区待收录队列，感谢贡献！',
             subOffline: '当前不在 ToolBay 沙箱内：已复制结构化收录 JSON 到剪贴板。',
             subSubmitBtn: '提交收录申请',
@@ -2173,7 +2299,7 @@
             feedbackSuccess: '感谢提交！我们已收到你的建议与许愿。',
             feedbackOffline: '当前为离线预览模式，已将你的提交内容复制到剪贴板，欢迎提交至 GitHub Issues。',
             feedbackEmpty: '请先填写具体需求或反馈内容',
-            footerBuilt: '构建自 {count} 个真实仓库来源（含 {fp} 个第一方本地实时扫描扩展）',
+            footerBuilt: '构建自 {count} 个真实来源（含 {fp} 个第一方本地实时扫描扩展）',
             footerPresetNote: '在 DSH 中添加「来源」后即可按需启用「扩展」，并在单个会话通过「预设」自由切换。'
           },
           en: {
@@ -2185,7 +2311,7 @@
             themeDark: 'Dark',
             themeLight: 'Light',
             themeAuto: 'Auto',
-            submitPlugin: 'Submit / Request Plugin',
+            submitPlugin: 'Upload Archive / Submit Repo',
             statPlugins: 'Curated Plugins',
             statFirstParty: 'First-Party Plugins',
             statSkills: 'Indexed Skills',
@@ -2254,10 +2380,49 @@
             setupMode3Btn: 'Copy DSH chat install prompt',
             copiedToast: 'Copied to clipboard',
             copyFailedToast: 'Copy failed — please select and copy manually',
-            feedbackTitle: 'Submit Repository / Request Plugin',
-            feedbackSubtitle: 'Submit an open-source repository directly to the directory queue, or share feature requests.',
-            tabSubmitRepo: 'Submit Repository',
+            feedbackTitle: 'Upload Archive / Submit Repo / Request Plugin',
+            feedbackSubtitle: 'Publish a zipped plugin or new version without Git, submit a Git repo, or share feature requests.',
+            tabSubmitArchive: 'Archive / Version Release',
+            tabSubmitRepo: 'Git Repository',
             tabFeedback: 'Request / Feedback',
+            archModeNew: 'Publish new archive plugin',
+            archModeRelease: 'Release new version for existing plugin',
+            archTargetLabel: 'Target plugin ID *',
+            archTargetSelectDefault: '-- Select existing plugin --',
+            archTargetCustomLabel: 'Or custom package ID (when Custom is chosen)',
+            archFileLabel: 'Pick local .zip / .tar.gz archive (browser inspect + auto SHA-256)',
+            archFileHint: 'Inspected locally in your browser to count skills/MCP/commands/agents and compute SHA-256 before submission.',
+            archInspectPending: 'Inspecting archive and computing SHA-256…',
+            archInspectOk: 'Verified: {files} files · detected {dialect} · Skills {skills} / MCP {mcp} / Commands {commands} / Agents {agents} · SHA-256: {sha}',
+            archInspectShaMissing: 'Scanned {files} files (WebCrypto SHA-256 requires HTTPS/localhost; enter SHA-256 manually if needed)',
+            archInspectFail: 'Archive inspection failed: {err}',
+            archInspectUnsafe: 'Archive contains unsafe path traversal (../ or absolute path): {path}',
+            archUrlLabel: 'Archive HTTPS URL (.zip / .tar.gz / .tgz)',
+            archUrlPlaceholder: 'https://example.com/releases/my-plugin-1.0.0.zip',
+            archUrlHint: 'Paste any direct HTTPS archive URL (Release asset, CDN, OSS). If ToolBay.blobs is enabled, leaving this blank uploads the file directly.',
+            archBlobsReadyHint: 'ToolBay.blobs detected: submitting uploads the local archive and issues an immutable release URL.',
+            archVersionLabel: 'Version *',
+            archVersionPlaceholder: '1.0.0',
+            archChangelogLabel: 'Release notes / changelog',
+            archChangelogPlaceholder: 'e.g. Added SQL review skill and Postgres MCP config',
+            archSha256Label: 'SHA-256 checksum (64 hex chars, auto-filled from local file)',
+            archInvalidUrl: 'Enter a valid https:// archive URL ending in .zip, .tar.gz, .tgz, or .tar.',
+            archInvalidVersion: 'Enter a valid version (1–64 chars: letters, digits, ., _, +, -).',
+            archInvalidSha256: 'SHA-256 must be exactly 64 hex characters (or leave blank).',
+            archMissingTarget: 'Select or enter the target plugin ID for this release.',
+            archMissingRequired: 'For a new plugin, please enter both its name and short English summary.',
+            archDupVersion: 'Version {version} for this plugin already exists or is pending review.',
+            archSuccessNew: 'Archive plugin submitted to the community queue!',
+            archSuccessRelease: 'Release v{version} submitted to the version queue!',
+            archUploadFail: 'Archive upload failed: {err}',
+            archSubmitNewBtn: 'Publish Archive Plugin',
+            archSubmitReleaseBtn: 'Publish New Version',
+            archBadge: 'Archive · v{version}',
+            detailNewRelease: 'Release New Version',
+            versionSelectLabel: 'Archive version',
+            versionHistoryTitle: 'Release History (Verified Archive + SHA-256)',
+            downloadArchiveLink: 'Download Current Archive ↗',
+            copyShaBtn: 'Copy SHA-256',
             subUrlLabel: 'Git Repository HTTPS URL *',
             subUrlPlaceholder: 'https://github.com/owner/repo',
             subBranchLabel: 'Branch (optional)',
@@ -2269,11 +2434,11 @@
             subSummaryZhLabel: 'Chinese summary (optional)',
             subSummaryEnLabel: 'Short English summary *',
             subCapsLabel: 'Included capabilities',
-            subSubmitterLabel: 'Contact (optional)',
+            subSubmitterLabel: 'Maintainer / Contact (optional)',
             subSubmitterPlaceholder: 'GitHub handle or email',
             subInvalidUrl: 'Please enter a valid https:// Git repository URL.',
             subMissingRequired: 'Please fill in a valid https:// URL, plugin name, and summary.',
-            subDuplicate: 'This repository is already indexed or queued: {name}',
+            subDuplicate: 'This source is already indexed or queued: {name}',
             subSuccess: 'Submitted to the community queue — thank you!',
             subOffline: 'Outside ToolBay sandbox — copied structured submission JSON to clipboard.',
             subSubmitBtn: 'Submit Repository',
@@ -2297,7 +2462,7 @@
             themeDark: 'ダーク',
             themeLight: 'ライト',
             themeAuto: 'システム設定',
-            submitPlugin: 'リポジトリ登録 / 要望',
+            submitPlugin: 'アーカイブ / リポジトリ投稿',
             statPlugins: '収録プラグイン',
             statFirstParty: '公式ファーストパーティ',
             statSkills: '収録 Skills 数',
@@ -2366,10 +2531,49 @@
             setupMode3Btn: '導入プロンプトをコピー',
             copiedToast: 'クリップボードにコピーしました',
             copyFailedToast: 'コピーに失敗しました。手動で選択してコピーしてください',
-            feedbackTitle: 'リポジトリ登録 / 機能要望',
-            feedbackSubtitle: 'ディレクトリへ掲載する GitHub リポジトリを送信するか、要望をお送りください。',
-            tabSubmitRepo: 'リポジトリを投稿',
+            feedbackTitle: 'アーカイブ公開 / リポジトリ登録 / 要望',
+            feedbackSubtitle: 'Git 不要で .zip/.tar.gz アーカイブの公開や新バージョン更新、Git リポジトリの投稿ができます。',
+            tabSubmitArchive: 'アーカイブ公開 / 更新',
+            tabSubmitRepo: 'Git リポジトリ',
             tabFeedback: '要望・フィードバック',
+            archModeNew: '新しいアーカイブを公開',
+            archModeRelease: '既存プラグインの新バージョンを公開',
+            archTargetLabel: '対象プラグイン ID *',
+            archTargetSelectDefault: '-- プラグインを選択 --',
+            archTargetCustomLabel: 'カスタム ID（上の一覧にない場合）',
+            archFileLabel: 'ローカル .zip / .tar.gz を選択（ブラウザ内チェック + SHA-256 自動計算）',
+            archFileHint: 'ファイル構造と Skills/MCP 数・SHA-256 をブラウザ内で検証します。',
+            archInspectPending: 'アーカイブを解析して SHA-256 を計算しています…',
+            archInspectOk: '検証済み: {files} ファイル · 形式 {dialect} · Skills {skills} / MCP {mcp} / Commands {commands} / Agents {agents} · SHA-256: {sha}',
+            archInspectShaMissing: '{files} ファイルをスキャン済み（SHA-256 の自動計算には HTTPS/localhost が必要です）',
+            archInspectFail: 'アーカイブ解析エラー: {err}',
+            archInspectUnsafe: '不正なパスが含まれています（../ または絶対パス）: {path}',
+            archUrlLabel: 'アーカイブ HTTPS URL (.zip / .tar.gz / .tgz)',
+            archUrlPlaceholder: 'https://example.com/releases/my-plugin-1.0.0.zip',
+            archUrlHint: '直接ダウンロード可能な HTTPS リンクを入力してください（ToolBay.blobs 有効時は空欄で自動アップロード）。',
+            archBlobsReadyHint: 'ToolBay.blobs 利用可能：送信時にアーカイブを直接アップロードして不変リンクを発行します。',
+            archVersionLabel: 'バージョン *',
+            archVersionPlaceholder: '1.0.0',
+            archChangelogLabel: '更新履歴（Changelog）',
+            archChangelogPlaceholder: '例：SQL レビュースキルを追加し MCP 設定を更新',
+            archSha256Label: 'SHA-256 チェックサム（64桁16進数・ファイル選択で自動入力）',
+            archInvalidUrl: '.zip / .tar.gz / .tgz / .tar の有効な HTTPS URL を入力してください。',
+            archInvalidVersion: '有効なバージョンを入力してください（英数字 . _ + -、64文字以内）。',
+            archInvalidSha256: 'SHA-256 は64桁の16進数である必要があります（空欄可）。',
+            archMissingTarget: '更新対象のプラグイン ID を選択または入力してください。',
+            archMissingRequired: '新規公開にはプラグイン名と英語概要が必須です。',
+            archDupVersion: 'このプラグインのバージョン {version} は既に登録または申請中です。',
+            archSuccessNew: 'アーカイブをコミュニティ待機列に登録しました！',
+            archSuccessRelease: '新バージョン v{version} をリリース待機列に登録しました！',
+            archUploadFail: 'アーカイブのアップロードに失敗しました: {err}',
+            archSubmitNewBtn: 'アーカイブを公開',
+            archSubmitReleaseBtn: '新バージョンを公開',
+            archBadge: 'アーカイブ · v{version}',
+            detailNewRelease: '新バージョンを公開',
+            versionSelectLabel: 'バージョン選択',
+            versionHistoryTitle: 'リリース履歴（検証済みアーカイブ + SHA-256）',
+            downloadArchiveLink: '現在のアーカイブをダウンロード ↗',
+            copyShaBtn: 'SHA-256 をコピー',
             subUrlLabel: 'Git リポジトリ HTTPS URL *',
             subUrlPlaceholder: 'https://github.com/owner/repo',
             subBranchLabel: 'ブランチ（任意）',
@@ -2381,11 +2585,11 @@
             subSummaryZhLabel: '中国語概要（任意）',
             subSummaryEnLabel: '英語概要 *',
             subCapsLabel: '含まれる機能',
-            subSubmitterLabel: '連絡先（任意）',
+            subSubmitterLabel: '作成者 / 連絡先（任意）',
             subSubmitterPlaceholder: 'GitHub ID / メール',
             subInvalidUrl: '有効な https:// Git リポジトリ URL を入力してください。',
             subMissingRequired: '有効な URL、プラグイン名、概要を入力してください。',
-            subDuplicate: 'このリポジトリはすでに登録済みです: {name}',
+            subDuplicate: 'このソースはすでに登録済みです: {name}',
             subSuccess: 'コミュニティ待機列に投稿されました。ありがとうございます！',
             subOffline: 'オフラインモード：投稿 JSON をクリップボードにコピーしました。',
             subSubmitBtn: '登録を申請する',
@@ -2447,6 +2651,7 @@
         function canonicalGitUrl(raw) {
           return String(raw || '')
             .trim()
+            .replace(/\/+$/, '')
             .replace(/\.git$/i, '')
             .replace(/\/+$/, '')
             .toLowerCase()
@@ -2462,6 +2667,208 @@
           } catch (_err) {
             return null
           }
+        }
+
+        function validateHttpsArchive(raw) {
+          var ok = validateHttpsRepo(raw)
+          if (!ok) return null
+          try {
+            var path = new URL(ok).pathname.toLowerCase()
+            if (/\.(zip|tar\.gz|tgz|tar)$/.test(path)) return ok
+            return null
+          } catch (_err) {
+            return null
+          }
+        }
+
+        function validateSha256Hex(raw) {
+          var s = String(raw || '')
+            .trim()
+            .toLowerCase()
+          if (!s) return ''
+          return /^[0-9a-f]{64}$/.test(s) ? s : null
+        }
+
+        function validateVersionStr(raw) {
+          var s = String(raw || '').trim()
+          if (!s || s.length > 64 || s.indexOf('..') !== -1) return null
+          return /^[A-Za-z0-9._+-]+$/.test(s) ? s : null
+        }
+
+        function shortSha(sha) {
+          if (!sha || typeof sha !== 'string') return ''
+          return sha.slice(0, 12)
+        }
+
+        function hasToolBayBlobs() {
+          return typeof window !== 'undefined' && window.ToolBay && window.ToolBay.blobs && typeof window.ToolBay.blobs.upload === 'function'
+        }
+
+        function classifyArchivePaths(rawPaths) {
+          var cleaned = rawPaths
+            .map(function (p) {
+              return String(p || '').replace(/\\/g, '/')
+            })
+            .filter(function (p) {
+              return p && !/\/$/.test(p)
+            })
+          var topDirs = {}
+          cleaned.forEach(function (p) {
+            var idx = p.indexOf('/')
+            if (idx > 0) topDirs[p.slice(0, idx)] = true
+          })
+          var topKeys = Object.keys(topDirs)
+          var unwrapped = cleaned
+          if (
+            topKeys.length === 1 &&
+            cleaned.every(function (p) {
+              return p.indexOf(topKeys[0] + '/') === 0
+            })
+          ) {
+            unwrapped = cleaned.map(function (p) {
+              return p.slice(topKeys[0].length + 1)
+            })
+          }
+
+          var hasExact = function (name) {
+            return unwrapped.indexOf(name) !== -1
+          }
+          var starts = function (prefix) {
+            return unwrapped.some(function (p) {
+              return p.indexOf(prefix) === 0
+            })
+          }
+          var dialect = 'skill-collection'
+          if (hasExact('plugin.json') || hasExact('com.deepseek.harness/lsp.json')) dialect = 'agent-plugins'
+          else if (hasExact('.claude-plugin/plugin.json') || hasExact('.claude-plugin/marketplace.json')) dialect = 'claude-code'
+          else if (hasExact('.codex-plugin/plugin.json')) dialect = 'codex'
+          else if (hasExact('.cursor-plugin/plugin.json')) dialect = 'cursor'
+          else if (hasExact('.kimi-plugin/plugin.json')) dialect = 'kimi'
+          else if (hasExact('.plugin/plugin.json')) dialect = 'universal'
+          else if (hasExact('.mcp.json') || hasExact('mcp.json')) dialect = 'mcp'
+
+          var skillSet = {}
+          var cmdSet = {}
+          var agentSet = {}
+          unwrapped.forEach(function (p) {
+            var sm = /^(?:.*\/)?skills\/([^/]+)\/SKILL\.md$/i.exec(p)
+            if (sm) skillSet[sm[1]] = true
+            var cm = /^(?:.*\/)?commands\/([^/]+)\.md$/i.exec(p)
+            if (cm) cmdSet[cm[1]] = true
+            var am = /^(?:.*\/)?agents\/([^/]+)\.md$/i.exec(p)
+            if (am) agentSet[am[1]] = true
+          })
+
+          return {
+            dialect: dialect,
+            fileCount: unwrapped.length,
+            capabilities: {
+              skills: Object.keys(skillSet).length,
+              commands: Object.keys(cmdSet).length,
+              agents: Object.keys(agentSet).length,
+              mcp:
+                hasExact('.mcp.json') ||
+                hasExact('mcp.json') ||
+                unwrapped.some(function (p) {
+                  return /\/mcp\.json$/i.test(p)
+                })
+                  ? 1
+                  : 0,
+              lsp: hasExact('com.deepseek.harness/lsp.json') || hasExact('.lsp.json') || hasExact('lsp.json') ? 1 : 0,
+              hooks: starts('hooks/') || hasExact('com.deepseek.harness/hooks/hooks.json') ? 1 : 0
+            }
+          }
+        }
+
+        function sha256HexFromBuffer(buf) {
+          if (typeof window !== 'undefined' && window.crypto && window.crypto.subtle && typeof window.crypto.subtle.digest === 'function') {
+            return window.crypto.subtle.digest('SHA-256', buf).then(function (digest) {
+              var bytes = new Uint8Array(digest)
+              var hex = ''
+              for (var i = 0; i < bytes.length; i += 1) {
+                hex += ('00' + bytes[i].toString(16)).slice(-2)
+              }
+              return hex
+            })
+          }
+          return Promise.resolve('')
+        }
+
+        function inspectArchiveFile(file) {
+          if (!file) return Promise.reject(new Error('No file selected'))
+          if (file.size > 256 * 1024 * 1024) return Promise.reject(new Error('File exceeds 256 MiB limit'))
+          return file.arrayBuffer().then(function (buf) {
+            return sha256HexFromBuffer(buf).then(function (sha256) {
+              var bytes = new Uint8Array(buf)
+              if (bytes.length < 10) throw new Error('File too small to be a valid archive')
+
+              // Gzip (.tar.gz / .tgz): magic 0x1f 0x8b
+              if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
+                return {
+                  format: 'targz',
+                  sha256: sha256,
+                  fileCount: 0,
+                  dialect: 'auto',
+                  capabilities: { skills: 0, commands: 0, agents: 0, mcp: 0, lsp: 0, hooks: 0 },
+                  unsafePath: ''
+                }
+              }
+
+              // ZIP: locate End of Central Directory (0x06054b50) near tail
+              var view = new DataView(buf)
+              var minOff = Math.max(0, bytes.length - 65557)
+              var eocdOff = -1
+              for (var pos = bytes.length - 22; pos >= minOff; pos -= 1) {
+                if (view.getUint32(pos, true) === 0x06054b50) {
+                  eocdOff = pos
+                  break
+                }
+              }
+              if (eocdOff === -1) {
+                throw new Error('Not a valid .zip or .tar.gz archive')
+              }
+              var totalEntries = view.getUint16(eocdOff + 10, true)
+              var cdOffset = view.getUint32(eocdOff + 16, true)
+              var cursor = cdOffset
+              var cap = Math.min(totalEntries, 5000)
+              var decoder = typeof TextDecoder !== 'undefined' ? new TextDecoder('utf-8') : null
+              var paths = []
+              var unsafePath = ''
+              for (var i = 0; i < cap && cursor + 46 <= bytes.length; i += 1) {
+                if (view.getUint32(cursor, true) !== 0x02014b50) break
+                var nameLen = view.getUint16(cursor + 28, true)
+                var extraLen = view.getUint16(cursor + 30, true)
+                var commentLen = view.getUint16(cursor + 32, true)
+                if (cursor + 46 + nameLen > bytes.length) break
+                var nameSlice = bytes.subarray(cursor + 46, cursor + 46 + nameLen)
+                var entryName = decoder ? decoder.decode(nameSlice) : String.fromCharCode.apply(null, nameSlice)
+                if (!unsafePath && (entryName.indexOf('..') !== -1 || entryName.charAt(0) === '/' || entryName.indexOf('\\') !== -1)) {
+                  unsafePath = entryName
+                }
+                paths.push(entryName)
+                cursor += 46 + nameLen + extraLen + commentLen
+              }
+              if (unsafePath) {
+                return {
+                  format: 'zip',
+                  sha256: sha256,
+                  unsafePath: unsafePath,
+                  fileCount: paths.length,
+                  dialect: 'auto',
+                  capabilities: { skills: 0, commands: 0, agents: 0, mcp: 0, lsp: 0, hooks: 0 }
+                }
+              }
+              var classified = classifyArchivePaths(paths)
+              return {
+                format: 'zip',
+                sha256: sha256,
+                unsafePath: '',
+                fileCount: classified.fileCount,
+                dialect: classified.dialect,
+                capabilities: classified.capabilities
+              }
+            })
+          })
         }
 
         function pickText(map, locale, fallback) {
@@ -2485,9 +2892,22 @@
           firstPartyOnly: false,
           caps: {},
           selectedId: null,
+          selectedVersion: '',
           feedbackOpen: false,
-          modalTab: 'submit',
+          modalTab: 'archive',
           feedbackPresetText: '',
+          archDraft: {
+            mode: 'new',
+            targetId: '',
+            customTargetId: '',
+            file: null,
+            inspection: null,
+            inspectError: '',
+            url: '',
+            version: '1.0.0',
+            sha256: '',
+            changelog: ''
+          },
           communitySubmissions: []
         }
 
@@ -2559,27 +2979,41 @@
                   var seenSub = {}
                   rows.forEach(function (row) {
                     var d = (row && row.data) || row || {}
-                    var url = validateHttpsRepo(d.repoUrl || d.canonicalUrl || '')
+                    if (d.status && d.status !== 'pending') return
+                    var isArchive = d.sourceKind === 'archive' || d.submissionType === 'archive_new' || d.submissionType === 'archive_release'
+                    var url = isArchive ? validateHttpsArchive(d.archiveUrl || d.repoUrl || d.canonicalUrl || '') : validateHttpsRepo(d.repoUrl || d.canonicalUrl || '')
                     if (!url) return
                     var c = canonicalGitUrl(url)
-                    if (known[c] || seenSub[c]) return
-                    if (d.status && d.status !== 'pending') return
-                    seenSub[c] = true
+                    var dedupKey = isArchive ? (d.packageId || c) + '@' + (d.version || '') : c
+                    if (known[c] || seenSub[dedupKey]) return
+                    seenSub[dedupKey] = true
                     pending.push({
-                      rowId: row.id || c,
+                      rowId: row.id || dedupKey,
+                      submissionType: d.submissionType || (isArchive ? 'archive_new' : 'git'),
+                      sourceKind: isArchive ? 'archive' : 'git',
+                      packageId: d.packageId || '',
+                      version: d.version || '',
+                      sha256: d.sha256 || '',
+                      changelog: d.changelog || '',
                       repoUrl: url,
                       canonicalUrl: c,
                       branch: d.branch || '',
                       dialect: d.dialect || 'auto',
                       category: d.category || 'coding',
                       capabilities: Array.isArray(d.capabilities) ? d.capabilities : [],
-                      name: { zh: d.nameZh || d.nameEn || url, en: d.nameEn || d.nameZh || url, ja: d.nameEn || d.nameZh || url },
-                      summary: { zh: d.summaryZh || d.summaryEn || '', en: d.summaryEn || d.summaryZh || '', ja: d.summaryEn || d.summaryZh || '' },
-                      submitter: d.submitter || 'community'
+                      name: { zh: d.nameZh || d.nameEn || d.packageId || url, en: d.nameEn || d.nameZh || d.packageId || url, ja: d.nameEn || d.nameZh || d.packageId || url },
+                      summary: {
+                        zh: d.changelog || d.summaryZh || d.summaryEn || '',
+                        en: d.changelog || d.summaryEn || d.summaryZh || '',
+                        ja: d.changelog || d.summaryEn || d.summaryZh || ''
+                      },
+                      submitter: d.submitter || 'community',
+                      submittedAt: d.submittedAt || ''
                     })
                   })
                   state.communitySubmissions = pending
                   renderCommunityQueue()
+                  if (state.selectedId) renderDetailModal()
                 })
                 .catch(function () {
                   // ignore table read errors offline
@@ -2765,12 +3199,14 @@
           return Object.keys(seen).sort()
         }
 
-        function buildImportDeepLink(url, pluginSelector, branch, kind, prefix) {
+        function buildImportDeepLink(url, pluginSelector, branch, kind, prefix, sha256, version) {
           var params = new URLSearchParams()
           params.set('url', url)
           if (pluginSelector) params.set('plugin', pluginSelector)
           if (branch) params.set('branch', branch)
           if (kind && kind !== 'git') params.set('kind', kind)
+          if (version) params.set('version', version)
+          if (sha256) params.set('sha256', String(sha256).toLowerCase())
           return (prefix || 'dsh://agent-plugins/import') + '?' + params.toString()
         }
 
@@ -2782,25 +3218,84 @@
           return cleanBase + '/' + protocolParamsSource
         }
 
-        function setupCommandsFor(entry) {
-          var url = entry.sourceUrl || entry.repoUrl
+        function versionsForEntry(entry) {
+          var list = []
+          var seenVer = {}
+          ;(state.communitySubmissions || []).forEach(function (sub) {
+            if (sub.sourceKind === 'archive' && sub.packageId === entry.id && sub.version && !seenVer[sub.version]) {
+              seenVer[sub.version] = true
+              list.push({
+                version: sub.version,
+                archiveUrl: sub.repoUrl,
+                sha256: sub.sha256 || '',
+                releasedAt: sub.submittedAt ? String(sub.submittedAt).slice(0, 10) : '',
+                changelog: sub.changelog || '',
+                pending: true
+              })
+            }
+          })
+          if (Array.isArray(entry.versions)) {
+            entry.versions.forEach(function (v) {
+              if (v && v.version && v.archiveUrl && !seenVer[v.version]) {
+                seenVer[v.version] = true
+                list.push({
+                  version: v.version,
+                  archiveUrl: v.archiveUrl,
+                  sha256: v.sha256 || '',
+                  releasedAt: v.releasedAt || '',
+                  changelog: v.changelog || '',
+                  pending: false
+                })
+              }
+            })
+          }
+          if (list.length === 0 && entry.sourceKind === 'archive') {
+            list.push({
+              version: entry.version || '1.0.0',
+              archiveUrl: entry.sourceUrl || entry.repoUrl,
+              sha256: entry.sha256 || '',
+              releasedAt: entry.updatedAt || '',
+              changelog: '',
+              pending: false
+            })
+          }
+          return list
+        }
+
+        function setupCommandsFor(entry, activeRelease) {
+          var isArchive = Boolean(activeRelease) || entry.sourceKind === 'archive'
+          var url = (activeRelease && activeRelease.archiveUrl) || entry.sourceUrl || entry.repoUrl
           var target = entry.pluginSelector || entry.name
-          var dshLink = buildImportDeepLink(url, entry.pluginSelector || '', entry.branch || '', '', 'dsh://agent-plugins/import')
-          var hashPart = buildImportDeepLink(url, entry.pluginSelector || '', entry.branch || '', '', '#/agent-plugins/import')
+          var sha = (activeRelease && activeRelease.sha256) || entry.sha256 || ''
+          var ver = (activeRelease && activeRelease.version) || entry.version || ''
+          var kind = isArchive ? 'archive' : ''
+          var branch = isArchive ? '' : entry.branch || ''
+          var dshLink = buildImportDeepLink(url, entry.pluginSelector || '', branch, kind, 'dsh://agent-plugins/import', sha, ver)
+          var hashPart = buildImportDeepLink(url, entry.pluginSelector || '', branch, kind, '#/agent-plugins/import', sha, ver)
           var cliSteps = [
             '# 1. Install dsh-agent-plugins-market (skip if already installed)',
             'dsh plugin --profile default add dsh-agent-plugins-market',
-            '# 2. In DSH: Settings -> Agent Plugins -> Add Source, paste:',
+            isArchive ? '# 2. In DSH: Settings -> Agent Plugins -> Add Source -> Select Archive (.zip / .tar.gz):' : '# 2. In DSH: Settings -> Agent Plugins -> Add Source, paste:',
             url,
+            isArchive && ver ? '# Version: ' + ver : '',
+            isArchive && sha ? '# SHA-256: ' + sha : '',
             '# 3. Refresh the source and install: ' + target
-          ].join('\n')
+          ]
+            .filter(Boolean)
+            .join('\n')
 
+          var shaNote = sha ? (state.locale === 'zh' ? '（SHA-256: ' + sha + '）' : state.locale === 'ja' ? ' (SHA-256: ' + sha + ')' : ' (SHA-256: ' + sha + ')') : ''
           var chatPrompt =
             state.locale === 'zh'
-              ? '\u8bf7\u5e2e\u6211\u6dfb\u52a0\u6765\u6e90 ' + url + ' \u5e76\u5b89\u88c5 ' + target
+              ? '\u8bf7\u5e2e\u6211\u6dfb\u52a0' + (isArchive ? '\u538b\u7f29\u5305' : '') + '\u6765\u6e90 ' + url + shaNote + ' \u5e76\u5b89\u88c5 ' + target
               : state.locale === 'ja'
-                ? '\u30bd\u30fc\u30b9 ' + url + ' \u3092\u8ffd\u52a0\u3057\u3066 ' + target + ' \u3092\u30a4\u30f3\u30b9\u30c8\u30fc\u30eb\u3057\u3066\u304f\u3060\u3055\u3044'
-                : 'Please add source ' + url + ' and install ' + target
+                ? (isArchive ? '\u30a2\u30fc\u30ab\u30a4\u30d6 ' : '\u30bd\u30fc\u30b9 ') +
+                  url +
+                  shaNote +
+                  ' \u3092\u8ffd\u52a0\u3057\u3066 ' +
+                  target +
+                  ' \u3092\u30a4\u30f3\u30b9\u30c8\u30fc\u30eb\u3057\u3066\u304f\u3060\u3055\u3044'
+                : 'Please add ' + (isArchive ? 'archive ' : '') + 'source ' + url + shaNote + ' and install ' + target
 
           return {
             url: url,
@@ -2860,11 +3355,16 @@
             .map(function (sub, idx) {
               var title = pickText(sub.name, state.locale, sub.repoUrl)
               var summary = pickText(sub.summary, state.locale, sub.repoUrl)
+              var isArchive = sub.sourceKind === 'archive'
               var pills = (sub.capabilities || [])
                 .map(function (c) {
                   return '<span class="cap-pill">' + esc((dict.capLabels && dict.capLabels[c]) || c) + '</span>'
                 })
                 .join('')
+              var shaBadge =
+                isArchive && sub.sha256
+                  ? '<button type="button" class="sha-pill sub-sha-btn" data-sha="' + esc(sub.sha256) + '">SHA-256: ' + esc(shortSha(sub.sha256)) + '…</button>'
+                  : ''
               return (
                 '<article class="card">' +
                 '<div class="card-head">' +
@@ -2874,8 +3374,11 @@
                 esc(sub.submitter) +
                 ' · ' +
                 esc(sub.dialect) +
+                (sub.packageId ? ' · ' + esc(sub.packageId) : '') +
                 '</div></div>' +
-                '<div class="badge-row"><span class="badge badge-community">' +
+                '<div class="badge-row">' +
+                (isArchive && sub.version ? '<span class="badge badge-archive">' + esc(t('archBadge', { version: sub.version })) + '</span>' : '') +
+                '<span class="badge badge-community">' +
                 esc(t('communityBadge')) +
                 '</span></div>' +
                 '</div>' +
@@ -2884,12 +3387,13 @@
                 '</p>' +
                 '<div class="cap-list">' +
                 pills +
+                shaBadge +
                 '</div>' +
                 '<div class="card-foot">' +
                 '<a class="btn btn-sm" href="' +
                 esc(sub.repoUrl) +
                 '" target="_blank" rel="noopener noreferrer">' +
-                esc(t('repoLink')) +
+                esc(isArchive ? t('downloadArchiveLink') : t('repoLink')) +
                 '</a>' +
                 '<div style="display:flex;gap:6px;">' +
                 '<button type="button" class="btn btn-sm btn-primary sub-import-btn" data-sub-idx="' +
@@ -2920,12 +3424,31 @@
             cards +
             '</div></section>'
 
+          region.querySelectorAll('.sub-sha-btn').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+              var sha = btn.getAttribute('data-sha') || ''
+              if (!sha) return
+              copyText(sha).then(function (ok) {
+                showToast(ok ? t('copiedToast') : t('copyFailedToast'))
+              })
+            })
+          })
+
           region.querySelectorAll('.sub-import-btn').forEach(function (btn) {
             btn.addEventListener('click', function () {
               var idx = Number(btn.getAttribute('data-sub-idx'))
               var sub = state.communitySubmissions[idx]
               if (!sub) return
-              var dshLink = buildImportDeepLink(sub.repoUrl, '', sub.branch || '', '', 'dsh://agent-plugins/import')
+              var isArchive = sub.sourceKind === 'archive'
+              var dshLink = buildImportDeepLink(
+                sub.repoUrl,
+                '',
+                isArchive ? '' : sub.branch || '',
+                isArchive ? 'archive' : '',
+                'dsh://agent-plugins/import',
+                isArchive ? sub.sha256 || '' : '',
+                isArchive ? sub.version || '' : ''
+              )
               safeTrack('one_click_import')
               copyText(dshLink).then(function (ok) {
                 showToast(ok ? t('copiedToast') : t('copyFailedToast'))
@@ -2938,7 +3461,16 @@
               var idx = Number(btn.getAttribute('data-sub-idx'))
               var sub = state.communitySubmissions[idx]
               if (!sub) return
-              var hashPart = buildImportDeepLink(sub.repoUrl, '', sub.branch || '', '', '#/agent-plugins/import')
+              var isArchive = sub.sourceKind === 'archive'
+              var hashPart = buildImportDeepLink(
+                sub.repoUrl,
+                '',
+                isArchive ? '' : sub.branch || '',
+                isArchive ? 'archive' : '',
+                '#/agent-plugins/import',
+                isArchive ? sub.sha256 || '' : '',
+                isArchive ? sub.version || '' : ''
+              )
               safeTrack('one_click_import')
               window.open(buildDshWebImportUrl(state.dshWebUrl, hashPart), '_blank', 'noopener,noreferrer')
             })
@@ -3276,7 +3808,7 @@
           var fbOpenBtn = document.getElementById('feedback-open-btn')
           if (fbOpenBtn) {
             fbOpenBtn.addEventListener('click', function () {
-              openFeedback('', 'submit')
+              openFeedback('', 'archive', { mode: 'new' })
             })
           }
 
@@ -3355,6 +3887,7 @@
 
         function openDetail(id) {
           state.selectedId = id
+          state.selectedVersion = ''
           safeTrack('open_detail')
           renderDetailModal()
         }
@@ -3380,7 +3913,74 @@
           var desc = pickText(entry.description, state.locale, pickText(entry.summary, state.locale, ''))
           var highlights = pickList(entry.highlights, state.locale)
           var caps = entry.capabilities || {}
-          var cmds = setupCommandsFor(entry)
+          var versions = versionsForEntry(entry)
+          var activeRelease =
+            versions.find(function (v) {
+              return v.version === state.selectedVersion
+            }) ||
+            versions[0] ||
+            null
+          if (activeRelease && state.selectedVersion !== activeRelease.version) {
+            state.selectedVersion = activeRelease.version
+          }
+          var cmds = setupCommandsFor(entry, activeRelease)
+          var isArchiveEntry = Boolean(activeRelease) || entry.sourceKind === 'archive'
+
+          var versionsHtml = ''
+          if (versions.length > 0) {
+            var versionOpts = versions
+              .map(function (v) {
+                return (
+                  '<option value="' +
+                  esc(v.version) +
+                  '"' +
+                  (activeRelease && activeRelease.version === v.version ? ' selected' : '') +
+                  '>v' +
+                  esc(v.version) +
+                  (v.pending ? ' (' + esc(t('communityBadge')) + ')' : '') +
+                  (v.releasedAt ? ' · ' + esc(v.releasedAt) : '') +
+                  '</option>'
+                )
+              })
+              .join('')
+            var historyItems = versions
+              .slice(0, 6)
+              .map(function (v) {
+                return (
+                  '<div class="version-item">' +
+                  '<span class="badge badge-archive">v' +
+                  esc(v.version) +
+                  '</span>' +
+                  (v.releasedAt ? '<span style="color:var(--text-muted);font-size:0.78rem;">' + esc(v.releasedAt) + '</span>' : '') +
+                  (v.sha256 ? '<span class="sha-pill" style="cursor:default;">' + esc(shortSha(v.sha256)) + '…</span>' : '') +
+                  '<span>' +
+                  esc(v.changelog || v.archiveUrl) +
+                  '</span></div>'
+                )
+              })
+              .join('')
+            versionsHtml =
+              '<div class="modal-section"><h3>' +
+              esc(t('versionHistoryTitle')) +
+              '</h3>' +
+              '<div class="version-bar">' +
+              '<label for="detail-version-select" style="font-size:0.84rem;font-weight:600;">' +
+              esc(t('versionSelectLabel')) +
+              '</label>' +
+              '<select id="detail-version-select" class="select-control" style="padding:5px 10px;font-size:0.82rem;">' +
+              versionOpts +
+              '</select>' +
+              (activeRelease && activeRelease.sha256
+                ? '<button type="button" class="sha-pill" id="detail-copy-sha-btn">SHA-256: ' + esc(shortSha(activeRelease.sha256)) + '… (' + esc(t('copyShaBtn')) + ')</button>'
+                : '') +
+              (activeRelease && activeRelease.archiveUrl
+                ? '<a class="btn btn-sm" href="' + esc(activeRelease.archiveUrl) + '" target="_blank" rel="noopener noreferrer">' + esc(t('downloadArchiveLink')) + '</a>'
+                : '') +
+              '</div>' +
+              '<div class="version-list">' +
+              historyItems +
+              '</div></div>'
+          }
 
           var capBoxes = CAP_KEYS.map(function (k) {
             return '<div class="cap-box"><div class="cap-box-num">' + (Number(caps[k]) || 0) + '</div><div class="cap-box-name">' + esc(dict.capLabels[k]) + '</div></div>'
@@ -3442,11 +4042,13 @@
             '<p style="margin:0;color:var(--text-muted);font-size:0.93rem;">' +
             esc(desc) +
             '</p>' +
-            '<div><a class="btn btn-sm" href="' +
-            esc(entry.repoUrl) +
+            '<div class="detail-actions-row"><a class="btn btn-sm" href="' +
+            esc((activeRelease && activeRelease.archiveUrl) || entry.repoUrl) +
             '" target="_blank" rel="noopener noreferrer">' +
-            esc(t('repoLink')) +
-            '</a></div>' +
+            esc(isArchiveEntry ? t('downloadArchiveLink') : t('repoLink')) +
+            '</a><button type="button" class="btn btn-sm" id="detail-new-release-btn">' +
+            esc(t('detailNewRelease')) +
+            '</button></div>' +
             '<div class="modal-section"><h3>' +
             esc(t('capabilitiesTitle')) +
             '</h3><div class="cap-grid">' +
@@ -3454,6 +4056,7 @@
             '</div></div>' +
             componentsHtml +
             highlightsHtml +
+            versionsHtml +
             '<div class="modal-section"><h3>' +
             esc(t('setupTitle')) +
             '</h3><div class="setup-modes">' +
@@ -3515,6 +4118,32 @@
           var closeBtn = document.getElementById('detail-close-btn')
           if (closeBtn) closeBtn.addEventListener('click', closeDetail)
 
+          var newRelBtn = document.getElementById('detail-new-release-btn')
+          if (newRelBtn) {
+            newRelBtn.addEventListener('click', function () {
+              var targetId = entry.id
+              closeDetail()
+              openFeedback('', 'archive', { mode: 'release', targetId: targetId })
+            })
+          }
+
+          var verSel = document.getElementById('detail-version-select')
+          if (verSel) {
+            verSel.addEventListener('change', function () {
+              state.selectedVersion = verSel.value
+              renderDetailModal()
+            })
+          }
+
+          var copyShaBtn = document.getElementById('detail-copy-sha-btn')
+          if (copyShaBtn && activeRelease && activeRelease.sha256) {
+            copyShaBtn.addEventListener('click', function () {
+              copyText(activeRelease.sha256).then(function (ok) {
+                showToast(ok ? t('copiedToast') : t('copyFailedToast'))
+              })
+            })
+          }
+
           var webInput = document.getElementById('dsh-web-url-input')
           if (webInput) {
             webInput.addEventListener('change', function () {
@@ -3546,10 +4175,22 @@
           })
         }
 
-        function openFeedback(prefill, tab) {
+        function openFeedback(prefill, tab, opts) {
           state.feedbackOpen = true
-          state.modalTab = tab || 'submit'
+          state.modalTab = tab || 'archive'
           state.feedbackPresetText = prefill ? String(prefill) : ''
+          if (opts && opts.mode) state.archDraft.mode = opts.mode
+          if (opts && opts.targetId !== undefined) state.archDraft.targetId = opts.targetId
+          if (!opts || opts.keepDraft !== true) {
+            if (!opts || !opts.targetId) {
+              state.archDraft.file = null
+              state.archDraft.inspection = null
+              state.archDraft.inspectError = ''
+              state.archDraft.url = ''
+              state.archDraft.sha256 = ''
+              state.archDraft.changelog = ''
+            }
+          }
           renderFeedbackModal()
         }
 
@@ -3562,12 +4203,200 @@
           }
         }
 
+        function archiveInspectionStatusHtml(draft) {
+          if (draft.inspectError) {
+            return '<div class="zip-inspect-box error">' + esc(draft.inspectError) + '</div>'
+          }
+          if (!draft.inspection) return ''
+          var ins = draft.inspection
+          if (ins.unsafePath) {
+            return '<div class="zip-inspect-box error">' + esc(t('archInspectUnsafe', { path: ins.unsafePath })) + '</div>'
+          }
+          if (!ins.sha256) {
+            return '<div class="zip-inspect-box">' + esc(t('archInspectShaMissing', { files: ins.fileCount })) + '</div>'
+          }
+          var c = ins.capabilities || {}
+          return (
+            '<div class="zip-inspect-box">' +
+            esc(
+              t('archInspectOk', {
+                files: ins.fileCount,
+                dialect: ins.dialect,
+                skills: c.skills || 0,
+                mcp: c.mcp || 0,
+                commands: c.commands || 0,
+                agents: c.agents || 0,
+                sha: shortSha(ins.sha256) + '…'
+              })
+            ) +
+            '</div>'
+          )
+        }
+
         function renderFeedbackModal() {
           var modal = document.getElementById('feedback-modal')
           if (!modal || !state.feedbackOpen) return
 
           var dict = I18N[state.locale] || I18N.en
-          var isSubmit = state.modalTab !== 'feedback'
+          var tab = state.modalTab || 'archive'
+          var draft = state.archDraft
+          var isRelease = draft.mode === 'release'
+          var blobsReady = hasToolBayBlobs()
+
+          var targetOptions =
+            '<option value="">' +
+            esc(t('archTargetSelectDefault')) +
+            '</option>' +
+            entries
+              .map(function (e) {
+                return '<option value="' + esc(e.id) + '"' + (draft.targetId === e.id ? ' selected' : '') + '>' + esc(e.name + ' (' + e.id + ')') + '</option>'
+              })
+              .join('') +
+            (state.communitySubmissions || [])
+              .filter(function (s) {
+                return (
+                  s.packageId &&
+                  !entries.some(function (e) {
+                    return e.id === s.packageId
+                  })
+                )
+              })
+              .map(function (s) {
+                return '<option value="' + esc(s.packageId) + '"' + (draft.targetId === s.packageId ? ' selected' : '') + '>' + esc(s.packageId + ' (pending)') + '</option>'
+              })
+              .join('')
+
+          var ins = draft.inspection
+          var detectedCaps = (ins && ins.capabilities) || {}
+          var detectedDialect = (ins && ins.dialect) || 'auto'
+
+          var archiveFormHtml =
+            '<form id="arch-form">' +
+            '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;">' +
+            '<label class="cap-check"><input type="radio" name="arch-mode" value="new"' +
+            (!isRelease ? ' checked' : '') +
+            ' /> ' +
+            esc(t('archModeNew')) +
+            '</label>' +
+            '<label class="cap-check"><input type="radio" name="arch-mode" value="release"' +
+            (isRelease ? ' checked' : '') +
+            ' /> ' +
+            esc(t('archModeRelease')) +
+            '</label>' +
+            '</div>' +
+            (isRelease
+              ? '<div class="form-grid-2">' +
+                '<div class="form-group"><label for="arch-target">' +
+                esc(t('archTargetLabel')) +
+                '</label><select id="arch-target" class="form-input">' +
+                targetOptions +
+                '</select></div>' +
+                '<div class="form-group"><label for="arch-custom-target">' +
+                esc(t('archTargetCustomLabel')) +
+                '</label><input id="arch-custom-target" class="form-input" type="text" value="' +
+                esc(draft.customTargetId || '') +
+                '" placeholder="my-skills-pack" /></div>' +
+                '</div>'
+              : '') +
+            '<div class="zip-dropzone">' +
+            '<label for="arch-file" style="font-size:0.85rem;font-weight:600;">' +
+            esc(t('archFileLabel')) +
+            '</label>' +
+            '<input id="arch-file" type="file" accept=".zip,.tar.gz,.tgz,.tar" />' +
+            '<span style="font-size:0.78rem;color:var(--text-muted);">' +
+            esc(t('archFileHint')) +
+            '</span>' +
+            '<div id="arch-inspect-status">' +
+            archiveInspectionStatusHtml(draft) +
+            '</div></div>' +
+            '<div class="form-grid-2">' +
+            '<div class="form-group"><label for="arch-url">' +
+            esc(t('archUrlLabel')) +
+            '</label><input id="arch-url" class="form-input" type="url" value="' +
+            esc(draft.url || '') +
+            '" placeholder="' +
+            esc(t('archUrlPlaceholder')) +
+            '" />' +
+            '<span style="font-size:0.76rem;color:var(--text-muted);">' +
+            esc(blobsReady ? t('archBlobsReadyHint') : t('archUrlHint')) +
+            '</span></div>' +
+            '<div class="form-group"><label for="arch-version">' +
+            esc(t('archVersionLabel')) +
+            '</label><input id="arch-version" class="form-input" type="text" value="' +
+            esc(draft.version || '1.0.0') +
+            '" placeholder="' +
+            esc(t('archVersionPlaceholder')) +
+            '" /></div>' +
+            '</div>' +
+            '<div class="form-grid-2">' +
+            '<div class="form-group"><label for="arch-sha256">' +
+            esc(t('archSha256Label')) +
+            '</label><input id="arch-sha256" class="form-input" type="text" value="' +
+            esc(draft.sha256 || '') +
+            '" placeholder="64-char sha256 hex" /></div>' +
+            '<div class="form-group"><label for="arch-changelog">' +
+            esc(t('archChangelogLabel')) +
+            '</label><input id="arch-changelog" class="form-input" type="text" value="' +
+            esc(draft.changelog || '') +
+            '" placeholder="' +
+            esc(t('archChangelogPlaceholder')) +
+            '" /></div>' +
+            '</div>' +
+            (!isRelease
+              ? '<div class="form-grid-2">' +
+                '<div class="form-group"><label for="arch-name-en">' +
+                esc(t('subNameEnLabel')) +
+                '</label><input id="arch-name-en" class="form-input" type="text" placeholder="my-skills-pack" /></div>' +
+                '<div class="form-group"><label for="arch-name-zh">' +
+                esc(t('subNameZhLabel')) +
+                '</label><input id="arch-name-zh" class="form-input" type="text" /></div>' +
+                '</div>' +
+                '<div class="form-grid-2">' +
+                '<div class="form-group"><label for="arch-dialect">' +
+                esc(t('subDialectLabel')) +
+                '</label><select id="arch-dialect" class="form-input">' +
+                DIALECT_CHOICES.map(function (d) {
+                  return '<option value="' + esc(d) + '"' + (detectedDialect === d ? ' selected' : '') + '>' + esc(d) + '</option>'
+                }).join('') +
+                '</select></div>' +
+                '<div class="form-group"><label for="arch-category">' +
+                esc(t('subCategoryLabel')) +
+                '</label><select id="arch-category" class="form-input">' +
+                CAT_KEYS.filter(function (c) {
+                  return c !== 'all'
+                })
+                  .map(function (c) {
+                    return '<option value="' + esc(c) + '">' + esc(dict.catLabels[c]) + '</option>'
+                  })
+                  .join('') +
+                '</select></div>' +
+                '</div>' +
+                '<div class="form-group"><label>' +
+                esc(t('subCapsLabel')) +
+                '</label><div class="cap-checks">' +
+                CAP_KEYS.map(function (cap) {
+                  var checked = (Number(detectedCaps[cap]) || 0) > 0 ? ' checked' : ''
+                  return '<label class="cap-check"><input type="checkbox" name="arch-cap" value="' + esc(cap) + '"' + checked + ' /> ' + esc(dict.capLabels[cap]) + '</label>'
+                }).join('') +
+                '</div></div>' +
+                '<div class="form-group"><label for="arch-summary-en">' +
+                esc(t('subSummaryEnLabel')) +
+                '</label><input id="arch-summary-en" class="form-input" type="text" /></div>' +
+                '<div class="form-group"><label for="arch-summary-zh">' +
+                esc(t('subSummaryZhLabel')) +
+                '</label><input id="arch-summary-zh" class="form-input" type="text" /></div>'
+              : '') +
+            '<div class="form-group"><label for="arch-submitter">' +
+            esc(t('subSubmitterLabel')) +
+            '</label><input id="arch-submitter" class="form-input" type="text" placeholder="' +
+            esc(t('subSubmitterPlaceholder')) +
+            '" /></div>' +
+            '<div style="display:flex;justify-content:flex-end;gap:8px;">' +
+            '<button type="button" class="btn" id="fb-cancel-btn">' +
+            esc(t('close')) +
+            '</button><button type="submit" class="btn btn-primary">' +
+            esc(isRelease ? t('archSubmitReleaseBtn') : t('archSubmitNewBtn')) +
+            '</button></div></form>'
 
           var submitFormHtml =
             '<form id="sub-form">' +
@@ -3670,24 +4499,33 @@
             '</button></div>' +
             '<div class="modal-tabs">' +
             '<button type="button" class="modal-tab' +
-            (isSubmit ? ' active' : '') +
+            (tab === 'archive' ? ' active' : '') +
+            '" id="tab-submit-archive">' +
+            esc(t('tabSubmitArchive')) +
+            '</button>' +
+            '<button type="button" class="modal-tab' +
+            (tab === 'git' || tab === 'submit' ? ' active' : '') +
             '" id="tab-submit-repo">' +
             esc(t('tabSubmitRepo')) +
             '</button>' +
             '<button type="button" class="modal-tab' +
-            (!isSubmit ? ' active' : '') +
+            (tab === 'feedback' ? ' active' : '') +
             '" id="tab-feedback">' +
             esc(t('tabFeedback')) +
             '</button>' +
             '</div>' +
-            (isSubmit ? submitFormHtml : feedbackFormHtml) +
+            (tab === 'feedback' ? feedbackFormHtml : tab === 'git' || tab === 'submit' ? submitFormHtml : archiveFormHtml) +
             '</div>'
 
           modal.classList.add('open')
           document.getElementById('fb-close-btn').addEventListener('click', closeFeedback)
           document.getElementById('fb-cancel-btn').addEventListener('click', closeFeedback)
+          document.getElementById('tab-submit-archive').addEventListener('click', function () {
+            state.modalTab = 'archive'
+            renderFeedbackModal()
+          })
           document.getElementById('tab-submit-repo').addEventListener('click', function () {
-            state.modalTab = 'submit'
+            state.modalTab = 'git'
             renderFeedbackModal()
           })
           document.getElementById('tab-feedback').addEventListener('click', function () {
@@ -3695,7 +4533,218 @@
             renderFeedbackModal()
           })
 
-          if (isSubmit) {
+          if (tab === 'archive') {
+            modal.querySelectorAll('input[name="arch-mode"]').forEach(function (radio) {
+              radio.addEventListener('change', function () {
+                state.archDraft.mode = radio.value
+                renderFeedbackModal()
+              })
+            })
+            var archTargetSel = document.getElementById('arch-target')
+            if (archTargetSel) {
+              archTargetSel.addEventListener('change', function () {
+                state.archDraft.targetId = archTargetSel.value
+              })
+            }
+            var archCustomEl = document.getElementById('arch-custom-target')
+            if (archCustomEl) {
+              archCustomEl.addEventListener('input', function () {
+                state.archDraft.customTargetId = archCustomEl.value
+              })
+            }
+            ;[
+              ['arch-url', 'url'],
+              ['arch-version', 'version'],
+              ['arch-sha256', 'sha256'],
+              ['arch-changelog', 'changelog']
+            ].forEach(function (pair) {
+              var el = document.getElementById(pair[0])
+              if (el) {
+                el.addEventListener('input', function () {
+                  state.archDraft[pair[1]] = el.value
+                })
+              }
+            })
+            var archFileEl = document.getElementById('arch-file')
+            if (archFileEl) {
+              archFileEl.addEventListener('change', function () {
+                var picked = archFileEl.files && archFileEl.files[0]
+                if (!picked) return
+                state.archDraft.file = picked
+                state.archDraft.inspectError = ''
+                var statusEl = document.getElementById('arch-inspect-status')
+                if (statusEl) statusEl.innerHTML = '<div class="zip-inspect-box">' + esc(t('archInspectPending')) + '</div>'
+                inspectArchiveFile(picked)
+                  .then(function (res) {
+                    state.archDraft.inspection = res
+                    state.archDraft.inspectError = ''
+                    if (res.sha256) state.archDraft.sha256 = res.sha256
+                    var shaInput = document.getElementById('arch-sha256')
+                    if (shaInput && res.sha256) shaInput.value = res.sha256
+                    var dialectInput = document.getElementById('arch-dialect')
+                    if (dialectInput && res.dialect && res.dialect !== 'auto') dialectInput.value = res.dialect
+                    modal.querySelectorAll('input[name="arch-cap"]').forEach(function (cb) {
+                      if (res.capabilities && res.capabilities[cb.value] > 0) cb.checked = true
+                    })
+                    var nameInput = document.getElementById('arch-name-en')
+                    if (nameInput && !nameInput.value.trim()) {
+                      nameInput.value = picked.name.replace(/\.(zip|tar\.gz|tgz|tar)$/i, '')
+                    }
+                    if (statusEl) statusEl.innerHTML = archiveInspectionStatusHtml(state.archDraft)
+                  })
+                  .catch(function (err) {
+                    state.archDraft.inspection = null
+                    state.archDraft.inspectError = t('archInspectFail', { err: err && err.message ? err.message : String(err) })
+                    if (statusEl) statusEl.innerHTML = archiveInspectionStatusHtml(state.archDraft)
+                  })
+              })
+            }
+
+            document.getElementById('arch-form').addEventListener('submit', function (ev) {
+              ev.preventDefault()
+              var mode = state.archDraft.mode === 'release' ? 'release' : 'new'
+              var version = validateVersionStr(document.getElementById('arch-version').value)
+              if (!version) {
+                showToast(t('archInvalidVersion'))
+                return
+              }
+              var rawSha = document.getElementById('arch-sha256').value
+              var sha256 = validateSha256Hex(rawSha)
+              if (sha256 === null) {
+                showToast(t('archInvalidSha256'))
+                return
+              }
+              var changelog = (document.getElementById('arch-changelog').value || '').trim()
+              var submitter = (document.getElementById('arch-submitter').value || '').trim() || 'community'
+              var targetId = mode === 'release' ? ((archTargetSel && archTargetSel.value) || (archCustomEl && archCustomEl.value) || '').trim() : ''
+              if (mode === 'release' && !targetId) {
+                showToast(t('archMissingTarget'))
+                return
+              }
+
+              var nameEn = ''
+              var nameZh = ''
+              var sumEn = ''
+              var sumZh = ''
+              var dialect = 'auto'
+              var category = 'coding'
+              var caps = []
+              if (mode === 'new') {
+                nameEn = (document.getElementById('arch-name-en').value || '').trim()
+                nameZh = (document.getElementById('arch-name-zh').value || '').trim()
+                sumEn = (document.getElementById('arch-summary-en').value || '').trim()
+                sumZh = (document.getElementById('arch-summary-zh').value || '').trim()
+                if (!nameEn || !sumEn) {
+                  showToast(t('archMissingRequired'))
+                  return
+                }
+                dialect = document.getElementById('arch-dialect').value || 'auto'
+                category = document.getElementById('arch-category').value || 'coding'
+                modal.querySelectorAll('input[name="arch-cap"]:checked').forEach(function (box) {
+                  caps.push(box.value)
+                })
+              }
+
+              var pkgId =
+                mode === 'release'
+                  ? targetId
+                  : nameEn
+                      .toLowerCase()
+                      .replace(/[^a-z0-9-]+/g, '-')
+                      .replace(/^-+|-+$/g, '')
+                      .slice(0, 48) || 'archive-plugin'
+
+              var rawUrlVal = (document.getElementById('arch-url').value || '').trim()
+              var uploadStep
+              if (!rawUrlVal && hasToolBayBlobs() && state.archDraft.file) {
+                uploadStep = Promise.resolve(
+                  window.ToolBay.blobs.upload(state.archDraft.file, {
+                    packageId: pkgId,
+                    version: version,
+                    changelog: changelog
+                  })
+                ).then(function (uploaded) {
+                  return {
+                    url: uploaded.url,
+                    sha256: uploaded.sha256 || sha256
+                  }
+                })
+              } else {
+                var validArchiveUrl = validateHttpsArchive(rawUrlVal)
+                if (!validArchiveUrl) {
+                  showToast(t('archInvalidUrl'))
+                  return
+                }
+                uploadStep = Promise.resolve({ url: validArchiveUrl, sha256: sha256 })
+              }
+
+              uploadStep
+                .then(function (resolved) {
+                  var canon = canonicalGitUrl(resolved.url)
+                  var matchedEntry = entries.find(function (e) {
+                    return e.id === pkgId
+                  })
+                  var dupVersionCatalog =
+                    matchedEntry &&
+                    Array.isArray(matchedEntry.versions) &&
+                    matchedEntry.versions.some(function (v) {
+                      return v.version === version
+                    })
+                  var dupVersionSub = (state.communitySubmissions || []).find(function (s) {
+                    return (s.packageId === pkgId && s.version === version) || s.canonicalUrl === canon
+                  })
+                  if (dupVersionCatalog || dupVersionSub) {
+                    showToast(t('archDupVersion', { version: version }))
+                    return
+                  }
+
+                  var payload = {
+                    submissionType: mode === 'release' ? 'archive_release' : 'archive_new',
+                    sourceKind: 'archive',
+                    packageId: pkgId,
+                    version: version,
+                    changelog: changelog,
+                    archiveUrl: resolved.url,
+                    repoUrl: resolved.url,
+                    canonicalUrl: canon,
+                    sha256: resolved.sha256 || '',
+                    dialect: mode === 'new' ? dialect : (matchedEntry && matchedEntry.dialect) || 'auto',
+                    category: mode === 'new' ? category : (matchedEntry && matchedEntry.categories && matchedEntry.categories[0]) || 'coding',
+                    capabilities: caps,
+                    nameEn: mode === 'new' ? nameEn : (matchedEntry && matchedEntry.name) || pkgId,
+                    nameZh: mode === 'new' ? nameZh || nameEn : (matchedEntry && matchedEntry.name) || pkgId,
+                    summaryEn: mode === 'new' ? sumEn : changelog || 'Archive release v' + version,
+                    summaryZh: mode === 'new' ? sumZh || sumEn : changelog || '压缩包版本更新 v' + version,
+                    submitter: submitter,
+                    status: 'pending',
+                    submittedAt: new Date().toISOString()
+                  }
+
+                  safeTrack('submit_archive')
+                  if (typeof window !== 'undefined' && window.ToolBay && typeof window.ToolBay.table === 'function') {
+                    return Promise.resolve(window.ToolBay.table('submissions').add(payload))
+                      .then(function () {
+                        showToast(mode === 'release' ? t('archSuccessRelease', { version: version }) : t('archSuccessNew'))
+                        closeFeedback()
+                        loadCommunitySubmissions()
+                      })
+                      .catch(function () {
+                        return copyText(JSON.stringify(payload, null, 2)).then(function () {
+                          showToast(t('subOffline'))
+                          closeFeedback()
+                        })
+                      })
+                  }
+                  return copyText(JSON.stringify(payload, null, 2)).then(function () {
+                    showToast(t('subOffline'))
+                    closeFeedback()
+                  })
+                })
+                .catch(function (err) {
+                  showToast(t('archUploadFail', { err: err && err.message ? err.message : String(err) }))
+                })
+            })
+          } else if (tab === 'git' || tab === 'submit') {
             document.getElementById('sub-form').addEventListener('submit', function (ev) {
               ev.preventDefault()
               var validUrl = validateHttpsRepo(document.getElementById('sub-url').value)

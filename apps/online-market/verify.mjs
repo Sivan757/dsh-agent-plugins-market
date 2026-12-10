@@ -57,6 +57,8 @@ function verifyHtml() {
   assert(html.includes('dsh://agent-plugins/import'), 'dist/index.html must include dsh://agent-plugins/import schema links')
   assert(html.includes('#/agent-plugins/import'), 'dist/index.html must include #/agent-plugins/import deep links')
   assert(!html.includes('href="dsh://'), 'dist/index.html must not rely on unrouted dsh:// anchor links')
+  assert(html.includes('inspectArchiveFile'), 'dist/index.html must include browser ZIP/archive inspector')
+  assert(html.includes('archive_release'), 'dist/index.html must support archive version release submissions')
   assert(html.includes("table('submissions')"), 'dist/index.html must integrate ToolBay submissions table')
   assert(html.includes('ja: {') || html.includes('ja:{'), 'dist/index.html must include Japanese (ja) UI locale')
 
@@ -112,6 +114,20 @@ function verifyCatalog() {
     assert(typeof entry.summary?.en === 'string' && entry.summary.en.trim() !== '', `${entry.id}: empty summary.en`)
     assert(typeof entry.description?.zh === 'string' && entry.description.zh.trim() !== '', `${entry.id}: empty description.zh`)
     assert(typeof entry.description?.en === 'string' && entry.description.en.trim() !== '', `${entry.id}: empty description.en`)
+
+    if (entry.sha256 !== undefined) {
+      assert(typeof entry.sha256 === 'string' && /^[0-9a-f]{64}$/i.test(entry.sha256), `${entry.id}: invalid sha256 digest`)
+    }
+    if (entry.versions !== undefined) {
+      assert(Array.isArray(entry.versions), `${entry.id}: versions must be an array`)
+      for (const rel of entry.versions) {
+        assert(typeof rel.version === 'string' && rel.version.trim() !== '', `${entry.id}: release missing version`)
+        assert(typeof rel.archiveUrl === 'string' && /^https:\/\/[^\s]+$/.test(rel.archiveUrl), `${entry.id}: release invalid archiveUrl`)
+        if (rel.sha256 !== undefined) {
+          assert(typeof rel.sha256 === 'string' && /^[0-9a-f]{64}$/i.test(rel.sha256), `${entry.id}@${rel.version}: invalid release sha256`)
+        }
+      }
+    }
   }
 
   for (const fpId of ['plugin-dev', 'toolkit', 'engineering']) {
