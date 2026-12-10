@@ -54,6 +54,10 @@ function verifyHtml() {
   assert(!/<link[^>]+rel\s*=\s*["']?stylesheet["']?[^>]+href\s*=/i.test(html), 'dist/index.html must not include any external stylesheet <link>')
   assert(!html.includes('/_sdk/toolbay.js'), 'dist/index.html must not manually include /_sdk/toolbay.js')
   assert(!/(?:unpkg\.com|jsdelivr\.net|cdnjs\.cloudflare\.com|fonts\.googleapis\.com)/i.test(html), 'dist/index.html must not reference external CDN domains')
+  assert(html.includes('dsh://agent-plugins/import'), 'dist/index.html must include dsh://agent-plugins/import schema links')
+  assert(html.includes('#/agent-plugins/import'), 'dist/index.html must include #/agent-plugins/import deep links')
+  assert(html.includes("table('submissions')"), 'dist/index.html must integrate ToolBay submissions table')
+  assert(html.includes('ja: {') || html.includes('ja:{'), 'dist/index.html must include Japanese (ja) UI locale')
 
   assert(!BANNED_ZH_RE.test(html), 'dist/index.html contains banned Chinese term "套件"')
   assert(!BANNED_EN_RE.test(html), 'dist/index.html contains banned English term "suite"')
