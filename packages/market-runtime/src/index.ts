@@ -1,4 +1,12 @@
-/** Explicit cross-domain entry surface. Internal modules are not import targets for siblings. */
+/**
+ * Explicit cross-domain entry surface. Internal modules are not import targets for siblings.
+ *
+ * Workspace policy commits surface and entry choices under the host file lock within `switchSettleMs`
+ * (default 1s; `0` returns immediately) without waiting on slow mounts, and leaves memory intact on
+ * write failure. Explicit session recovery resumes queued input without auto-running on ordinary load
+ * and keeps corrupt choices denied; an initial start failure enters degraded denied state until recovery,
+ * whereas a post-working failure keeps the stricter contract and parks the request.
+ */
 export { extensionResourceEnabled } from './application/extension-authorization.js'
 export { exposesIndividualHooks } from './application/extension-hook-selection.js'
 export { USER_HOOKS_SOURCE, USER_HOOKS_SUITE, loadUserHooksSuite } from './application/panels/user-hooks.js'

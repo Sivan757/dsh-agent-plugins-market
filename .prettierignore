@@ -25,10 +25,6 @@ CHANGELOG.md
 docs/reference/compat-report.md
 docs/reference/compat-report.json
 
-# scratch: review artifacts kept byte-for-byte so the rendered bytes match what was approved
-docs/scratch/hook-detail-prototypes/
-docs/scratch/agent-teams-lead-rca-2026-10-09.html
-
 # first-party plugin collection: content ships as authored, not reformatted
 plugins/
 
@@ -40,4 +36,3 @@ plugins/
 docs-site/public/googlede2463be9a1dd823.html
 
 .pnpm-store/
-docs/scratch/prompt-research/captures/index.json

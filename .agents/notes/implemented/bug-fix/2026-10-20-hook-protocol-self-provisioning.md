@@ -1,6 +1,6 @@
 # Agent Note: Self-provision the hook protocol so the plugin can activate
 
-Status: superseded
+Status: implemented
 
 Superseded on 2026-11-04: the support floor reached the bridge's line, so one copy serves both. The hook and its test were deleted; see [the floor note](../process/2026-11-04-host-support-floor-moves-to-baseline.md).
 
@@ -14,7 +14,7 @@ The alignment gate accepted that tree. It derives peer versus dependency from th
 
 `@deepseek-ai/dsh-hook-protocol` is a `dependencies` entry with the support window `>=0.2.0-rc.2 <0.3.0-0`. pnpm installs it into the consuming profile during the normal plugin install, so the static import resolves from the profile copy, and the source keeps its static import unchanged. The `peerDependencies` entry and the devDependencies mirror are both deleted, and the lockfile is regenerated.
 
-The package fits the dependency section because it is a plain library. Its published `lib/index.js` has no import statement, it registers no cordis service, and it exports functions and types only, so a profile copy cannot shadow a host service. That is the condition [the plugin development standard](../../../../docs/reference/dsh-plugin-development-standard.md) names for self-provisioning, and the same shape the plugin already uses for the LSP packages.
+The package fits the dependency section because it is a plain library. Its published `lib/index.js` has no import statement, it registers no cordis service, and it exports functions and types only, so a profile copy cannot shadow a host service. That is the condition enforced for self-provisioning, and the same shape the plugin already uses for the LSP packages.
 
 The lockfile resolves the declared window to its floor, `0.2.0-rc.2`, because a prerelease range resolves to the lowest version inside it. That is the version a profile install receives, so it is also the version the repository now tests against. The two published bundles are identical for every function this plugin imports: the architect diffed `0.2.0-rc.2` against `0.2.1-rc.2` and the only addition is `selectHookGroups`. This plugin never calls it, but the dev-only bridge package does, which is the conflict the next section resolves. The shape is inert at runtime for the plugin, and it is recorded as an accepted consequence.
 

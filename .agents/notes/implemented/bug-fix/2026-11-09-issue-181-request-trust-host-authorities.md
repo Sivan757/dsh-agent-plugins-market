@@ -46,4 +46,4 @@ Cost: the plugin now leans on two unpublished service shapes (`connection.truste
 
 ## Related
 
-The scratch audit that called for this alignment: [the security audit](../../../../docs/scratch/audit/security.md). The mirrored host fence: `packages/client/connection/src/api-request-trust.ts` in the harness checkout.
+The scratch audit that called for this alignment: the security audit (`docs/scratch/audit/security.md`). The mirrored host fence: `packages/client/connection/src/api-request-trust.ts` in the harness checkout.

@@ -14,7 +14,9 @@
  * - R2  a manifest row citing a host export the installed package no longer exports
  *       (the host API moved; the ledger statement is now false);
  * - R3  a wait-host row whose cited export now exists in the installed package
- *       (the deviation can be retired; move the row to use-host or self-built).
+ *       (the deviation can be retired; move the row to use-host or self-built);
+ * - R4  an active ledger row whose `self-built surface` path no longer exists on disk
+ *       (stale-surface-path; update the moved path or delete the retired row).
  *
  * Deterministic by construction: the walk order is sorted, every read is synchronous, and
  * no registry, network, or monorepo checkout is consulted. The npm tarball is the authority
@@ -300,10 +302,21 @@ function fileComparisonName(filePath) {
  * Evaluates the three rules. Inputs are plain data (rows, files, exports) so tests can
  * feed fixtures without building a repository on disk.
  */
-function evaluateRules({ rows, surfaceFiles, publishedExports, exportPackages, surfaceDirs }) {
+function evaluateRules({ rows, surfaceFiles, publishedExports, exportPackages, surfaceDirs, fileExists = surface => existsSync(join(ROOT, surface)) }) {
   const findings = []
   const warnings = []
   const registered = new Set(rows.map(row => row.surface))
+
+  // R4: every active ledger row must point to an existing source file on disk.
+  for (const row of rows) {
+    if (!fileExists(row.surface)) {
+      findings.push({
+        rule: 'R4',
+        line: row.line,
+        message: `ledger row "${row.surface}" does not exist on disk (docs/reference/reuse-manifest.md:${row.line}); update the moved path or remove the retired row`
+      })
+    }
+  }
 
   // R1: a scanned surface file colliding with a published export name, unregistered.
   const publishedNames = new Map()
@@ -510,7 +523,8 @@ async function selfTest() {
     surfaceFiles: ['src/a/Modal.tsx', 'src/a/modal.tsx', 'src/a/queue-modal.ts'],
     publishedExports: exportsByPackage,
     exportPackages: ['@deepseek-ai/test-pkg'],
-    surfaceDirs: [join(ROOT, 'src', 'a')]
+    surfaceDirs: [join(ROOT, 'src', 'a')],
+    fileExists: surface => surface !== 'src/a/Deleted.tsx'
   }
   const result = evaluateRules(fixture)
   // R1: the PascalCase file is registered and suppressed; its kebab twin is not.
@@ -534,13 +548,27 @@ async function selfTest() {
     result.findings.some(f => f.rule === 'R3' && f.message.includes('src/a/Wish.tsx')),
     'R3 fires on the published-while-waiting row'
   )
+  // R4: missing surface path fails as stale-surface-path.
+  const r4Result = evaluateRules({
+    rows: [{ line: 2, surface: 'src/a/Deleted.tsx', counterpart: '-', status: 'self-built', decisionRecord: '' }],
+    surfaceFiles: [],
+    publishedExports: exportsByPackage,
+    exportPackages: ['@deepseek-ai/test-pkg'],
+    surfaceDirs: [join(ROOT, 'src', 'a')],
+    fileExists: () => false
+  })
+  assert(
+    r4Result.findings.some(f => f.rule === 'R4' && f.message.includes('src/a/Deleted.tsx')),
+    'R4 fires on a missing surface path'
+  )
   // Clean fixture: no findings at all.
   const clean = evaluateRules({
     rows: [{ line: 2, surface: 'src/a/Modal.tsx', counterpart: '@deepseek-ai/test-pkg.Modal', status: 'use-host', decisionRecord: '' }],
     surfaceFiles: ['src/a/Modal.tsx'],
     publishedExports: exportsByPackage,
     exportPackages: ['@deepseek-ai/test-pkg'],
-    surfaceDirs: [join(ROOT, 'src', 'a')]
+    surfaceDirs: [join(ROOT, 'src', 'a')],
+    fileExists: () => true
   })
   assertEqual(clean.findings, [], 'clean fixture yields zero findings')
 

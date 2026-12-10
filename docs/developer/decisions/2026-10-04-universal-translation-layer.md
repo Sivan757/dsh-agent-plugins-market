@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. This decision owns provider order, persistent cache identity and model isolation. [The reading and lifecycle decision](../../../.agents/notes/implemented/feature/2026-10-06-translation-reading-and-lifecycle.md) owns the language switch, document modes and cancellation. The [design document](../design/universal-translation-layer.html) summarizes the current design, not a runtime guarantee.
+Accepted. This decision owns provider order, persistent cache identity and model isolation. [The reading and lifecycle decision](../../../.agents/notes/implemented/feature/2026-10-06-translation-reading-and-lifecycle.md) owns the language switch, document modes and cancellation.
 
 ## Context
 

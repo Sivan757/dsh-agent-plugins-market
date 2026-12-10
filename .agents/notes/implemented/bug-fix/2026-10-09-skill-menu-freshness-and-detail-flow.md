@@ -28,4 +28,4 @@ Per-feature height fixes preserve the broad selector that caused the layout defe
 
 Candidate queries perform fresh local RPC reads. Cached snapshots support reference styling and previews, not authorization. Stale responses, disposed scopes and old service instances cannot publish a newer view. The compatibility adapter remains removable when the host exposes catalog invalidation.
 
-This refines [shared resource surfaces and next-turn selection](../architecture/2026-10-08-shared-surfaces-and-next-turn-selection.md). It does not replace that decision’s authorization or durable transaction model. [The audit](../../../../docs/reference/skill-refresh-and-detail-audit-2026-10-09.md) distinguishes live backend evidence from controlled browser states.
+This refines [shared resource surfaces and next-turn selection](../architecture/2026-10-08-shared-surfaces-and-next-turn-selection.md). It does not replace that decision’s authorization or durable transaction model. The audit (`docs/reference/skill-refresh-and-detail-audit-2026-10-09.md`) distinguishes live backend evidence from controlled browser states.

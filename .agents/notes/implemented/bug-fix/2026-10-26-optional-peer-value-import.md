@@ -47,7 +47,7 @@ Measured on the rebuilt tarball installed into an empty directory. `npm install`
 16. @deepseek-ai/schemastery              dependency (not a host package)
 ```
 
-`@deepseek-ai/dsh-session-query` no longer appears. Every remaining specifier is declared, and every one that is a peer is a package the installation supplies, which is the provisioning split [the plugin development standard](../../../../docs/reference/dsh-plugin-development-standard.md) §2.1 states.
+`@deepseek-ai/dsh-session-query` no longer appears. Every remaining specifier is declared, and every one that is a peer is a package the installation supplies, which is the provisioning split enforced by `scripts/check-host-alignment.mjs`.
 
 ## Alternatives considered
 

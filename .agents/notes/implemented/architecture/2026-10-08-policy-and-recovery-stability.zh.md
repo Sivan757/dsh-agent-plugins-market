@@ -34,7 +34,7 @@ ResourceFilterService 拥有一份工作区策略快照。旧 surface 门面委�
 
 策略提交后的运行时刷新仍然串行。慢刷新通过现有阶段期限形成有界背压。独立进程快照在重载时收敛，不新增文件监听。
 
-[审查台账](../../../../docs/reference/refactor-review-ledger.md)记录复现、纠正、测试与产物验收。[完成契约](../../../../docs/developer/design/refactor-completion.md)定义最终范围。
+审查台账 (`docs/reference/refactor-review-ledger.md`)记录复现、纠正、测试与产物验收。完成契约 (`docs/developer/design/refactor-completion.md`)定义最终范围。
 
 ## Related
 

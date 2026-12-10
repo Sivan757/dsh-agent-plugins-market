@@ -1,6 +1,10 @@
-# The first-party plugin collection is authored in this repository
+# Agent Note: The first-party plugin collection is authored in this repository
 
-Date: 2026-10-12. Class: architecture. Status: implemented.
+Status: implemented
+
+## Problem
+
+Keeping the first-party `dsh-agent-plugins` collection in a separate repository forced schema changes and collection validation into manual cross-repo round trips.
 
 ## Decision
 

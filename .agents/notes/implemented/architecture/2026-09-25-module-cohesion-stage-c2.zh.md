@@ -4,7 +4,7 @@ Status: implemented
 
 ## 问题
 
-[模块内聚计划](../../../../docs/developer/design/module-cohesion-plan.md)测得的基线：`src/application/` 在 11 个文件里反向 import `src/runtime/` 40 次，与工程重构计划画的箭头相反，且该方向没有任何门禁。反向边之所以存在，是因为十几个纯模块（存储、投影、校验、区域路由、portable 格式映射器）积累在 `runtime/`，而消费它们的 service 长在 `application/`。
+模块内聚计划 (`docs/developer/design/module-cohesion-plan.md`)测得的基线：`src/application/` 在 11 个文件里反向 import `src/runtime/` 40 次，与工程重构计划画的箭头相反，且该方向没有任何门禁。反向边之所以存在，是因为十几个纯模块（存储、投影、校验、区域路由、portable 格式映射器）积累在 `runtime/`，而消费它们的 service 长在 `application/`。
 
 ## Decision
 

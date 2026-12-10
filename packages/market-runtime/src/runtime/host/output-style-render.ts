@@ -1,20 +1,15 @@
 /**
  * Render one output style as the exact system-prompt section text.
  *
- * Rule R7 of `docs/reference/prompt-injection-conventions.md` says a system
- * prompt section is already system weight, so it takes a Markdown heading and
- * never a `<system-reminder>` frame. `renderPrompt` joins sections with a blank
- * line and adds no heading of its own, so the heading is part of this text:
- * without it a reader of the assembled prompt cannot tell where the style
+ * A system prompt section is already system weight, so it takes a Markdown heading and
+ * never a `<system-reminder>` frame (see `runtime/surfaces/prompt-frame.ts`). `renderPrompt`
+ * joins sections with a blank line and adds no heading of its own, so the heading is part
+ * of this text: without it a reader of the assembled prompt cannot tell where the style
  * starts.
  *
- * The wording matches Claude Code's own `Output Style: <label>`, measured in
- * `docs/scratch/prompt-research/captures/text/style.messages.txt`. The level stays
- * `##`, which is what the host's own multi-paragraph sections use; this plugin
- * contributes sections to a host-assembled prompt rather than authoring it.
- * `attribute()` exists to keep several contributors separable (rule R5), and
- * exactly one style is selected per workspace, so no deeper level would
- * separate anything.
+ * The wording matches Claude Code's `Output Style: <label>`, and the level stays `##`,
+ * which matches the host's multi-paragraph sections; `attribute()` keeps multiple contributors
+ * separable, while only one style is active per workspace.
  *
  * The body goes through `escapeFrameBody` even though this section carries no
  * frame. A style is authored text that may be reused inside one later, the

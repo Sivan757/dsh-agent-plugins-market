@@ -34,9 +34,10 @@ const files = execSync('git ls-files "*.md"', { encoding: 'utf8' })
   // The first-party collection ships as authored (see .prettierignore); its
   // internal references are not rewritten or policed by this checker.
   .filter(file => !file.startsWith('plugins/'))
-  // Archived notes are frozen: [the archival rules](.agents/notes/archived/AGENTS.md)
-  // forbid repairing a link out of one, so this checker must not demand it.
+  // Archived notes are frozen historical snapshots whose internal links are left as-is.
   .filter(file => !file.startsWith('.agents/notes/archived/'))
+  // Skip tracked paths that are deleted in the working tree before commit.
+  .filter(file => existsSync(file))
 
 const isLineAnchor = f => /^L\d+(-L\d+)?$/.test(f)
 /** GitHub heading slug: lowercase, drop punctuation except letters, digits, spaces, hyphens. */

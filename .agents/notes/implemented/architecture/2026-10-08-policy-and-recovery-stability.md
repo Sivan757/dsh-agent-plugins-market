@@ -2,6 +2,10 @@
 
 Status: implemented
 
+## Problem
+
+Policy mutations, surface reloads, and session recovery previously spanned separate owners with non-atomic persistence and recovery races.
+
 ## Decision
 
 ResourceFilterService owns one workspace policy snapshot. The legacy surface facade delegates to that owner. Mutation and reload share a queue, and committed state is published only after persistence succeeds.
@@ -34,7 +38,7 @@ Stored workspace paths and v1/v2 read compatibility remain. New workspace writes
 
 Runtime refresh remains serialized after a committed policy mutation. Slow refresh creates bounded back-pressure through the existing stage deadlines. Independent process snapshots converge on reload, not through a new watcher.
 
-[The review ledger](../../../../docs/reference/refactor-review-ledger.md) records reproductions, corrections, tests and artifact acceptance. [The completion contract](../../../../docs/developer/design/refactor-completion.md) defines the final scope.
+The review ledger (`docs/reference/refactor-review-ledger.md`) records reproductions, corrections, tests and artifact acceptance. The completion contract (`docs/developer/design/refactor-completion.md`) defines the final scope.
 
 ## Related
 
