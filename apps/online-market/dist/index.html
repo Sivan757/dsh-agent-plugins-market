@@ -2127,17 +2127,18 @@
             highlightsTitle: '核心亮点',
             capabilitiesTitle: '能力分布',
             liveComponentsTitle: '实时扫描组件清单',
-            setupTitle: '安装到本机 DSH（URL Schema 一键导入 + 三种备选方式）',
-            setupPrimaryTitle: '0. URL Schema 一键导入 DSH（推荐）',
-            setupPrimaryOpenApp: '唤起 DSH 桌面端导入',
-            setupPrimaryCopyLink: '复制 dsh:// 导入链接',
+            setupTitle: '安装到本机 DSH（零宿主改动 · 4 种即用方式）',
+            setupPrimaryTitle: '1. 推荐：一键对话安装 / 本地 DSH Web 直达',
+            setupPrimaryHint: '无需改动 DSH 客户端：发送口令给 DSH 对话即可预览确认安装，或直接打开本地 DSH Web 导入弹窗。',
+            setupPrimaryCopyLink: '复制导入链接',
+            setupModeLinkTitle: '2. 复制结构化导入链接（粘贴到插件「市场 → 通过链接导入」，自动预填分支与扩展）',
             setupWebUrlLabel: '本机 DSH Web 地址',
-            setupWebOpenBtn: '在 DSH Web 中打开导入',
-            setupMode1Title: '1. 复制来源 Git 地址（粘贴到 DSH「设置 → Agent 扩展 → 添加来源」）',
+            setupWebOpenBtn: '打开本地 DSH Web 导入',
+            subWebBtnLabel: 'DSH Web 导入 ↗',
+            setupMode1Title: '3. 复制来源 Git 地址（粘贴到 DSH「设置 → Agent 扩展 → 添加来源」）',
             setupMode1Btn: '复制来源地址',
-            setupMode2Title: '2. 复制 dsh CLI 安装指引',
+            setupMode2Title: '4. 复制 dsh CLI 安装指引',
             setupMode2Btn: '复制 CLI 安装指引',
-            setupMode3Title: '3. 复制给 DSH 的一句话安装口令（对话式直接安装）',
             setupMode3Btn: '复制给 DSH 的一句话安装口令',
             copiedToast: '已复制到剪贴板',
             copyFailedToast: '复制失败，请手动选中复制',
@@ -2238,17 +2239,18 @@
             highlightsTitle: 'Highlights',
             capabilitiesTitle: 'Capability Breakdown',
             liveComponentsTitle: 'Live Scanned Components',
-            setupTitle: 'Install to Local DSH (1-Click URL Schema + 3 Fallbacks)',
-            setupPrimaryTitle: '0. 1-Click URL Schema Import (Recommended)',
-            setupPrimaryOpenApp: 'Open in DSH App',
-            setupPrimaryCopyLink: 'Copy dsh:// Import Link',
+            setupTitle: 'Install to Local DSH (Zero Host Changes · 4 Ready Modes)',
+            setupPrimaryTitle: '1. Recommended: Chat Prompt or Local DSH Web Direct Import',
+            setupPrimaryHint: 'Works out of the box with no host changes: send the prompt to DSH chat or jump straight to your local DSH Web import modal.',
+            setupPrimaryCopyLink: 'Copy Import Link',
+            setupModeLinkTitle: '2. Structured Import Link (paste into Market -> Import via Link with branch & plugin prefilled)',
             setupWebUrlLabel: 'Local DSH Web URL',
-            setupWebOpenBtn: 'Open Import in DSH Web',
-            setupMode1Title: '1. Source Git URL (paste into DSH Settings -> Agent Plugins -> Add Source)',
+            setupWebOpenBtn: 'Open in Local DSH Web',
+            subWebBtnLabel: 'DSH Web ↗',
+            setupMode1Title: '3. Source Git URL (paste into DSH Settings -> Agent Plugins -> Add Source)',
             setupMode1Btn: 'Copy source URL',
-            setupMode2Title: '2. dsh CLI Install Steps',
+            setupMode2Title: '4. dsh CLI Install Steps',
             setupMode2Btn: 'Copy CLI install steps',
-            setupMode3Title: '3. Natural-Language DSH Chat Install Prompt',
             setupMode3Btn: 'Copy DSH chat install prompt',
             copiedToast: 'Copied to clipboard',
             copyFailedToast: 'Copy failed — please select and copy manually',
@@ -2349,17 +2351,18 @@
             highlightsTitle: '主な特徴',
             capabilitiesTitle: '機能内訳',
             liveComponentsTitle: '収録コンポーネント一覧',
-            setupTitle: 'ローカル DSH への導入方法（URL Schema ワンクリック + 3つの方法）',
-            setupPrimaryTitle: '0. URL Schema でワンクリック導入（推奨）',
-            setupPrimaryOpenApp: 'DSH アプリで開く',
-            setupPrimaryCopyLink: 'dsh:// リンクをコピー',
+            setupTitle: 'ローカル DSH への導入（すぐに使える 4 つの方法）',
+            setupPrimaryTitle: '1. おすすめ：DSH チャット導入 / ローカル DSH Web 直接起動',
+            setupPrimaryHint: 'DSH 本体の変更は不要です。チャットへ送信するか、ローカル DSH Web の導入画面を直接開けます。',
+            setupPrimaryCopyLink: '導入リンクをコピー',
+            setupModeLinkTitle: '2. 構造化導入リンク（プラグインの「リンクから導入」に貼り付け）',
             setupWebUrlLabel: 'ローカル DSH Web URL',
-            setupWebOpenBtn: 'DSH Web で導入画面を開く',
-            setupMode1Title: '1. ソース Git URL をコピー（DSH 設定 → ソース追加 に貼り付け）',
+            setupWebOpenBtn: 'ローカル DSH Web で開く',
+            subWebBtnLabel: 'DSH Web ↗',
+            setupMode1Title: '3. ソース Git URL をコピー（DSH 設定 → ソース追加 に貼り付け）',
             setupMode1Btn: 'ソース URL をコピー',
-            setupMode2Title: '2. dsh CLI 導入手順をコピー',
+            setupMode2Title: '4. dsh CLI 導入手順をコピー',
             setupMode2Btn: 'CLI 手順をコピー',
-            setupMode3Title: '3. DSH チャット用の自然言語プロンプトをコピー',
             setupMode3Btn: '導入プロンプトをコピー',
             copiedToast: 'クリップボードにコピーしました',
             copyFailedToast: 'コピーに失敗しました。手動で選択してコピーしてください',
@@ -2862,7 +2865,6 @@
                   return '<span class="cap-pill">' + esc((dict.capLabels && dict.capLabels[c]) || c) + '</span>'
                 })
                 .join('')
-              var dshLink = buildImportDeepLink(sub.repoUrl, '', sub.branch || '', '', 'dsh://agent-plugins/import')
               return (
                 '<article class="card">' +
                 '<div class="card-head">' +
@@ -2895,9 +2897,11 @@
                 '">' +
                 esc(t('setupPrimaryCopyLink')) +
                 '</button>' +
-                '<a class="btn btn-sm" href="' +
-                esc(dshLink) +
-                '">DSH ↗</a>' +
+                '<button type="button" class="btn btn-sm sub-web-btn" data-sub-idx="' +
+                idx +
+                '">' +
+                esc(t('subWebBtnLabel')) +
+                '</button>' +
                 '</div>' +
                 '</div>' +
                 '</article>'
@@ -2926,6 +2930,17 @@
               copyText(dshLink).then(function (ok) {
                 showToast(ok ? t('copiedToast') : t('copyFailedToast'))
               })
+            })
+          })
+
+          region.querySelectorAll('.sub-web-btn').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+              var idx = Number(btn.getAttribute('data-sub-idx'))
+              var sub = state.communitySubmissions[idx]
+              if (!sub) return
+              var hashPart = buildImportDeepLink(sub.repoUrl, '', sub.branch || '', '', '#/agent-plugins/import')
+              safeTrack('one_click_import')
+              window.open(buildDshWebImportUrl(state.dshWebUrl, hashPart), '_blank', 'noopener,noreferrer')
             })
           })
         }
@@ -3448,63 +3463,57 @@
             esc(t('setupPrimaryTitle')) +
             '</span>' +
             '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
-            '<a class="btn btn-sm btn-primary" id="dsh-open-app-link" href="' +
-            esc(cmds.dshLink) +
-            '">' +
-            esc(t('setupPrimaryOpenApp')) +
-            '</a>' +
+            '<button type="button" class="btn btn-sm btn-primary copy-mode-btn" data-mode="chat">' +
+            esc(t('setupMode3Btn')) +
+            '</button>' +
             '<button type="button" class="btn btn-sm copy-mode-btn" data-mode="dshLink">' +
             esc(t('setupPrimaryCopyLink')) +
             '</button>' +
             '</div>' +
             '</div>' +
             '<pre class="setup-code">' +
-            esc(cmds.dshLink) +
+            esc(cmds.chat) +
             '</pre>' +
+            '<div style="font-size:0.78rem;color:var(--text-muted);margin-bottom:8px;">' +
+            esc(t('setupPrimaryHint')) +
+            '</div>' +
             '<div class="dsh-web-row">' +
             '<input id="dsh-web-url-input" class="dsh-web-input" type="url" value="' +
             esc(state.dshWebUrl) +
             '" aria-label="' +
             esc(t('setupWebUrlLabel')) +
             '" />' +
-            '<button type="button" class="btn btn-sm" id="dsh-open-web-btn">' +
+            '<button type="button" class="btn btn-sm btn-primary" id="dsh-open-web-btn">' +
             esc(t('setupWebOpenBtn')) +
             ' ↗</button>' +
             '</div>' +
             '</div>' +
             '<div class="setup-box"><div class="setup-box-head"><span class="setup-box-title">' +
+            esc(t('setupModeLinkTitle')) +
+            '</span><button type="button" class="btn btn-sm copy-mode-btn" data-mode="dshLink">' +
+            esc(t('setupPrimaryCopyLink')) +
+            '</button></div><pre class="setup-code">' +
+            esc(cmds.dshLink) +
+            '</pre></div>' +
+            '<div class="setup-box"><div class="setup-box-head"><span class="setup-box-title">' +
             esc(t('setupMode1Title')) +
-            '</span><button type="button" class="btn btn-sm btn-primary copy-mode-btn" data-mode="url">' +
+            '</span><button type="button" class="btn btn-sm copy-mode-btn" data-mode="url">' +
             esc(t('setupMode1Btn')) +
             '</button></div><pre class="setup-code">' +
             esc(cmds.url) +
             '</pre></div>' +
             '<div class="setup-box"><div class="setup-box-head"><span class="setup-box-title">' +
             esc(t('setupMode2Title')) +
-            '</span><button type="button" class="btn btn-sm btn-primary copy-mode-btn" data-mode="cli">' +
+            '</span><button type="button" class="btn btn-sm copy-mode-btn" data-mode="cli">' +
             esc(t('setupMode2Btn')) +
             '</button></div><pre class="setup-code">' +
             esc(cmds.cli) +
-            '</pre></div>' +
-            '<div class="setup-box"><div class="setup-box-head"><span class="setup-box-title">' +
-            esc(t('setupMode3Title')) +
-            '</span><button type="button" class="btn btn-sm btn-primary copy-mode-btn" data-mode="chat">' +
-            esc(t('setupMode3Btn')) +
-            '</button></div><pre class="setup-code">' +
-            esc(cmds.chat) +
             '</pre></div>' +
             '</div></div></div>'
 
           modal.classList.add('open')
           var closeBtn = document.getElementById('detail-close-btn')
           if (closeBtn) closeBtn.addEventListener('click', closeDetail)
-
-          var openAppLink = document.getElementById('dsh-open-app-link')
-          if (openAppLink) {
-            openAppLink.addEventListener('click', function () {
-              safeTrack('one_click_import')
-            })
-          }
 
           var webInput = document.getElementById('dsh-web-url-input')
           if (webInput) {
@@ -3529,7 +3538,7 @@
             btn.addEventListener('click', function () {
               var mode = btn.getAttribute('data-mode')
               var payload = cmds[mode] || cmds.url
-              safeTrack(mode === 'dshLink' ? 'one_click_import' : 'copy_install')
+              safeTrack(mode === 'chat' || mode === 'dshLink' ? 'one_click_import' : 'copy_install')
               copyText(payload).then(function (ok) {
                 showToast(ok ? t('copiedToast') : t('copyFailedToast'))
               })

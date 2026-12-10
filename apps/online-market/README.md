@@ -25,7 +25,7 @@ toolbay data query agent-plugins-market submissions --limit 100 --json > /tmp/su
 node apps/online-market/ingest.mjs --from-toolbay /tmp/submissions.json --build
 ```
 
-You can also open `apps/online-market/dist/index.html` directly in any browser offline; all `window.ToolBay` SDK calls are strictly guarded so local preview works without errors.
+You can also open `apps/online-market/dist/index.html` directly in any browser offline; all `window.ToolBay` SDK calls are strictly guarded so local preview works without errors. Import actions prioritize zero-host-change flows (natural-language DSH chat install prompts, direct `#/agent-plugins/import` links for local DSH Web, and pasteable `dsh://agent-plugins/import` links for the plugin's Import via Link modal).
 
 ## Deploy to ToolBay
 
