@@ -10,8 +10,7 @@ export default defineConfig({
   // internal link is emitted with this prefix.
   base: '/dsh-agent-plugins-market/',
   title: 'dsh-agent-plugins-market',
-  description:
-    'Skills and extensions manager for DeepSeek Harness (DSH). Install Claude Code, Codex, Cursor and Kimi plugin repositories as they are, without waiting for a DSH port.',
+  description: 'Agent Plugins for DeepSeek Harness — install Claude Code, Codex, Cursor, Kimi, and agent-plugins repositories in place.',
   srcDir: '.',
   outDir: 'dist',
   srcExclude: ['**/package.json', '**/*.mjs', '**/*.mts', '**/tsconfig.json', '**/.vitepress/**', '**/node_modules/**'],
@@ -71,29 +70,29 @@ export default defineConfig({
           items: [
             { text: 'Marketplace sources', link: '/docs/sources' },
             { text: 'Your own resources', link: '/docs/resources' },
-            { text: 'Drafting with AI', link: '/docs/ai-assist' },
-            { text: 'Workspace instructions', link: '/docs/instructions' },
-            { text: 'Output styles', link: '/docs/output-styles' }
+            { text: 'AI suggestions', link: '/docs/ai-assist' },
+            { text: 'System Prompt', link: '/docs/instructions' },
+            { text: 'Output Styles', link: '/docs/output-styles' }
           ]
         },
         {
           text: 'Capabilities',
           items: [
-            { text: 'MCP, LSP, hooks and commands', link: '/docs/services' },
+            { text: 'MCP, LSP, Hooks and Commands', link: '/docs/services' },
             { text: 'Translation', link: '/docs/translation' }
           ]
         },
         {
           text: 'Workspace',
           items: [
-            { text: 'Settings', link: '/docs/settings' },
+            { text: 'Settings and Presets', link: '/docs/settings' },
             { text: 'Workspace behavior', link: '/docs/workspace' }
           ]
         },
         {
           text: 'Reference',
           items: [
-            { text: 'Agent roles', link: '/docs/agent-roles' },
+            { text: 'Agents and storage', link: '/docs/agent-roles' },
             { text: 'Layout coverage audit', link: '/docs/layout-coverage' }
           ]
         }
@@ -101,7 +100,7 @@ export default defineConfig({
       '/': []
     },
     footer: {
-      message: 'dsh-agent-plugins-market — the standard way to run Claude Code, Codex, Cursor and Kimi plugin marketplaces inside DeepSeek Harness.',
+      message: 'Agent Plugins for DeepSeek Harness — install Claude Code, Codex, Cursor, Kimi, and agent-plugins repositories in place.',
       copyright:
         '<a href="https://github.com/Sivan757/dsh-agent-plugins-market">GitHub</a> · <a href="https://www.npmjs.com/package/dsh-agent-plugins-market">npm</a> · MIT License'
     }

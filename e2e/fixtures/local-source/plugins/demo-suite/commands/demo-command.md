@@ -1,5 +1,5 @@
 ---
-description: Fixture command the Web UI suite lists on the Shortcuts tab.
+description: Fixture command the Web UI suite lists on the Commands tab.
 ---
 
 # Demo command

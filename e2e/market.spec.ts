@@ -28,7 +28,7 @@ test('refresh lists the seeded suite under its source', async ({ market }) => {
 
 test('search narrows the list and says when nothing matches', async ({ market }) => {
   await refresh(market)
-  const search = market.workspace.getByPlaceholder('Search suites…')
+  const search = market.workspace.getByPlaceholder('Search plugins…')
   await search.fill('demo')
   await expect(search).toHaveValue('demo')
   await expect(market.cards).toHaveCount(1)

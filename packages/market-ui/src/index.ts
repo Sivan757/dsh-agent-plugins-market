@@ -19,7 +19,6 @@ import { fetchMcpBackend, fetchMenuRowFaces } from './api.js'
 import { createMenuRowFaces, type MenuRowFaces } from './menu-row-faces.js'
 import { en, zh } from './locales.js'
 import type { Translate } from './i18n.js'
-import { resourcesEn, resourcesZh } from './locales-resources.js'
 import { PluginWorkspace } from './workspace/PluginWorkspace.js'
 import { McpPluginCard } from './features/settings-card/McpPluginCard.js'
 import { bindMarketCardForm, type MarketCardFace } from './features/settings-card/market-card-form.js'
@@ -201,8 +200,8 @@ export function apply(ctx: SuiteClientContext): void {
   ctx.effect(
     () =>
       ctx.locale.register(NS, {
-        zh: { ...zh, ...resourcesZh, ...extensionPresetsZh },
-        en: { ...en, ...resourcesEn, ...extensionPresetsEn }
+        zh: { ...zh, ...extensionPresetsZh },
+        en: { ...en, ...extensionPresetsEn }
       }),
     'dsh-agent-plugins: dictionaries'
   )
