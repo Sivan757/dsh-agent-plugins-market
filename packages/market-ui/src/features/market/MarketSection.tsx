@@ -20,6 +20,7 @@ import {
 import { postAction, type OverviewData, type SuiteCardData } from '../../api.js'
 import type { MarketImportIntent } from '../../../../market-contracts/src/index.js'
 import { ImportLinkModal } from './ImportLinkModal.js'
+import { OnlineMarketModal } from './OnlineMarketModal.js'
 import { loadOverview, peekOverview, invalidateOverview, startDescriptionRefresh } from './market-resource.js'
 import { SourceTabsRow, type SourceTabItem } from '../../ui/SourceTabsRow.js'
 import { SourceEditorModal, type EditorState } from './SourceEditorModal.js'
@@ -84,6 +85,7 @@ export function MarketSection({ t, mode = 'settings', pendingImport, onConsumeIm
   const [pickedIds, setPickedIds] = useState<string[] | undefined>(undefined)
   const [suggesting, setSuggesting] = useState(false)
   const [editor, setEditor] = useState<EditorState>(undefined)
+  const [discoverOpen, setDiscoverOpen] = useState(false)
   const [importModal, setImportModal] = useState<{ initialValue?: string; initialIntent?: MarketImportIntent } | undefined>(undefined)
   // The whole card record, so the detail dialog can offer the same install and
   // uninstall actions the card does.
@@ -376,7 +378,7 @@ export function MarketSection({ t, mode = 'settings', pendingImport, onConsumeIm
               null,
               h(
                 'button',
-                { type: 'button', className: cardCss.iconBtn, title: t('importLinkButton'), 'aria-label': t('importLinkButton'), onClick: () => setImportModal({}) },
+                { type: 'button', className: cardCss.iconBtn, title: t('discoverMarketButton'), 'aria-label': t('discoverMarketButton'), onClick: () => setDiscoverOpen(true) },
                 h(IconGlobeOutlineMedium, { size: 14 })
               ),
               h(
@@ -652,6 +654,21 @@ export function MarketSection({ t, mode = 'settings', pendingImport, onConsumeIm
             onRemove: id => {
               setConfirm({ kind: 'removeSource', sourceId: id, deleteCheckout: true })
               setEditor(undefined)
+            }
+          }),
+      !discoverOpen
+        ? null
+        : h(OnlineMarketModal, {
+            t,
+            language,
+            onClose: () => setDiscoverOpen(false),
+            onOpenManualLink: () => {
+              setDiscoverOpen(false)
+              setImportModal({})
+            },
+            onImportIntent: intent => {
+              setDiscoverOpen(false)
+              setImportModal({ initialIntent: intent })
             }
           }),
       importModal === undefined

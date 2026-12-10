@@ -639,7 +639,12 @@ export const zh = {
   importLinkEmptyHint: '支持 dsh://agent-plugins/import?url=...、#/agent-plugins/import?url=...、Git 仓库或 .zip/.tar.gz 压缩包 HTTPS 地址',
   importLinkInvalid: '导入链接无效',
   importLinkConfirm: '确认导入来源',
-  importLinkAddedNotice: '已导入并刷新来源「{source}」'
+  importLinkAddedNotice: '已导入并刷新来源「{source}」',
+  discoverMarketButton: '发现更多扩展（在线市场）',
+  discoverMarketTitle: '发现更多扩展',
+  discoverMarketSubtitle: '直接浏览官方在线扩展市场，点击任意扩展的「一键安装到 DSH」即可带回本机确认安装。',
+  discoverMarketOfflineHint: '如内网或离线环境无法加载在线页面，可点下方「链接一键导入」手动粘贴地址。',
+  discoverOpenExternal: '在浏览器打开'
 }
 
 export type LocaleKey = keyof typeof zh
@@ -1288,5 +1293,10 @@ export const en: Record<LocaleKey, string> = {
   importLinkEmptyHint: 'Supports dsh://agent-plugins/import?url=..., #/agent-plugins/import?url=..., Git repo, or .zip/.tar.gz HTTPS archive URL',
   importLinkInvalid: 'Invalid import link',
   importLinkConfirm: 'Import source',
-  importLinkAddedNotice: 'Imported and refreshed source "{source}"'
+  importLinkAddedNotice: 'Imported and refreshed source "{source}"',
+  discoverMarketButton: 'Discover plugins (Online Store)',
+  discoverMarketTitle: 'Discover plugins',
+  discoverMarketSubtitle: 'Browse the online plugin store and click "Install to DSH" on any plugin to confirm and import it here.',
+  discoverMarketOfflineHint: 'If your network blocks the embedded store, use "Import from link" below to paste a URL manually.',
+  discoverOpenExternal: 'Open in browser'
 }
