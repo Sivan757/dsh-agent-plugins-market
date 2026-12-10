@@ -5,31 +5,90 @@
   var catalog = JSON.parse(catalogEl ? catalogEl.textContent || '{}' : '{}')
   var entries = Array.isArray(catalog.entries) ? catalog.entries : []
 
+  var urlParams = new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '')
+  var isEmbedDsh = urlParams.get('embed') === 'dsh' && typeof window !== 'undefined' && window.parent !== window
+  var forcedLang = urlParams.get('lang')
+
   var I18N = {
     zh: {
       pageTitle: 'Agent 扩展市场 · DeepSeek Harness',
       brandTitle: 'Agent 扩展市场',
-      brandBadge: 'DSH 在线目录',
-      brandSub: '面向 DSH 的 Agent 扩展市场 —— 原生兼容 Claude Code、Codex、Cursor、Kimi 与 agent-plugins 插件生态',
-      langLabel: '界面语言',
-      themeDark: '深色',
-      themeLight: '浅色',
-      themeAuto: '跟随系统',
-      submitPlugin: '发布压缩包 / 提交仓库',
-      statPlugins: '已收录扩展',
-      statFirstParty: '官方第一方扩展',
-      statSkills: '索引技能总数',
-      statMcp: '索引连接器总数',
-      searchPlaceholder: '搜索扩展名称、作者、能力（如：连接器 / MCP、语言引擎 / LSP、钩子、专家、技能）…',
-      clearSearch: '清空',
-      allDialects: '全部布局',
-      sortFeatured: '排序：精选推荐',
-      sortRecent: '排序：最近更新',
-      sortCapabilities: '排序：能力数量',
-      filterCapabilities: '能力表面',
-      filterCategories: '分类标签',
-      firstPartyOnly: '仅看第一方',
-      capLabels: {
+      recommendBtn: '推荐收录',
+      creatorBtn: '创作者中心',
+      themeAria: '切换明暗主题',
+      langAria: '切换界面语言',
+      searchPlaceholder: '搜索扩展、功能或工具（如：测试、连接器、数据库、Figma）…',
+      clearSearch: '清空搜索',
+      sortFeatured: '精选优先',
+      sortRecent: '最近更新',
+      sortCapabilities: '能力最多',
+      countLabel: '{shown} 个扩展',
+      officialAria: '第一方官方认证',
+      embedInstallBtn: '一键安装到 DSH',
+      embedSentToast: '已发送至 DSH，请在确认弹窗完成安装',
+      copyPromptShort: '复制口令',
+      copyPromptBtn: '复制给 DSH 的安装口令',
+      copyPromptHint: '复制后粘贴到 DSH 对话框发送即可预览并确认安装。',
+      repoLink: '查看仓库源码',
+      downloadArchive: '下载压缩包',
+      whatsIncluded: '包含能力',
+      highlightsTitle: '适用场景',
+      viewComponents: '查看具体能力清单',
+      moreInstallTitle: '更多安装方式与技术信息',
+      copyImportLink: '复制导入链接',
+      openDshWeb: '在本地 DSH Web 打开',
+      copySourceUrl: '复制来源地址',
+      copyCli: '复制 CLI 步骤',
+      versionLabel: '当前版本',
+      shaLabel: 'SHA-256 校验',
+      dialectLabel: '格式',
+      updatedLabel: '更新于',
+      copiedToast: '已复制到剪贴板',
+      copyFailedToast: '复制失败，请手动复制',
+      emptyTitle: '没有找到匹配的扩展',
+      emptyBody: '换个关键词试试，或把你想要的扩展链接推荐给我们。',
+      resetBtn: '查看全部扩展',
+      recommendTitle: '推荐扩展收录',
+      recommendSub: '看到好用的技能或 MCP 仓库？贴上链接就行，其余参数由审核脚本自动提取。',
+      recUrlLabel: 'GitHub 仓库或压缩包 HTTPS 链接 *',
+      recUrlPh: 'https://github.com/owner/repo',
+      recReasonLabel: '一句话推荐理由 *',
+      recReasonPh: '它帮你解决了什么问题？为什么推荐给 DSH 用户？',
+      recContactLabel: '联系方式（选填）',
+      recContactPh: 'GitHub ID 或邮箱',
+      recSubmitBtn: '提交推荐',
+      recInvalidUrl: '请输入有效的 https:// 仓库或压缩包链接',
+      recMissingReason: '请填写一句话推荐理由',
+      recDupToast: '该扩展已在目录中：{name}',
+      recSuccess: '感谢推荐！审核通过后会自动上架商店。',
+      recOffline: '当前为离线预览，已复制推荐内容到剪贴板。',
+      creatorTitle: '创作者中心（压缩包托管）',
+      creatorSub: '外部 GitHub 收录只读展示；作者托管维护 .zip 扩展与发版需要登录账号。',
+      creatorRuleBanner: '安全边界：仅登录后才允许上传托管压缩包，且只有原作者账号有权发布新版本或下架。',
+      creatorLoginNeedTitle: '需要登录后托管发布',
+      creatorLoginNeedDesc: '当前 ToolBay 平台尚未在微应用沙箱内开放「访客账号登录 + 压缩包存储」。在平台补齐前，你仍可使用下方工具在浏览器本地预检压缩包与生成校验码。',
+      creatorLoginBtn: '登录 ToolBay 账号',
+      creatorLoggedAs: '已登录创作者：{name}',
+      inspectorLabel: '本地压缩包体检器（支持 .zip / .tar.gz，浏览器离线计算不上传）',
+      inspectorIdle: '拖入或选择压缩包，可自动检查安全路径、识别技能/MCP 并生成 SHA-256。',
+      inspectorOk: '体检通过：{files} 个文件 · 识别 {dialect} · 技能 {skills} / 连接器 {mcp} / 指令 {commands} / 专家 {agents} · SHA-256: {sha}',
+      inspectorShaMissing: '已扫描 {files} 个文件（WebCrypto 需 HTTPS/localhost 环境才可自动计算 SHA-256）',
+      inspectorFail: '解析失败：{err}',
+      inspectorUnsafe: '包含不安全路径（../ 或绝对路径）：{path}',
+      creatorPkgIdLabel: '扩展包标识（packageId）*',
+      creatorVersionLabel: '版本号 *',
+      creatorChangelogLabel: '更新说明（Changelog）',
+      creatorPublishBtn: '登录后上传并发布版本',
+      creatorPublishSuccess: '已发布 v{version}！',
+      creatorFeedbackLink: '或给扩展市场提产品建议 ↗',
+      feedbackTitle: '产品建议与问题反馈',
+      feedbackPh: '告诉我们你希望商店增加什么能力或遇到什么问题…',
+      feedbackBtn: '发送反馈',
+      feedbackEmpty: '请先填写反馈内容',
+      feedbackSuccess: '感谢反馈，我们已收到！',
+      close: '关闭',
+      footerNote: '共收录 {count} 个扩展 · 精选自开源社区与第一方内置能力',
+      capUnit: {
         skills: '技能',
         commands: '快捷指令',
         agents: '专家',
@@ -37,301 +96,199 @@
         lsp: '语言引擎',
         hooks: '钩子'
       },
-      catLabels: {
-        all: '全部',
+      cats: {
+        all: '精选',
         coding: '工程研发',
         workflow: '工作流',
         mcp: '连接器',
-        security: '安全审计',
         design: '前端设计',
         testing: '测试验证',
+        security: '安全审计',
         docs: '文档知识',
         devops: '运维部署',
-        science: '科研计算',
-        collection: '精选聚合'
-      },
-      resultsCount: '显示 {shown} / {total} 个扩展',
-      resetFilters: '重置筛选',
-      firstPartyBadge: '第一方扩展',
-      featuredBadge: '精选',
-      communityBadge: '社区提交 · 待收录',
-      communityQueueTitle: '社区新提交 · 待自动收录',
-      communityQueueSub: '以下仓库由社区实时提交，等待自动校验合入正式目录；你也可以直接一键导入本机 DSH 试用。',
-      viewDetails: '查看详情与安装',
-      copyUrlQuick: '复制来源',
-      emptyTitle: '没有找到匹配的扩展',
-      emptyBody: '试试调整关键词或筛选条件，也可以把你想要的仓库或能力直接提交给我们。',
-      close: '关闭',
-      repoLink: '打开 GitHub 仓库 ↗',
-      dialectLabel: '布局方言',
-      updatedLabel: '更新日期',
-      authorLabel: '作者',
-      highlightsTitle: '核心亮点',
-      capabilitiesTitle: '能力分布',
-      liveComponentsTitle: '实时扫描组件清单',
-      setupTitle: '安装到本机 DSH（零宿主改动 · 4 种即用方式）',
-      setupPrimaryTitle: '1. 推荐：一键对话安装 / 本地 DSH Web 直达',
-      setupPrimaryHint: '无需改动 DSH 客户端：发送口令给 DSH 对话即可预览确认安装，或直接打开本地 DSH Web 导入弹窗。',
-      setupPrimaryCopyLink: '复制导入链接',
-      setupModeLinkTitle: '2. 复制结构化导入链接（粘贴到插件「市场 → 通过链接导入」，自动预填分支与扩展）',
-      setupWebUrlLabel: '本机 DSH Web 地址',
-      setupWebOpenBtn: '打开本地 DSH Web 导入',
-      subWebBtnLabel: 'DSH Web 导入 ↗',
-      setupMode1Title: '3. 复制来源 Git 地址（粘贴到 DSH「设置 → Agent 扩展 → 添加来源」）',
-      setupMode1Btn: '复制来源地址',
-      setupMode2Title: '4. 复制 dsh CLI 安装指引',
-      setupMode2Btn: '复制 CLI 安装指引',
-      setupMode3Btn: '复制给 DSH 的一句话安装口令',
-      copiedToast: '已复制到剪贴板',
-      copyFailedToast: '复制失败，请手动选中复制',
-      feedbackTitle: '发布压缩包 / 提交收录 / 许愿扩展',
-      feedbackSubtitle: '支持非 Git 用户直接上传或提交压缩包并维护版本，也可提交 Git 开源仓库或功能建议。',
-      tabSubmitArchive: '压缩包发布 / 更新版本',
-      tabSubmitRepo: 'Git 仓库收录',
-      tabFeedback: '许愿 / 反馈',
-      archModeNew: '首次发布新扩展',
-      archModeRelease: '为已有扩展发布新版本',
-      archTargetLabel: '目标扩展包 ID *',
-      archTargetSelectDefault: '-- 选择已有扩展 --',
-      archTargetCustomLabel: '或输入新版本对应的包 ID（仅当上方选择自定义时）',
-      archFileLabel: '选择本地 .zip / .tar.gz 压缩包（浏览器本地预检 + 自动算 SHA-256）',
-      archFileHint: '不会主动传出未确认文件；选择压缩包后会在本地浏览器解析目录结构、技能/MCP 数量与 SHA-256 校验码。',
-      archInspectPending: '正在本地解析压缩包并计算 SHA-256…',
-      archInspectOk: '预检通过：共 {files} 个文件 · 识别为 {dialect} · 技能 {skills} / 连接器 {mcp} / 快捷指令 {commands} / 专家 {agents} · SHA-256: {sha}',
-      archInspectShaMissing: '预检完成：{files} 个文件（当前页面非 HTTPS/localhost 环境，无法调用 WebCrypto，请手动填入 SHA-256）',
-      archInspectFail: '压缩包解析失败：{err}',
-      archInspectUnsafe: '压缩包包含不安全路径（../ 或绝对路径）：{path}',
-      archUrlLabel: '压缩包 HTTPS 下载地址（.zip / .tar.gz / .tgz）',
-      archUrlPlaceholder: 'https://example.com/releases/my-plugin-1.0.0.zip',
-      archUrlHint: '可填 OSS、Gitee/GitHub Release 或 CDN 直链；如当前 ToolBay 已开通 blobs 托管则留空即可自动上传生成直链。',
-      archBlobsReadyHint: '检测到 ToolBay.blobs 托管能力：点击提交将自动上传本地文件并生成不可变版本直链。',
-      archVersionLabel: '版本号 *',
-      archVersionPlaceholder: '1.0.0',
-      archChangelogLabel: '版本更新说明（Changelog）',
-      archChangelogPlaceholder: '例如：新增 SQL 审查技能并升级连接器配置',
-      archSha256Label: 'SHA-256 校验码（64 位十六进制，选择本地压缩包后自动填充）',
-      archInvalidUrl: '请输入合法的 .zip / .tar.gz / .tgz / .tar HTTPS 下载地址，或选择支持直传的本地压缩包',
-      archInvalidVersion: '请输入合法版本号（1–64 个字符，仅限字母、数字、.、_、+、-）',
-      archInvalidSha256: 'SHA-256 必须是 64 位十六进制字符（可留空跳过）',
-      archMissingTarget: '请选择或输入要更新版本的目标扩展 ID',
-      archMissingRequired: '首次发布请至少填写扩展英文名称与英文简介',
-      archDupVersion: '该扩展的版本 {version} 已存在或正在审核队列中',
-      archSuccessNew: '压缩包扩展已提交至社区待收录队列！',
-      archSuccessRelease: '新版本 v{version} 已提交至版本发布队列！',
-      archUploadFail: '压缩包直传失败：{err}',
-      archSubmitNewBtn: '发布压缩包扩展',
-      archSubmitReleaseBtn: '提交新版本',
-      archBadge: '压缩包 · v{version}',
-      detailNewRelease: '发布新版本',
-      versionSelectLabel: '选择压缩包版本',
-      versionHistoryTitle: '版本发布记录（压缩包直链 + SHA-256 校验）',
-      downloadArchiveLink: '下载当前版本压缩包 ↗',
-      copyShaBtn: '复制 SHA-256',
-      subUrlLabel: 'Git 仓库 HTTPS 地址 *',
-      subUrlPlaceholder: 'https://github.com/owner/repo',
-      subBranchLabel: '分支（可选）',
-      subBranchPlaceholder: 'main',
-      subDialectLabel: '布局方言',
-      subCategoryLabel: '分类',
-      subNameZhLabel: '扩展中文名称（可选）',
-      subNameEnLabel: '扩展英文名称 *',
-      subSummaryZhLabel: '中文简介（可选）',
-      subSummaryEnLabel: '英文简介 *',
-      subCapsLabel: '包含能力',
-      subSubmitterLabel: '作者 / 联系方式（选填）',
-      subSubmitterPlaceholder: 'GitHub ID / 邮箱',
-      subInvalidUrl: '请输入合法的 https:// GitHub/Git 仓库地址',
-      subMissingRequired: '请至少填写合法仓库地址、英文名称与英文简介',
-      subDuplicate: '该来源已存在于目录或社区待审核队列中：{name}',
-      subSuccess: '已提交到社区待收录队列，感谢贡献！',
-      subOffline: '当前不在 ToolBay 沙箱内：已复制结构化收录 JSON 到剪贴板。',
-      subSubmitBtn: '提交收录申请',
-      feedbackContentLabel: '扩展需求描述 / 使用卡点',
-      feedbackContentPlaceholder: '例如：希望支持某某连接器，或希望增加某类自动化工作流…',
-      feedbackContactLabel: '联系方式（选填）',
-      feedbackContactPlaceholder: 'GitHub 账号 / 邮箱（方便反馈进展）',
-      feedbackSubmit: '提交反馈',
-      feedbackSuccess: '感谢提交！我们已收到你的建议与许愿。',
-      feedbackOffline: '当前为离线预览模式，已将你的提交内容复制到剪贴板，欢迎提交至 GitHub Issues。',
-      feedbackEmpty: '请先填写具体需求或反馈内容',
-      footerBuilt: '构建自 {count} 个真实来源（含 {fp} 个第一方本地实时扫描扩展）',
-      footerPresetNote: '在 DSH 中添加「来源」后即可按需启用「扩展」，并在单个会话通过「预设」自由切换。'
+        science: '科研计算'
+      }
     },
     en: {
-      pageTitle: 'Agent Plugins Directory · DeepSeek Harness',
-      brandTitle: 'Agent Plugins Directory',
-      brandBadge: 'DSH Online Catalog',
-      brandSub: 'Agent Plugins for DeepSeek Harness — install Claude Code, Codex, Cursor, Kimi, and agent-plugins repositories in place',
-      langLabel: 'Language',
-      themeDark: 'Dark',
-      themeLight: 'Light',
-      themeAuto: 'Auto',
-      submitPlugin: 'Upload Archive / Submit Repo',
-      statPlugins: 'Curated Plugins',
-      statFirstParty: 'First-Party Plugins',
-      statSkills: 'Indexed Skills',
-      statMcp: 'Indexed MCP Servers',
-      searchPlaceholder: 'Search plugins, authors, capabilities (e.g. MCP, LSP, Hooks, Commands, Agents, Skills)…',
-      clearSearch: 'Clear',
-      allDialects: 'All layouts',
-      sortFeatured: 'Sort: Featured',
-      sortRecent: 'Sort: Recently updated',
-      sortCapabilities: 'Sort: Capability count',
-      filterCapabilities: 'Capabilities',
-      filterCategories: 'Categories',
-      firstPartyOnly: 'First-party only',
-      capLabels: {
-        skills: 'Skills',
-        commands: 'Commands',
-        agents: 'Agents',
+      pageTitle: 'Agent Plugins Store · DeepSeek Harness',
+      brandTitle: 'Agent Plugins',
+      recommendBtn: 'Suggest Plugin',
+      creatorBtn: 'Creator Hub',
+      themeAria: 'Toggle color theme',
+      langAria: 'Select language',
+      searchPlaceholder: 'Search plugins, workflows, or connectors (e.g. testing, MCP, Figma)…',
+      clearSearch: 'Clear search',
+      sortFeatured: 'Featured',
+      sortRecent: 'Recently updated',
+      sortCapabilities: 'Most capabilities',
+      countLabel: '{shown} plugins',
+      officialAria: 'Official first-party plugin',
+      embedInstallBtn: 'Install to DSH',
+      embedSentToast: 'Sent to DSH — confirm installation in the dialog',
+      copyPromptShort: 'Copy prompt',
+      copyPromptBtn: 'Copy install prompt for DSH',
+      copyPromptHint: 'Paste into any DSH conversation to preview and confirm installation.',
+      repoLink: 'View Source Repo',
+      downloadArchive: 'Download Archive',
+      whatsIncluded: "What's Included",
+      highlightsTitle: 'Use Cases',
+      viewComponents: 'Show included components',
+      moreInstallTitle: 'More install options & technical details',
+      copyImportLink: 'Copy import link',
+      openDshWeb: 'Open in local DSH Web',
+      copySourceUrl: 'Copy source URL',
+      copyCli: 'Copy CLI steps',
+      versionLabel: 'Version',
+      shaLabel: 'SHA-256',
+      dialectLabel: 'Format',
+      updatedLabel: 'Updated',
+      copiedToast: 'Copied to clipboard',
+      copyFailedToast: 'Copy failed — please copy manually',
+      emptyTitle: 'No matching plugins found',
+      emptyBody: 'Try another keyword or suggest a repository you want to see here.',
+      resetBtn: 'Show all plugins',
+      recommendTitle: 'Suggest a Plugin',
+      recommendSub: 'Found a helpful skill pack or MCP repo? Just share the URL and why it helps.',
+      recUrlLabel: 'GitHub repo or archive HTTPS URL *',
+      recUrlPh: 'https://github.com/owner/repo',
+      recReasonLabel: 'Why recommend it *',
+      recReasonPh: 'What task does it solve for DSH users?',
+      recContactLabel: 'Contact (optional)',
+      recContactPh: 'GitHub handle or email',
+      recSubmitBtn: 'Send Suggestion',
+      recInvalidUrl: 'Please enter a valid https:// repository or archive URL.',
+      recMissingReason: 'Please add a short recommendation note.',
+      recDupToast: 'Already listed: {name}',
+      recSuccess: 'Thanks! We will review and add it soon.',
+      recOffline: 'Offline preview — copied suggestion JSON to clipboard.',
+      creatorTitle: 'Creator Hub (Archive Hosting)',
+      creatorSub: 'Curated GitHub repos are read-only; uploading and updating hosted .zip archives requires signing in.',
+      creatorRuleBanner: 'Ownership rule: Archive uploads require an authenticated account so only the original author can publish new versions.',
+      creatorLoginNeedTitle: 'Sign-in & storage pending on platform',
+      creatorLoginNeedDesc:
+        'Sandbox sign-in (ToolBay.auth) and hosted archive storage (ToolBay.blobs) are not enabled yet. Meanwhile, use the local inspector below to verify your .zip structure and SHA-256.',
+      creatorLoginBtn: 'Sign in with ToolBay',
+      creatorLoggedAs: 'Signed in as: {name}',
+      inspectorLabel: 'Local Archive Inspector (.zip / .tar.gz — checked privately in browser)',
+      inspectorIdle: 'Pick a local archive to verify safe paths, count skills/MCPs, and compute SHA-256.',
+      inspectorOk: 'Verified: {files} files · {dialect} · {skills} skills / {mcp} MCP / {commands} commands / {agents} agents · SHA-256: {sha}',
+      inspectorShaMissing: 'Scanned {files} files (WebCrypto SHA-256 requires HTTPS/localhost)',
+      inspectorFail: 'Inspection failed: {err}',
+      inspectorUnsafe: 'Unsafe archive path detected (../ or absolute): {path}',
+      creatorPkgIdLabel: 'Package ID *',
+      creatorVersionLabel: 'Version *',
+      creatorChangelogLabel: 'Release notes',
+      creatorPublishBtn: 'Upload & Publish Version',
+      creatorPublishSuccess: 'Published v{version}!',
+      creatorFeedbackLink: 'Send store feedback ↗',
+      feedbackTitle: 'Store Feedback',
+      feedbackPh: 'Share ideas, missing integrations, or UX feedback…',
+      feedbackBtn: 'Submit Feedback',
+      feedbackEmpty: 'Please enter feedback first.',
+      feedbackSuccess: 'Thank you for your feedback!',
+      close: 'Close',
+      footerNote: '{count} curated plugins · Built for DeepSeek Harness',
+      capUnit: {
+        skills: 'skills',
+        commands: 'commands',
+        agents: 'agents',
         mcp: 'MCP',
         lsp: 'LSP',
-        hooks: 'Hooks'
+        hooks: 'hooks'
       },
-      catLabels: {
-        all: 'All',
+      cats: {
+        all: 'Featured',
         coding: 'Coding',
         workflow: 'Workflow',
         mcp: 'MCP',
-        security: 'Security',
         design: 'Design',
         testing: 'Testing',
+        security: 'Security',
         docs: 'Docs',
         devops: 'DevOps',
-        science: 'Science',
-        collection: 'Collections'
-      },
-      resultsCount: 'Showing {shown} of {total} plugins',
-      resetFilters: 'Reset filters',
-      firstPartyBadge: 'First-Party',
-      featuredBadge: 'Featured',
-      communityBadge: 'Community · Pending',
-      communityQueueTitle: 'Community Submissions (Pending Auto-Ingest)',
-      communityQueueSub: 'Recently submitted repositories awaiting scheduled catalog ingestion — you can already 1-click import them below.',
-      viewDetails: 'Details & Setup',
-      copyUrlQuick: 'Copy Source',
-      emptyTitle: 'No matching plugins found',
-      emptyBody: 'Try another search query or clear filters, or submit the repository you would like us to index.',
-      close: 'Close',
-      repoLink: 'Open GitHub Repository ↗',
-      dialectLabel: 'Layout dialect',
-      updatedLabel: 'Updated',
-      authorLabel: 'Author',
-      highlightsTitle: 'Highlights',
-      capabilitiesTitle: 'Capability Breakdown',
-      liveComponentsTitle: 'Live Scanned Components',
-      setupTitle: 'Install to Local DSH (Zero Host Changes · 4 Ready Modes)',
-      setupPrimaryTitle: '1. Recommended: Chat Prompt or Local DSH Web Direct Import',
-      setupPrimaryHint: 'Works out of the box with no host changes: send the prompt to DSH chat or jump straight to your local DSH Web import modal.',
-      setupPrimaryCopyLink: 'Copy Import Link',
-      setupModeLinkTitle: '2. Structured Import Link (paste into Market -> Import via Link with branch & plugin prefilled)',
-      setupWebUrlLabel: 'Local DSH Web URL',
-      setupWebOpenBtn: 'Open in Local DSH Web',
-      subWebBtnLabel: 'DSH Web ↗',
-      setupMode1Title: '3. Source Git URL (paste into DSH Settings -> Agent Plugins -> Add Source)',
-      setupMode1Btn: 'Copy source URL',
-      setupMode2Title: '4. dsh CLI Install Steps',
-      setupMode2Btn: 'Copy CLI install steps',
-      setupMode3Btn: 'Copy DSH chat install prompt',
-      copiedToast: 'Copied to clipboard',
-      copyFailedToast: 'Copy failed — please select and copy manually',
-      feedbackTitle: 'Upload Archive / Submit Repo / Request Plugin',
-      feedbackSubtitle: 'Publish a zipped plugin or new version without Git, submit a Git repo, or share feature requests.',
-      tabSubmitArchive: 'Archive / Version Release',
-      tabSubmitRepo: 'Git Repository',
-      tabFeedback: 'Request / Feedback',
-      archModeNew: 'Publish new archive plugin',
-      archModeRelease: 'Release new version for existing plugin',
-      archTargetLabel: 'Target plugin ID *',
-      archTargetSelectDefault: '-- Select existing plugin --',
-      archTargetCustomLabel: 'Or custom package ID (when Custom is chosen)',
-      archFileLabel: 'Pick local .zip / .tar.gz archive (browser inspect + auto SHA-256)',
-      archFileHint: 'Inspected locally in your browser to count skills/MCP/commands/agents and compute SHA-256 before submission.',
-      archInspectPending: 'Inspecting archive and computing SHA-256…',
-      archInspectOk: 'Verified: {files} files · detected {dialect} · Skills {skills} / MCP {mcp} / Commands {commands} / Agents {agents} · SHA-256: {sha}',
-      archInspectShaMissing: 'Scanned {files} files (WebCrypto SHA-256 requires HTTPS/localhost; enter SHA-256 manually if needed)',
-      archInspectFail: 'Archive inspection failed: {err}',
-      archInspectUnsafe: 'Archive contains unsafe path traversal (../ or absolute path): {path}',
-      archUrlLabel: 'Archive HTTPS URL (.zip / .tar.gz / .tgz)',
-      archUrlPlaceholder: 'https://example.com/releases/my-plugin-1.0.0.zip',
-      archUrlHint: 'Paste any direct HTTPS archive URL (Release asset, CDN, OSS). If ToolBay.blobs is enabled, leaving this blank uploads the file directly.',
-      archBlobsReadyHint: 'ToolBay.blobs detected: submitting uploads the local archive and issues an immutable release URL.',
-      archVersionLabel: 'Version *',
-      archVersionPlaceholder: '1.0.0',
-      archChangelogLabel: 'Release notes / changelog',
-      archChangelogPlaceholder: 'e.g. Added SQL review skill and Postgres MCP config',
-      archSha256Label: 'SHA-256 checksum (64 hex chars, auto-filled from local file)',
-      archInvalidUrl: 'Enter a valid https:// archive URL ending in .zip, .tar.gz, .tgz, or .tar.',
-      archInvalidVersion: 'Enter a valid version (1–64 chars: letters, digits, ., _, +, -).',
-      archInvalidSha256: 'SHA-256 must be exactly 64 hex characters (or leave blank).',
-      archMissingTarget: 'Select or enter the target plugin ID for this release.',
-      archMissingRequired: 'For a new plugin, please enter both its name and short English summary.',
-      archDupVersion: 'Version {version} for this plugin already exists or is pending review.',
-      archSuccessNew: 'Archive plugin submitted to the community queue!',
-      archSuccessRelease: 'Release v{version} submitted to the version queue!',
-      archUploadFail: 'Archive upload failed: {err}',
-      archSubmitNewBtn: 'Publish Archive Plugin',
-      archSubmitReleaseBtn: 'Publish New Version',
-      archBadge: 'Archive · v{version}',
-      detailNewRelease: 'Release New Version',
-      versionSelectLabel: 'Archive version',
-      versionHistoryTitle: 'Release History (Verified Archive + SHA-256)',
-      downloadArchiveLink: 'Download Current Archive ↗',
-      copyShaBtn: 'Copy SHA-256',
-      subUrlLabel: 'Git Repository HTTPS URL *',
-      subUrlPlaceholder: 'https://github.com/owner/repo',
-      subBranchLabel: 'Branch (optional)',
-      subBranchPlaceholder: 'main',
-      subDialectLabel: 'Layout dialect',
-      subCategoryLabel: 'Category',
-      subNameZhLabel: 'Chinese display name (optional)',
-      subNameEnLabel: 'Plugin name *',
-      subSummaryZhLabel: 'Chinese summary (optional)',
-      subSummaryEnLabel: 'Short English summary *',
-      subCapsLabel: 'Included capabilities',
-      subSubmitterLabel: 'Maintainer / Contact (optional)',
-      subSubmitterPlaceholder: 'GitHub handle or email',
-      subInvalidUrl: 'Please enter a valid https:// Git repository URL.',
-      subMissingRequired: 'Please fill in a valid https:// URL, plugin name, and summary.',
-      subDuplicate: 'This source is already indexed or queued: {name}',
-      subSuccess: 'Submitted to the community queue — thank you!',
-      subOffline: 'Outside ToolBay sandbox — copied structured submission JSON to clipboard.',
-      subSubmitBtn: 'Submit Repository',
-      feedbackContentLabel: 'Plugin request or feedback',
-      feedbackContentPlaceholder: 'e.g. Support for a workflow skill, MCP connector, or UX suggestion...',
-      feedbackContactLabel: 'Contact (optional)',
-      feedbackContactPlaceholder: 'GitHub handle or email',
-      feedbackSubmit: 'Submit Feedback',
-      feedbackSuccess: 'Thank you! Your feedback has been recorded.',
-      feedbackOffline: 'Running outside ToolBay sandbox — copied your formatted feedback to clipboard.',
-      feedbackEmpty: 'Please enter a description first.',
-      footerBuilt: 'Built from {count} curated sources ({fp} first-party plugins scanned live from disk)',
-      footerPresetNote: 'Add a Source in DSH, enable each Plugin, and switch combinations per session with a Preset.'
+        science: 'Science'
+      }
     },
     ja: {
-      pageTitle: 'Agent プラグインディレクトリ · DeepSeek Harness',
-      brandTitle: 'Agent プラグインディレクトリ',
-      brandBadge: 'DSH オンラインディレクトリ',
-      brandSub: 'DeepSeek Harness 向けプラグイン市場 — Claude Code / Codex / Cursor / Kimi / agent-plugins リポジトリをそのまま導入',
-      langLabel: '言語',
-      themeDark: 'ダーク',
-      themeLight: 'ライト',
-      themeAuto: 'システム設定',
-      submitPlugin: 'アーカイブ / リポジトリ投稿',
-      statPlugins: '収録プラグイン',
-      statFirstParty: '公式ファーストパーティ',
-      statSkills: '収録 Skills 数',
-      statMcp: '収録 MCP サーバー',
-      searchPlaceholder: 'プラグイン名・作成者・機能 (MCP, LSP, Hooks, Commands, Agents, Skills) を検索…',
-      clearSearch: 'クリア',
-      allDialects: 'すべての形式',
-      sortFeatured: '並び順：おすすめ',
-      sortRecent: '並び順：最近更新',
-      sortCapabilities: '並び順：機能数',
-      filterCapabilities: '機能別',
-      filterCategories: 'カテゴリ',
-      firstPartyOnly: '公式のみ',
-      capLabels: {
+      pageTitle: 'Agent プラグインストア · DeepSeek Harness',
+      brandTitle: 'Agent プラグイン',
+      recommendBtn: '掲載リクエスト',
+      creatorBtn: '作成者ハブ',
+      themeAria: 'テーマ切り替え',
+      langAria: '言語を選択',
+      searchPlaceholder: 'プラグイン名・機能（テスト、MCP、Figma など）を検索…',
+      clearSearch: '検索をクリア',
+      sortFeatured: 'おすすめ順',
+      sortRecent: '更新が新しい順',
+      sortCapabilities: '機能数順',
+      countLabel: '{shown} 件のプラグイン',
+      officialAria: '公式プラグイン',
+      embedInstallBtn: 'DSH に導入',
+      embedSentToast: 'DSH へ送信しました。ダイアログで確定してください',
+      copyPromptShort: 'プロンプトをコピー',
+      copyPromptBtn: 'DSH 導入プロンプトをコピー',
+      copyPromptHint: 'DSH チャットに貼り付けて送信すると内容を確認して導入できます。',
+      repoLink: 'ソースを見る',
+      downloadArchive: 'アーカイブを取得',
+      whatsIncluded: '含まれる機能',
+      highlightsTitle: '活用シーン',
+      viewComponents: '収録コンポーネントを見る',
+      moreInstallTitle: 'その他の導入方法と技術情報',
+      copyImportLink: '導入リンクをコピー',
+      openDshWeb: 'ローカル DSH Web で開く',
+      copySourceUrl: 'ソース URL をコピー',
+      copyCli: 'CLI 手順をコピー',
+      versionLabel: 'バージョン',
+      shaLabel: 'SHA-256',
+      dialectLabel: '形式',
+      updatedLabel: '更新日',
+      copiedToast: 'コピーしました',
+      copyFailedToast: 'コピーに失敗しました',
+      emptyTitle: '一致するプラグインが見つかりません',
+      emptyBody: '別のキーワードで検索するか、掲載してほしいリポジトリをお知らせください。',
+      resetBtn: 'すべて表示',
+      recommendTitle: 'プラグインをリクエスト',
+      recommendSub: 'おすすめの GitHub リポジトリやアーカイブ URL と理由をお送りください。',
+      recUrlLabel: 'リポジトリ / アーカイブ HTTPS URL *',
+      recUrlPh: 'https://github.com/owner/repo',
+      recReasonLabel: 'おすすめの理由 *',
+      recReasonPh: 'どんな作業に役立ちますか？',
+      recContactLabel: '連絡先（任意）',
+      recContactPh: 'GitHub ID / メール',
+      recSubmitBtn: 'リクエストを送信',
+      recInvalidUrl: '有効な https:// URL を入力してください。',
+      recMissingReason: 'おすすめの理由を入力してください。',
+      recDupToast: 'すでに掲載されています: {name}',
+      recSuccess: 'リクエストを受け付けました！',
+      recOffline: 'オフラインモード：内容をコピーしました。',
+      creatorTitle: '作成者ハブ（アーカイブ管理）',
+      creatorSub: '外部 GitHub リポジトリは読み取り専用です。.zip のアップロードと更新にはログインが必要です。',
+      creatorRuleBanner: '所有権保護：作成者のなりすましを防ぐため、アーカイブ公開はログイン必須です。',
+      creatorLoginNeedTitle: 'ログイン・保管機能は準備中',
+      creatorLoginNeedDesc:
+        'プラットフォーム側のログイン連携（ToolBay.auth）とバイナリ保管（ToolBay.blobs）が有効になり次第ご利用いただけます。ローカル事前検証ツールは今すぐ使えます。',
+      creatorLoginBtn: 'ToolBay でログイン',
+      creatorLoggedAs: 'ログイン中: {name}',
+      inspectorLabel: 'ローカル .zip / .tar.gz 事前チェック（ブラウザ内で完結）',
+      inspectorIdle: 'アーカイブを選択すると安全なパス検証、機能数集計、SHA-256 計算を行います。',
+      inspectorOk: '検証済み: {files} ファイル · {dialect} · Skills {skills} / MCP {mcp} · SHA-256: {sha}',
+      inspectorShaMissing: '{files} ファイルをスキャン済み（SHA-256 計算には HTTPS/localhost が必要）',
+      inspectorFail: '解析エラー: {err}',
+      inspectorUnsafe: '不正なパスが含まれています: {path}',
+      creatorPkgIdLabel: 'パッケージ ID *',
+      creatorVersionLabel: 'バージョン *',
+      creatorChangelogLabel: '更新履歴',
+      creatorPublishBtn: 'アップロードして公開',
+      creatorPublishSuccess: 'v{version} を公開しました！',
+      creatorFeedbackLink: 'ストアへ要望を送る ↗',
+      feedbackTitle: 'フィードバック',
+      feedbackPh: 'ご要望や改善点をお聞かせください…',
+      feedbackBtn: '送信する',
+      feedbackEmpty: '内容を入力してください。',
+      feedbackSuccess: 'ありがとうございます！受け付けました。',
+      close: '閉じる',
+      footerNote: '{count} 件を収録 · DeepSeek Harness 対応',
+      capUnit: {
         skills: 'Skills',
         commands: 'Commands',
         agents: 'Agents',
@@ -339,125 +296,18 @@
         lsp: 'LSP',
         hooks: 'Hooks'
       },
-      catLabels: {
-        all: 'すべて',
+      cats: {
+        all: 'おすすめ',
         coding: '開発支援',
         workflow: 'ワークフロー',
         mcp: 'MCP',
-        security: 'セキュリティ',
         design: 'デザイン',
         testing: 'テスト',
+        security: 'セキュリティ',
         docs: 'ドキュメント',
         devops: 'DevOps',
-        science: '研究計算',
-        collection: 'コレクション'
-      },
-      resultsCount: '{total} 件中 {shown} 件を表示',
-      resetFilters: 'リセット',
-      firstPartyBadge: '公式',
-      featuredBadge: '注目',
-      communityBadge: 'コミュニティ投稿・審査待ち',
-      communityQueueTitle: 'コミュニティ投稿（自動取り込み待ち）',
-      communityQueueSub: 'コミュニティから投稿された最新リポジトリです。ワンクリックですぐに DSH へ取り込めます。',
-      viewDetails: '詳細と導入手順',
-      copyUrlQuick: 'ソースをコピー',
-      emptyTitle: '一致するプラグインが見つかりません',
-      emptyBody: 'キーワードやフィルタを変更するか、掲載してほしいリポジトリを投稿してください。',
-      close: '閉じる',
-      repoLink: 'GitHub リポジトリを開く ↗',
-      dialectLabel: '形式',
-      updatedLabel: '更新日',
-      authorLabel: '作成者',
-      highlightsTitle: '主な特徴',
-      capabilitiesTitle: '機能内訳',
-      liveComponentsTitle: '収録コンポーネント一覧',
-      setupTitle: 'ローカル DSH への導入（すぐに使える 4 つの方法）',
-      setupPrimaryTitle: '1. おすすめ：DSH チャット導入 / ローカル DSH Web 直接起動',
-      setupPrimaryHint: 'DSH 本体の変更は不要です。チャットへ送信するか、ローカル DSH Web の導入画面を直接開けます。',
-      setupPrimaryCopyLink: '導入リンクをコピー',
-      setupModeLinkTitle: '2. 構造化導入リンク（プラグインの「リンクから導入」に貼り付け）',
-      setupWebUrlLabel: 'ローカル DSH Web URL',
-      setupWebOpenBtn: 'ローカル DSH Web で開く',
-      subWebBtnLabel: 'DSH Web ↗',
-      setupMode1Title: '3. ソース Git URL をコピー（DSH 設定 → ソース追加 に貼り付け）',
-      setupMode1Btn: 'ソース URL をコピー',
-      setupMode2Title: '4. dsh CLI 導入手順をコピー',
-      setupMode2Btn: 'CLI 手順をコピー',
-      setupMode3Btn: '導入プロンプトをコピー',
-      copiedToast: 'クリップボードにコピーしました',
-      copyFailedToast: 'コピーに失敗しました。手動で選択してコピーしてください',
-      feedbackTitle: 'アーカイブ公開 / リポジトリ登録 / 要望',
-      feedbackSubtitle: 'Git 不要で .zip/.tar.gz アーカイブの公開や新バージョン更新、Git リポジトリの投稿ができます。',
-      tabSubmitArchive: 'アーカイブ公開 / 更新',
-      tabSubmitRepo: 'Git リポジトリ',
-      tabFeedback: '要望・フィードバック',
-      archModeNew: '新しいアーカイブを公開',
-      archModeRelease: '既存プラグインの新バージョンを公開',
-      archTargetLabel: '対象プラグイン ID *',
-      archTargetSelectDefault: '-- プラグインを選択 --',
-      archTargetCustomLabel: 'カスタム ID（上の一覧にない場合）',
-      archFileLabel: 'ローカル .zip / .tar.gz を選択（ブラウザ内チェック + SHA-256 自動計算）',
-      archFileHint: 'ファイル構造と Skills/MCP 数・SHA-256 をブラウザ内で検証します。',
-      archInspectPending: 'アーカイブを解析して SHA-256 を計算しています…',
-      archInspectOk: '検証済み: {files} ファイル · 形式 {dialect} · Skills {skills} / MCP {mcp} / Commands {commands} / Agents {agents} · SHA-256: {sha}',
-      archInspectShaMissing: '{files} ファイルをスキャン済み（SHA-256 の自動計算には HTTPS/localhost が必要です）',
-      archInspectFail: 'アーカイブ解析エラー: {err}',
-      archInspectUnsafe: '不正なパスが含まれています（../ または絶対パス）: {path}',
-      archUrlLabel: 'アーカイブ HTTPS URL (.zip / .tar.gz / .tgz)',
-      archUrlPlaceholder: 'https://example.com/releases/my-plugin-1.0.0.zip',
-      archUrlHint: '直接ダウンロード可能な HTTPS リンクを入力してください（ToolBay.blobs 有効時は空欄で自動アップロード）。',
-      archBlobsReadyHint: 'ToolBay.blobs 利用可能：送信時にアーカイブを直接アップロードして不変リンクを発行します。',
-      archVersionLabel: 'バージョン *',
-      archVersionPlaceholder: '1.0.0',
-      archChangelogLabel: '更新履歴（Changelog）',
-      archChangelogPlaceholder: '例：SQL レビュースキルを追加し MCP 設定を更新',
-      archSha256Label: 'SHA-256 チェックサム（64桁16進数・ファイル選択で自動入力）',
-      archInvalidUrl: '.zip / .tar.gz / .tgz / .tar の有効な HTTPS URL を入力してください。',
-      archInvalidVersion: '有効なバージョンを入力してください（英数字 . _ + -、64文字以内）。',
-      archInvalidSha256: 'SHA-256 は64桁の16進数である必要があります（空欄可）。',
-      archMissingTarget: '更新対象のプラグイン ID を選択または入力してください。',
-      archMissingRequired: '新規公開にはプラグイン名と英語概要が必須です。',
-      archDupVersion: 'このプラグインのバージョン {version} は既に登録または申請中です。',
-      archSuccessNew: 'アーカイブをコミュニティ待機列に登録しました！',
-      archSuccessRelease: '新バージョン v{version} をリリース待機列に登録しました！',
-      archUploadFail: 'アーカイブのアップロードに失敗しました: {err}',
-      archSubmitNewBtn: 'アーカイブを公開',
-      archSubmitReleaseBtn: '新バージョンを公開',
-      archBadge: 'アーカイブ · v{version}',
-      detailNewRelease: '新バージョンを公開',
-      versionSelectLabel: 'バージョン選択',
-      versionHistoryTitle: 'リリース履歴（検証済みアーカイブ + SHA-256）',
-      downloadArchiveLink: '現在のアーカイブをダウンロード ↗',
-      copyShaBtn: 'SHA-256 をコピー',
-      subUrlLabel: 'Git リポジトリ HTTPS URL *',
-      subUrlPlaceholder: 'https://github.com/owner/repo',
-      subBranchLabel: 'ブランチ（任意）',
-      subBranchPlaceholder: 'main',
-      subDialectLabel: 'プラグイン形式',
-      subCategoryLabel: 'カテゴリ',
-      subNameZhLabel: '中国語名（任意）',
-      subNameEnLabel: 'プラグイン名 *',
-      subSummaryZhLabel: '中国語概要（任意）',
-      subSummaryEnLabel: '英語概要 *',
-      subCapsLabel: '含まれる機能',
-      subSubmitterLabel: '作成者 / 連絡先（任意）',
-      subSubmitterPlaceholder: 'GitHub ID / メール',
-      subInvalidUrl: '有効な https:// Git リポジトリ URL を入力してください。',
-      subMissingRequired: '有効な URL、プラグイン名、概要を入力してください。',
-      subDuplicate: 'このソースはすでに登録済みです: {name}',
-      subSuccess: 'コミュニティ待機列に投稿されました。ありがとうございます！',
-      subOffline: 'オフラインモード：投稿 JSON をクリップボードにコピーしました。',
-      subSubmitBtn: '登録を申請する',
-      feedbackContentLabel: '要望・フィードバック内容',
-      feedbackContentPlaceholder: '例：対応してほしい MCP サーバーやワークフローなど…',
-      feedbackContactLabel: '連絡先（任意）',
-      feedbackContactPlaceholder: 'GitHub ID またはメール',
-      feedbackSubmit: '送信する',
-      feedbackSuccess: '送信が完了しました。ご協力ありがとうございます！',
-      feedbackOffline: 'オフラインモード：内容をクリップボードにコピーしました。',
-      feedbackEmpty: '内容を入力してください。',
-      footerBuilt: '収録済み {count} 件のソースから構築（公式 {fp} 件をローカルスキャン）',
-      footerPresetNote: 'DSH に「ソース」を追加してプラグインを有効化し、セッションごとに Preset で切り替えられます。'
+        science: '研究計算'
+      }
     }
   }
 
@@ -473,14 +323,62 @@
     ['source', 'sources', '\u6765\u6e90']
   ]
 
-  var CAP_KEYS = ['skills', 'commands', 'agents', 'mcp', 'lsp', 'hooks']
-  var CAT_KEYS = ['all', 'coding', 'workflow', 'mcp', 'security', 'design', 'testing', 'docs', 'devops', 'science', 'collection']
-  var DIALECT_CHOICES = ['auto', 'agent-plugins', 'claude-code', 'codex', 'cursor', 'kimi', 'universal', 'skill-collection', 'mcp']
+  var CAP_KEYS = ['skills', 'mcp', 'commands', 'agents', 'lsp', 'hooks']
+  var CAT_KEYS = ['all', 'coding', 'workflow', 'mcp', 'design', 'testing', 'security', 'docs', 'devops', 'science']
+
+  var ICONS = {
+    search:
+      '<svg class="icon search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
+    close:
+      '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>',
+    sun: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>',
+    moon: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79Z"/></svg>',
+    copy: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
+    download:
+      '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>',
+    external:
+      '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>',
+    verified:
+      '<svg class="icon verified-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2 14.9 4.2l3.6-.3.9 3.5L22 9.9l-1.5 3.3 1.5 3.3-2.6 2.5-.9 3.5-3.6-.3L12 24l-2.9-2.2-3.6.3-.9-3.5L2 16.5l1.5-3.3L2 9.9l2.6-2.5.9-3.5 3.6.3L12 2Zm-1.1 13.7 5.3-5.3-1.4-1.4-3.9 3.9-1.7-1.7-1.4 1.4 3.1 3.1Z"/></svg>',
+    sparkles:
+      '<svg class="icon icon-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.2L19 10l-5.1 1.8L12 17l-1.9-5.2L5 10l5.1-1.8L12 3Z"/><path d="M5 18l.8 2L8 21l-2.2.8L5 24l-.8-2.2L2 21l2.2-.8L5 18Z"/></svg>',
+    code: '<svg class="icon icon-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></svg>',
+    workflow:
+      '<svg class="icon icon-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="6" height="6" rx="1.5"/><rect x="15" y="3" width="6" height="6" rx="1.5"/><rect x="9" y="15" width="6" height="6" rx="1.5"/><path d="M6 9v2a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V9M12 13v2"/></svg>',
+    plug: '<svg class="icon icon-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22v-5M9 8V2M15 8V2M18 8v5a6 6 0 0 1-12 0V8Z"/></svg>',
+    palette:
+      '<svg class="icon icon-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22a9.8 9.8 0 0 1-9.8-10A9.9 9.9 0 0 1 12.2 2c5.4 0 9.6 3.7 9.6 8.3 0 2.7-1.7 4.7-4.2 4.7h-1.8a1.8 1.8 0 0 0-1.8 1.8c0 .9.4 1.4.4 2.1 0 1.7-1.2 3.1-2.4 3.1Z"/></svg>',
+    shield:
+      '<svg class="icon icon-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 4 5.5v6c0 5.3 3.4 9.9 8 11 4.6-1.1 8-5.7 8-11v-6L12 2Z"/></svg>',
+    check:
+      '<svg class="icon icon-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m9 12 2 2 4-4"/></svg>',
+    book: '<svg class="icon icon-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/></svg>',
+    server:
+      '<svg class="icon icon-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="7" rx="1.5"/><rect x="3" y="14" width="18" height="7" rx="1.5"/><circle cx="7" cy="6.5" r="1"/><circle cx="7" cy="17.5" r="1"/></svg>',
+    flask:
+      '<svg class="icon icon-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6M10 3v5.4L4.8 17.6A2 2 0 0 0 6.6 20.5h10.8a2 2 0 0 0 1.8-2.9L14 8.4V3"/></svg>',
+    chevronDown:
+      '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>'
+  }
+
+  function categoryVisual(entry) {
+    var cats = Array.isArray(entry.categories) ? entry.categories : []
+    var primary = cats[0] || 'coding'
+    if (primary === 'mcp') return { icon: ICONS.plug, tone: 'tone-emerald' }
+    if (primary === 'workflow') return { icon: ICONS.workflow, tone: 'tone-amber' }
+    if (primary === 'design') return { icon: ICONS.palette, tone: 'tone-rose' }
+    if (primary === 'security') return { icon: ICONS.shield, tone: 'tone-amber' }
+    if (primary === 'testing') return { icon: ICONS.check, tone: 'tone-emerald' }
+    if (primary === 'docs') return { icon: ICONS.book, tone: 'tone-violet' }
+    if (primary === 'devops') return { icon: ICONS.server, tone: '' }
+    if (primary === 'science') return { icon: ICONS.flask, tone: 'tone-violet' }
+    if (entry.firstParty) return { icon: ICONS.sparkles, tone: '' }
+    return { icon: ICONS.code, tone: '' }
+  }
 
   function readStorage(key, fallback) {
     try {
-      var val = window.localStorage.getItem(key)
-      return val || fallback
+      return window.localStorage.getItem(key) || fallback
     } catch (_err) {
       return fallback
     }
@@ -490,11 +388,12 @@
     try {
       window.localStorage.setItem(key, value)
     } catch (_err) {
-      // ignore storage errors under strict sandbox
+      // ignore sandbox storage restrictions
     }
   }
 
   function detectLocale() {
+    if (forcedLang === 'zh' || forcedLang === 'en' || forcedLang === 'ja') return forcedLang
     var saved = readStorage('dsh_market_locale', '')
     if (saved === 'zh' || saved === 'en' || saved === 'ja') return saved
     var nav = (navigator.language || 'zh').toLowerCase()
@@ -503,7 +402,7 @@
     return 'en'
   }
 
-  function canonicalGitUrl(raw) {
+  function canonicalUrl(raw) {
     return String(raw || '')
       .trim()
       .replace(/\/+$/, '')
@@ -512,25 +411,13 @@
       .toLowerCase()
   }
 
-  function validateHttpsRepo(raw) {
+  function validateHttpsUrl(raw) {
     var trimmed = String(raw || '').trim()
     if (!/^https:\/\/[^\s"'<>]+$/i.test(trimmed)) return null
     try {
       var u = new URL(trimmed)
       if (u.protocol !== 'https:' || !u.hostname || u.username || u.password) return null
       return trimmed
-    } catch (_err) {
-      return null
-    }
-  }
-
-  function validateHttpsArchive(raw) {
-    var ok = validateHttpsRepo(raw)
-    if (!ok) return null
-    try {
-      var path = new URL(ok).pathname.toLowerCase()
-      if (/\.(zip|tar\.gz|tgz|tar)$/.test(path)) return ok
-      return null
     } catch (_err) {
       return null
     }
@@ -551,12 +438,17 @@
   }
 
   function shortSha(sha) {
-    if (!sha || typeof sha !== 'string') return ''
-    return sha.slice(0, 12)
+    return sha && typeof sha === 'string' ? sha.slice(0, 12) : ''
   }
 
-  function hasToolBayBlobs() {
-    return typeof window !== 'undefined' && window.ToolBay && window.ToolBay.blobs && typeof window.ToolBay.blobs.upload === 'function'
+  function pickText(map, locale, fallback) {
+    if (!map || typeof map !== 'object') return fallback || ''
+    return map[locale] || map.en || map.zh || fallback || ''
+  }
+
+  function pickList(map, locale) {
+    if (!map || typeof map !== 'object') return []
+    return map[locale] || map.en || map.zh || []
   }
 
   function classifyArchivePaths(rawPaths) {
@@ -655,21 +547,10 @@
     return file.arrayBuffer().then(function (buf) {
       return sha256HexFromBuffer(buf).then(function (sha256) {
         var bytes = new Uint8Array(buf)
-        if (bytes.length < 10) throw new Error('File too small to be a valid archive')
-
-        // Gzip (.tar.gz / .tgz): magic 0x1f 0x8b
+        if (bytes.length < 10) throw new Error('File too small')
         if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
-          return {
-            format: 'targz',
-            sha256: sha256,
-            fileCount: 0,
-            dialect: 'auto',
-            capabilities: { skills: 0, commands: 0, agents: 0, mcp: 0, lsp: 0, hooks: 0 },
-            unsafePath: ''
-          }
+          return { format: 'targz', sha256: sha256, fileCount: 0, dialect: 'auto', capabilities: { skills: 0, commands: 0, agents: 0, mcp: 0, lsp: 0, hooks: 0 }, unsafePath: '' }
         }
-
-        // ZIP: locate End of Central Directory (0x06054b50) near tail
         var view = new DataView(buf)
         var minOff = Math.max(0, bytes.length - 65557)
         var eocdOff = -1
@@ -679,9 +560,7 @@
             break
           }
         }
-        if (eocdOff === -1) {
-          throw new Error('Not a valid .zip or .tar.gz archive')
-        }
+        if (eocdOff === -1) throw new Error('Not a valid .zip or .tar.gz archive')
         var totalEntries = view.getUint16(eocdOff + 10, true)
         var cdOffset = view.getUint32(eocdOff + 16, true)
         var cursor = cdOffset
@@ -726,44 +605,20 @@
     })
   }
 
-  function pickText(map, locale, fallback) {
-    if (!map || typeof map !== 'object') return fallback || ''
-    return map[locale] || map.en || map.zh || fallback || ''
-  }
-
-  function pickList(map, locale) {
-    if (!map || typeof map !== 'object') return []
-    return map[locale] || map.en || map.zh || []
-  }
-
   var state = {
     locale: detectLocale(),
     theme: readStorage('dsh_market_theme', 'auto'),
     dshWebUrl: readStorage('dsh_market_web_url', 'http://localhost:3721'),
     query: '',
-    dialect: 'all',
     category: 'all',
     sort: 'featured',
-    firstPartyOnly: false,
-    caps: {},
     selectedId: null,
     selectedVersion: '',
-    feedbackOpen: false,
-    modalTab: 'archive',
-    feedbackPresetText: '',
-    archDraft: {
-      mode: 'new',
-      targetId: '',
-      customTargetId: '',
-      file: null,
-      inspection: null,
-      inspectError: '',
-      url: '',
-      version: '1.0.0',
-      sha256: '',
-      changelog: ''
-    },
-    communitySubmissions: []
+    modalOpen: false,
+    modalTab: 'recommend',
+    creatorUser: null,
+    creatorAuthChecked: false,
+    creatorDraft: { file: null, inspection: null, inspectError: '' }
   }
 
   var loggedMisses = {}
@@ -794,11 +649,10 @@
   function safeTrack(eventName, props) {
     try {
       if (typeof window !== 'undefined' && window.ToolBay && typeof window.ToolBay.track === 'function') {
-        var merged = Object.assign({ lang: state.locale }, props || {})
-        window.ToolBay.track(eventName, merged)
+        window.ToolBay.track(eventName, Object.assign({ lang: state.locale }, props || {}))
       }
     } catch (_err) {
-      // ignore offline telemetry failure
+      // ignore offline telemetry
     }
   }
 
@@ -818,65 +672,6 @@
       }
     } catch (_err) {
       // ignore offline
-    }
-  }
-
-  function loadCommunitySubmissions() {
-    try {
-      if (typeof window !== 'undefined' && window.ToolBay && typeof window.ToolBay.table === 'function') {
-        Promise.resolve(window.ToolBay.table('submissions').list(100))
-          .then(function (rows) {
-            if (!Array.isArray(rows)) return
-            var known = {}
-            entries.forEach(function (e) {
-              known[canonicalGitUrl(e.sourceUrl || e.repoUrl)] = true
-            })
-            var pending = []
-            var seenSub = {}
-            rows.forEach(function (row) {
-              var d = (row && row.data) || row || {}
-              if (d.status && d.status !== 'pending') return
-              var isArchive = d.sourceKind === 'archive' || d.submissionType === 'archive_new' || d.submissionType === 'archive_release'
-              var url = isArchive ? validateHttpsArchive(d.archiveUrl || d.repoUrl || d.canonicalUrl || '') : validateHttpsRepo(d.repoUrl || d.canonicalUrl || '')
-              if (!url) return
-              var c = canonicalGitUrl(url)
-              var dedupKey = isArchive ? (d.packageId || c) + '@' + (d.version || '') : c
-              if (known[c] || seenSub[dedupKey]) return
-              seenSub[dedupKey] = true
-              pending.push({
-                rowId: row.id || dedupKey,
-                submissionType: d.submissionType || (isArchive ? 'archive_new' : 'git'),
-                sourceKind: isArchive ? 'archive' : 'git',
-                packageId: d.packageId || '',
-                version: d.version || '',
-                sha256: d.sha256 || '',
-                changelog: d.changelog || '',
-                repoUrl: url,
-                canonicalUrl: c,
-                branch: d.branch || '',
-                dialect: d.dialect || 'auto',
-                category: d.category || 'coding',
-                capabilities: Array.isArray(d.capabilities) ? d.capabilities : [],
-                name: { zh: d.nameZh || d.nameEn || d.packageId || url, en: d.nameEn || d.nameZh || d.packageId || url, ja: d.nameEn || d.nameZh || d.packageId || url },
-                summary: {
-                  zh: d.changelog || d.summaryZh || d.summaryEn || '',
-                  en: d.changelog || d.summaryEn || d.summaryZh || '',
-                  ja: d.changelog || d.summaryEn || d.summaryZh || ''
-                },
-                submitter: d.submitter || 'community',
-                submittedAt: d.submittedAt || ''
-              })
-            })
-            state.communitySubmissions = pending
-            renderCommunityQueue()
-            if (state.selectedId) renderDetailModal()
-          })
-          .catch(function () {
-            // ignore table read errors offline
-          })
-      }
-    } catch (_err) {
-      // ignore
     }
   }
 
@@ -924,6 +719,9 @@
 
   function applyTheme() {
     var root = document.documentElement
+    if (isEmbedDsh) root.setAttribute('data-embed', 'dsh')
+    else root.removeAttribute('data-embed')
+
     if (state.theme === 'dark' || state.theme === 'light') {
       root.setAttribute('data-theme', state.theme)
     } else {
@@ -948,20 +746,14 @@
     ]
     if (entry.components) {
       CAP_KEYS.forEach(function (cap) {
-        if (Array.isArray(entry.components[cap])) {
-          parts.push(entry.components[cap].join(' '))
-        }
+        if (Array.isArray(entry.components[cap])) parts.push(entry.components[cap].join(' '))
       })
     }
     CAP_KEYS.forEach(function (cap) {
       if (entry.capabilities && entry.capabilities[cap] > 0) {
-        parts.push(cap)
-        parts.push(I18N.zh.capLabels[cap])
-        parts.push(I18N.en.capLabels[cap])
+        parts.push(cap, I18N.zh.capUnit[cap], I18N.en.capUnit[cap])
       }
     })
-    if (entry.firstParty) parts.push('\u7b2c\u4e00\u65b9 first-party official')
-    parts.push('\u6269\u5c55 plugin \u6765\u6e90 source')
     return parts.filter(Boolean).join(' ').toLowerCase()
   }
 
@@ -985,7 +777,7 @@
             if (state.selectedId) renderDetailModal()
           })
           .catch(function () {
-            // keep bundled catalog fallback cleanly
+            // keep bundled fallback
           })
       }
     } catch (_err) {
@@ -1010,45 +802,24 @@
     if (!trimmed) return true
     var tokens = trimmed.split(/\s+/).filter(Boolean)
     return tokens.every(function (tok) {
-      return expandTokenAliases(tok).some(function (v) {
-        return item.haystack.indexOf(v) !== -1
+      return expandTokenAliases(tok).some(function (form) {
+        return item.haystack.indexOf(form) !== -1
       })
     })
   }
 
   function totalCapCount(entry) {
     var caps = entry.capabilities || {}
-    return CAP_KEYS.reduce(function (sum, key) {
-      return sum + (Number(caps[key]) || 0)
+    return CAP_KEYS.reduce(function (sum, k) {
+      return sum + (Number(caps[k]) || 0)
     }, 0)
   }
 
   function getFilteredEntries() {
-    var activeCaps = CAP_KEYS.filter(function (k) {
-      return !!state.caps[k]
-    })
     var list = searchIndex
       .filter(function (item) {
         var e = item.entry
-        if (state.firstPartyOnly && !e.firstParty) return false
-        if (state.dialect !== 'all') {
-          var ds = Array.isArray(e.dialects) ? e.dialects : [e.dialect]
-          if (ds.indexOf(state.dialect) === -1 && e.dialect !== state.dialect) return false
-        }
-        if (state.category !== 'all') {
-          var cats = Array.isArray(e.categories) ? e.categories : []
-          if (cats.indexOf(state.category) === -1) return false
-        }
-        if (activeCaps.length > 0) {
-          var caps = e.capabilities || {}
-          if (
-            !activeCaps.every(function (ck) {
-              return (Number(caps[ck]) || 0) > 0
-            })
-          ) {
-            return false
-          }
-        }
+        if (state.category !== 'all' && !(e.categories || []).includes(state.category)) return false
         return matchesQuery(item, state.query)
       })
       .map(function (item) {
@@ -1068,17 +839,6 @@
     return list
   }
 
-  function allDialects() {
-    var seen = {}
-    entries.forEach(function (e) {
-      if (e.dialect) seen[e.dialect] = true
-      ;(e.dialects || []).forEach(function (d) {
-        seen[d] = true
-      })
-    })
-    return Object.keys(seen).sort()
-  }
-
   function buildImportDeepLink(url, pluginSelector, branch, kind, prefix, sha256, version) {
     var params = new URLSearchParams()
     params.set('url', url)
@@ -1090,56 +850,19 @@
     return (prefix || 'dsh://agent-plugins/import') + '?' + params.toString()
   }
 
-  function buildDshWebImportUrl(baseUrl, protocolParamsSource) {
+  function buildDshWebImportUrl(baseUrl, hashPart) {
     var cleanBase = String(baseUrl || 'http://localhost:3721')
       .trim()
       .replace(/\/+$/, '')
     if (!/^https?:\/\//i.test(cleanBase)) cleanBase = 'http://localhost:3721'
-    return cleanBase + '/' + protocolParamsSource
+    return cleanBase + '/' + hashPart
   }
 
   function versionsForEntry(entry) {
-    var list = []
-    var seenVer = {}
-    ;(state.communitySubmissions || []).forEach(function (sub) {
-      if (sub.sourceKind === 'archive' && sub.packageId === entry.id && sub.version && !seenVer[sub.version]) {
-        seenVer[sub.version] = true
-        list.push({
-          version: sub.version,
-          archiveUrl: sub.repoUrl,
-          sha256: sub.sha256 || '',
-          releasedAt: sub.submittedAt ? String(sub.submittedAt).slice(0, 10) : '',
-          changelog: sub.changelog || '',
-          pending: true
-        })
-      }
+    if (!Array.isArray(entry.versions)) return []
+    return entry.versions.filter(function (v) {
+      return v && v.version && v.archiveUrl
     })
-    if (Array.isArray(entry.versions)) {
-      entry.versions.forEach(function (v) {
-        if (v && v.version && v.archiveUrl && !seenVer[v.version]) {
-          seenVer[v.version] = true
-          list.push({
-            version: v.version,
-            archiveUrl: v.archiveUrl,
-            sha256: v.sha256 || '',
-            releasedAt: v.releasedAt || '',
-            changelog: v.changelog || '',
-            pending: false
-          })
-        }
-      })
-    }
-    if (list.length === 0 && entry.sourceKind === 'archive') {
-      list.push({
-        version: entry.version || '1.0.0',
-        archiveUrl: entry.sourceUrl || entry.repoUrl,
-        sha256: entry.sha256 || '',
-        releasedAt: entry.updatedAt || '',
-        changelog: '',
-        pending: false
-      })
-    }
-    return list
   }
 
   function setupCommandsFor(entry, activeRelease) {
@@ -1148,37 +871,34 @@
     var target = entry.pluginSelector || entry.name
     var sha = (activeRelease && activeRelease.sha256) || entry.sha256 || ''
     var ver = (activeRelease && activeRelease.version) || entry.version || ''
-    var kind = isArchive ? 'archive' : ''
+    var kind = isArchive ? 'archive' : 'git'
     var branch = isArchive ? '' : entry.branch || ''
-    var dshLink = buildImportDeepLink(url, entry.pluginSelector || '', branch, kind, 'dsh://agent-plugins/import', sha, ver)
-    var hashPart = buildImportDeepLink(url, entry.pluginSelector || '', branch, kind, '#/agent-plugins/import', sha, ver)
+    var dshLink = buildImportDeepLink(url, entry.pluginSelector || '', branch, isArchive ? 'archive' : '', 'dsh://agent-plugins/import', sha, ver)
+    var hashPart = buildImportDeepLink(url, entry.pluginSelector || '', branch, isArchive ? 'archive' : '', '#/agent-plugins/import', sha, ver)
     var cliSteps = [
-      '# 1. Install dsh-agent-plugins-market (skip if already installed)',
+      '# 1. Install dsh-agent-plugins-market (if not installed)',
       'dsh plugin --profile default add dsh-agent-plugins-market',
-      isArchive ? '# 2. In DSH: Settings -> Agent Plugins -> Add Source -> Select Archive (.zip / .tar.gz):' : '# 2. In DSH: Settings -> Agent Plugins -> Add Source, paste:',
+      '# 2. In DSH Settings -> Agent Plugins -> Add Source, paste:',
       url,
-      isArchive && ver ? '# Version: ' + ver : '',
       isArchive && sha ? '# SHA-256: ' + sha : '',
-      '# 3. Refresh the source and install: ' + target
+      '# 3. Install plugin: ' + target
     ]
       .filter(Boolean)
       .join('\n')
 
-    var shaNote = sha ? (state.locale === 'zh' ? '（SHA-256: ' + sha + '）' : state.locale === 'ja' ? ' (SHA-256: ' + sha + ')' : ' (SHA-256: ' + sha + ')') : ''
     var chatPrompt =
       state.locale === 'zh'
-        ? '\u8bf7\u5e2e\u6211\u6dfb\u52a0' + (isArchive ? '\u538b\u7f29\u5305' : '') + '\u6765\u6e90 ' + url + shaNote + ' \u5e76\u5b89\u88c5 ' + target
+        ? '\u8bf7\u5e2e\u6211\u6dfb\u52a0\u6765\u6e90 ' + url + ' \u5e76\u5b89\u88c5 ' + target
         : state.locale === 'ja'
-          ? (isArchive ? '\u30a2\u30fc\u30ab\u30a4\u30d6 ' : '\u30bd\u30fc\u30b9 ') +
-            url +
-            shaNote +
-            ' \u3092\u8ffd\u52a0\u3057\u3066 ' +
-            target +
-            ' \u3092\u30a4\u30f3\u30b9\u30c8\u30fc\u30eb\u3057\u3066\u304f\u3060\u3055\u3044'
-          : 'Please add ' + (isArchive ? 'archive ' : '') + 'source ' + url + shaNote + ' and install ' + target
+          ? '\u30bd\u30fc\u30b9 ' + url + ' \u3092\u8ffd\u52a0\u3057\u3066 ' + target + ' \u3092\u30a4\u30f3\u30b9\u30c8\u30fc\u30eb\u3057\u3066\u304f\u3060\u3055\u3044'
+          : 'Please add source ' + url + ' and install ' + target
 
     return {
       url: url,
+      kind: kind,
+      branch: branch,
+      sha256: sha,
+      version: ver,
       dshLink: dshLink,
       hashPart: hashPart,
       cli: cliSteps,
@@ -1186,270 +906,118 @@
     }
   }
 
-  function renderStats() {
-    var totalSkills = entries.reduce(function (s, e) {
-      return s + (Number(e.capabilities && e.capabilities.skills) || 0)
-    }, 0)
-    var totalMcp = entries.reduce(function (s, e) {
-      return s + (Number(e.capabilities && e.capabilities.mcp) || 0)
-    }, 0)
-    var firstPartyCount = entries.filter(function (e) {
-      return !!e.firstParty
-    }).length
-
-    return (
-      '<section class="stats-strip">' +
-      '<div class="stat-card"><div class="stat-val">' +
-      entries.length +
-      '</div><div class="stat-label">' +
-      esc(t('statPlugins')) +
-      '</div></div>' +
-      '<div class="stat-card"><div class="stat-val">' +
-      firstPartyCount +
-      '</div><div class="stat-label">' +
-      esc(t('statFirstParty')) +
-      '</div></div>' +
-      '<div class="stat-card"><div class="stat-val">' +
-      totalSkills +
-      '+</div><div class="stat-label">' +
-      esc(t('statSkills')) +
-      '</div></div>' +
-      '<div class="stat-card"><div class="stat-val">' +
-      totalMcp +
-      '+</div><div class="stat-label">' +
-      esc(t('statMcp')) +
-      '</div></div>' +
-      '</section>'
+  function triggerEmbedImport(entry, cmds) {
+    if (!isEmbedDsh) return false
+    window.parent.postMessage(
+      {
+        type: 'dsh-market:import',
+        url: cmds.url,
+        kind: cmds.kind,
+        plugin: entry.pluginSelector || entry.name,
+        branch: cmds.branch || undefined,
+        sha256: cmds.sha256 || undefined,
+        version: cmds.version || undefined
+      },
+      '*'
     )
+    safeTrack('one_click_import', { plugin: entry.id, mode: 'embed', kind: cmds.kind })
+    showToast(t('embedSentToast'))
+    return true
   }
 
-  function renderCommunityQueue() {
-    var region = document.getElementById('community-region')
-    if (!region) return
-    if (!state.communitySubmissions || state.communitySubmissions.length === 0) {
-      region.innerHTML = ''
-      return
-    }
+  function cardMetaSummary(entry) {
     var dict = I18N[state.locale] || I18N.en
-    var cards = state.communitySubmissions
-      .map(function (sub, idx) {
-        var title = pickText(sub.name, state.locale, sub.repoUrl)
-        var summary = pickText(sub.summary, state.locale, sub.repoUrl)
-        var isArchive = sub.sourceKind === 'archive'
-        var pills = (sub.capabilities || [])
-          .map(function (c) {
-            return '<span class="cap-pill">' + esc((dict.capLabels && dict.capLabels[c]) || c) + '</span>'
-          })
-          .join('')
-        var shaBadge =
-          isArchive && sub.sha256
-            ? '<button type="button" class="sha-pill sub-sha-btn" data-sha="' + esc(sub.sha256) + '">SHA-256: ' + esc(shortSha(sub.sha256)) + '…</button>'
-            : ''
-        return (
-          '<article class="card">' +
-          '<div class="card-head">' +
-          '<div class="card-title-wrap"><h3 class="card-title">' +
-          esc(title) +
-          '</h3><div class="card-author">' +
-          esc(sub.submitter) +
-          ' · ' +
-          esc(sub.dialect) +
-          (sub.packageId ? ' · ' + esc(sub.packageId) : '') +
-          '</div></div>' +
-          '<div class="badge-row">' +
-          (isArchive && sub.version ? '<span class="badge badge-archive">' + esc(t('archBadge', { version: sub.version })) + '</span>' : '') +
-          '<span class="badge badge-community">' +
-          esc(t('communityBadge')) +
-          '</span></div>' +
-          '</div>' +
-          '<p class="card-summary">' +
-          esc(summary) +
-          '</p>' +
-          '<div class="cap-list">' +
-          pills +
-          shaBadge +
-          '</div>' +
-          '<div class="card-foot">' +
-          '<a class="btn btn-sm" href="' +
-          esc(sub.repoUrl) +
-          '" target="_blank" rel="noopener noreferrer">' +
-          esc(isArchive ? t('downloadArchiveLink') : t('repoLink')) +
-          '</a>' +
-          '<div style="display:flex;gap:6px;">' +
-          '<button type="button" class="btn btn-sm btn-primary sub-import-btn" data-sub-idx="' +
-          idx +
-          '">' +
-          esc(t('setupPrimaryCopyLink')) +
-          '</button>' +
-          '<button type="button" class="btn btn-sm sub-web-btn" data-sub-idx="' +
-          idx +
-          '">' +
-          esc(t('subWebBtnLabel')) +
-          '</button>' +
-          '</div>' +
-          '</div>' +
-          '</article>'
-        )
-      })
-      .join('')
-
-    region.innerHTML =
-      '<section class="community-section">' +
-      '<div class="community-head"><div><h2>' +
-      esc(t('communityQueueTitle')) +
-      '</h2><p style="margin:4px 0 0;font-size:0.84rem;color:var(--text-muted);">' +
-      esc(t('communityQueueSub')) +
-      '</p></div></div>' +
-      '<div class="grid">' +
-      cards +
-      '</div></section>'
-
-    region.querySelectorAll('.sub-sha-btn').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var sha = btn.getAttribute('data-sha') || ''
-        if (!sha) return
-        copyText(sha).then(function (ok) {
-          showToast(ok ? t('copiedToast') : t('copyFailedToast'))
-        })
-      })
-    })
-
-    region.querySelectorAll('.sub-import-btn').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var idx = Number(btn.getAttribute('data-sub-idx'))
-        var sub = state.communitySubmissions[idx]
-        if (!sub) return
-        var isArchive = sub.sourceKind === 'archive'
-        var dshLink = buildImportDeepLink(
-          sub.repoUrl,
-          '',
-          isArchive ? '' : sub.branch || '',
-          isArchive ? 'archive' : '',
-          'dsh://agent-plugins/import',
-          isArchive ? sub.sha256 || '' : '',
-          isArchive ? sub.version || '' : ''
-        )
-        safeTrack('one_click_import', { plugin: sub.packageId || 'community', mode: 'link', kind: isArchive ? 'archive' : 'git' })
-        copyText(dshLink).then(function (ok) {
-          showToast(ok ? t('copiedToast') : t('copyFailedToast'))
-        })
-      })
-    })
-
-    region.querySelectorAll('.sub-web-btn').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var idx = Number(btn.getAttribute('data-sub-idx'))
-        var sub = state.communitySubmissions[idx]
-        if (!sub) return
-        var isArchive = sub.sourceKind === 'archive'
-        var hashPart = buildImportDeepLink(
-          sub.repoUrl,
-          '',
-          isArchive ? '' : sub.branch || '',
-          isArchive ? 'archive' : '',
-          '#/agent-plugins/import',
-          isArchive ? sub.sha256 || '' : '',
-          isArchive ? sub.version || '' : ''
-        )
-        safeTrack('one_click_import', { plugin: sub.packageId || 'community', mode: 'web', kind: isArchive ? 'archive' : 'git' })
-        window.open(buildDshWebImportUrl(state.dshWebUrl, hashPart), '_blank', 'noopener,noreferrer')
-      })
-    })
+    var caps = entry.capabilities || {}
+    var chunks = []
+    if ((Number(caps.skills) || 0) > 0) chunks.push(Number(caps.skills) + ' ' + dict.capUnit.skills)
+    if ((Number(caps.mcp) || 0) > 0) chunks.push(Number(caps.mcp) + ' ' + dict.capUnit.mcp)
+    if (chunks.length < 2 && (Number(caps.commands) || 0) > 0) chunks.push(Number(caps.commands) + ' ' + dict.capUnit.commands)
+    if (chunks.length < 2 && (Number(caps.agents) || 0) > 0) chunks.push(Number(caps.agents) + ' ' + dict.capUnit.agents)
+    return chunks.join(' · ') || entry.dialect
   }
 
   function renderResults(filtered) {
     var container = document.getElementById('results-region')
     if (!container) return
-
-    var countEl = document.getElementById('results-count')
-    if (countEl) countEl.textContent = t('resultsCount', { shown: filtered.length, total: entries.length })
+    var countEl = document.getElementById('count-label')
+    if (countEl) countEl.textContent = t('countLabel', { shown: filtered.length })
 
     if (filtered.length === 0) {
       container.innerHTML =
         '<div class="empty-state">' +
-        '<h3>' +
+        '<h2>' +
         esc(t('emptyTitle')) +
-        '</h3>' +
+        '</h2>' +
         '<p>' +
         esc(t('emptyBody')) +
         '</p>' +
         '<div class="empty-actions">' +
-        '<button type="button" class="btn" id="empty-reset-btn">' +
-        esc(t('resetFilters')) +
+        '<button type="button" class="btn btn-primary" id="empty-reset-btn">' +
+        esc(t('resetBtn')) +
         '</button>' +
-        '<button type="button" class="btn btn-primary" id="empty-request-btn">' +
-        esc(t('submitPlugin')) +
+        '<button type="button" class="btn" id="empty-recommend-btn">' +
+        esc(t('recommendBtn')) +
         '</button>' +
-        '</div>' +
-        '</div>'
+        '</div></div>'
       var resetBtn = document.getElementById('empty-reset-btn')
-      if (resetBtn) resetBtn.addEventListener('click', resetFilters)
-      var reqBtn = document.getElementById('empty-request-btn')
-      if (reqBtn) {
-        reqBtn.addEventListener('click', function () {
-          openFeedback(state.query, 'feedback')
+      if (resetBtn) {
+        resetBtn.addEventListener('click', function () {
+          state.query = ''
+          state.category = 'all'
+          safeTrack('filter', { by: 'reset' })
+          renderApp()
+        })
+      }
+      var recBtn = document.getElementById('empty-recommend-btn')
+      if (recBtn) {
+        recBtn.addEventListener('click', function () {
+          openModal('recommend')
         })
       }
       return
     }
 
-    var dict = I18N[state.locale] || I18N.en
     var html = '<div class="grid">'
     filtered.forEach(function (entry) {
+      var vis = categoryVisual(entry)
       var summary = pickText(entry.summary, state.locale, '')
-      var caps = entry.capabilities || {}
-      var capPills = CAP_KEYS.filter(function (k) {
-        return (Number(caps[k]) || 0) > 0
-      })
-        .map(function (k) {
-          return '<span class="cap-pill">' + esc(dict.capLabels[k]) + ' · ' + Number(caps[k]) + '</span>'
-        })
-        .join('')
-
-      var badges = ''
-      if (entry.firstParty) badges += '<span class="badge badge-fp">' + esc(t('firstPartyBadge')) + '</span>'
-      else if (entry.featured) badges += '<span class="badge">' + esc(t('featuredBadge')) + '</span>'
-      badges += '<span class="badge">' + esc(entry.dialect) + '</span>'
-
-      var dialectsList = (entry.dialects || [entry.dialect]).slice(0, 3).join(' · ')
+      var verified = entry.firstParty ? '<span title="' + esc(t('officialAria')) + '">' + ICONS.verified + '</span>' : ''
+      var quickIcon = isEmbedDsh ? ICONS.download : ICONS.copy
+      var quickLabel = isEmbedDsh ? t('embedInstallBtn') : t('copyPromptShort')
       html +=
         '<article class="card" data-plugin-id="' +
         esc(entry.id) +
         '" tabindex="0">' +
         '<div class="card-head">' +
-        '<div class="card-title-wrap"><h2 class="card-title">' +
+        '<div class="card-icon ' +
+        esc(vis.tone) +
+        '">' +
+        vis.icon +
+        '</div>' +
+        '<div class="card-title-wrap">' +
+        '<div class="card-title-row"><h2 class="card-title">' +
         esc(entry.name) +
-        '</h2><div class="card-author">' +
+        '</h2>' +
+        verified +
+        '</div>' +
+        '<div class="card-author">' +
         esc(entry.author) +
-        '</div></div>' +
-        '<div class="badge-row">' +
-        badges +
-        '</div>' +
-        '</div>' +
+        '</div></div></div>' +
         '<p class="card-summary">' +
         esc(summary) +
         '</p>' +
-        '<div class="cap-list">' +
-        capPills +
-        '</div>' +
         '<div class="card-foot">' +
-        '<span class="dialect-tags">' +
-        esc(dialectsList) +
+        '<span class="card-meta">' +
+        esc(cardMetaSummary(entry)) +
         '</span>' +
-        '<div style="display:flex;gap:6px;">' +
-        '<button type="button" class="btn btn-sm quick-copy-btn" data-copy-id="' +
+        '<button type="button" class="quick-btn" data-quick-id="' +
         esc(entry.id) +
         '">' +
-        esc(t('copyUrlQuick')) +
-        '</button>' +
-        '<button type="button" class="btn btn-sm btn-primary open-detail-btn" data-detail-id="' +
-        esc(entry.id) +
-        '">' +
-        esc(t('viewDetails')) +
-        '</button>' +
-        '</div>' +
-        '</div>' +
-        '</article>'
+        quickIcon +
+        '<span>' +
+        esc(quickLabel) +
+        '</span></button>' +
+        '</div></article>'
     })
     html += '</div>'
     container.innerHTML = html
@@ -1467,177 +1035,25 @@
       })
     })
 
-    container.querySelectorAll('.open-detail-btn').forEach(function (btn) {
+    container.querySelectorAll('.quick-btn').forEach(function (btn) {
       btn.addEventListener('click', function (ev) {
         ev.stopPropagation()
-        openDetail(btn.getAttribute('data-detail-id'))
-      })
-    })
-
-    container.querySelectorAll('.quick-copy-btn').forEach(function (btn) {
-      btn.addEventListener('click', function (ev) {
-        ev.stopPropagation()
-        var id = btn.getAttribute('data-copy-id')
+        var id = btn.getAttribute('data-quick-id')
         var found = entries.find(function (x) {
           return x.id === id
         })
         if (!found) return
-        safeTrack('copy_install', { plugin: found.id, mode: 'quick' })
-        copyText(found.sourceUrl || found.repoUrl).then(function (ok) {
+        var cmds = setupCommandsFor(found, versionsForEntry(found)[0] || null)
+        if (isEmbedDsh) {
+          triggerEmbedImport(found, cmds)
+          return
+        }
+        safeTrack('one_click_import', { plugin: found.id, mode: 'chat_quick', kind: cmds.kind })
+        copyText(cmds.chat).then(function (ok) {
           showToast(ok ? t('copiedToast') : t('copyFailedToast'))
         })
       })
     })
-  }
-
-  function renderApp() {
-    document.title = t('pageTitle')
-    document.documentElement.lang = state.locale === 'zh' ? 'zh-CN' : state.locale === 'ja' ? 'ja' : 'en'
-    applyTheme()
-
-    var dict = I18N[state.locale] || I18N.en
-    var dialects = allDialects()
-    var themeLabel = state.theme === 'dark' ? t('themeDark') : state.theme === 'light' ? t('themeLight') : t('themeAuto')
-
-    var dialectOptions =
-      '<option value="all">' +
-      esc(t('allDialects')) +
-      '</option>' +
-      dialects
-        .map(function (d) {
-          return '<option value="' + esc(d) + '"' + (state.dialect === d ? ' selected' : '') + '>' + esc(d) + '</option>'
-        })
-        .join('')
-
-    var capChips =
-      '<button type="button" class="chip' +
-      (state.firstPartyOnly ? ' active' : '') +
-      '" id="fp-toggle-btn">' +
-      esc(t('firstPartyOnly')) +
-      '</button>' +
-      CAP_KEYS.map(function (k) {
-        return '<button type="button" class="chip cap-chip' + (state.caps[k] ? ' active' : '') + '" data-cap="' + esc(k) + '">' + esc(dict.capLabels[k]) + '</button>'
-      }).join('')
-
-    var catChips = CAT_KEYS.map(function (k) {
-      return '<button type="button" class="chip cat-chip' + (state.category === k ? ' active' : '') + '" data-cat="' + esc(k) + '">' + esc(dict.catLabels[k]) + '</button>'
-    }).join('')
-
-    var appEl = document.getElementById('app')
-    appEl.innerHTML =
-      '<header class="topbar">' +
-      '<div class="brand">' +
-      '<div class="brand-row">' +
-      '<span class="brand-mark">DSH</span>' +
-      '<h1>' +
-      esc(t('brandTitle')) +
-      '</h1>' +
-      '<span class="brand-pill">' +
-      esc(t('brandBadge')) +
-      '</span>' +
-      '</div>' +
-      '<p class="brand-sub">' +
-      esc(t('brandSub')) +
-      '</p>' +
-      '</div>' +
-      '<div class="topbar-actions">' +
-      '<button type="button" class="btn" id="theme-btn">' +
-      esc(themeLabel) +
-      '</button>' +
-      '<select id="lang-select" class="select-control" aria-label="' +
-      esc(t('langLabel')) +
-      '">' +
-      '<option value="zh"' +
-      (state.locale === 'zh' ? ' selected' : '') +
-      '>简体中文</option>' +
-      '<option value="en"' +
-      (state.locale === 'en' ? ' selected' : '') +
-      '>English</option>' +
-      '<option value="ja"' +
-      (state.locale === 'ja' ? ' selected' : '') +
-      '>日本語</option>' +
-      '</select>' +
-      '<button type="button" class="btn btn-primary" id="feedback-open-btn">' +
-      esc(t('submitPlugin')) +
-      '</button>' +
-      '</div>' +
-      '</header>' +
-      renderStats() +
-      '<section class="controls">' +
-      '<div class="search-row">' +
-      '<div class="search-box">' +
-      '<input id="search-input" class="search-input" type="search" value="' +
-      esc(state.query) +
-      '" placeholder="' +
-      esc(t('searchPlaceholder')) +
-      '" />' +
-      (state.query ? '<button type="button" class="search-clear" id="search-clear-btn" aria-label="' + esc(t('clearSearch')) + '">×</button>' : '') +
-      '</div>' +
-      '<div class="select-group">' +
-      '<select id="dialect-select" class="select-control" aria-label="' +
-      esc(t('dialectLabel')) +
-      '">' +
-      dialectOptions +
-      '</select>' +
-      '<select id="sort-select" class="select-control">' +
-      '<option value="featured"' +
-      (state.sort === 'featured' ? ' selected' : '') +
-      '>' +
-      esc(t('sortFeatured')) +
-      '</option>' +
-      '<option value="recent"' +
-      (state.sort === 'recent' ? ' selected' : '') +
-      '>' +
-      esc(t('sortRecent')) +
-      '</option>' +
-      '<option value="capabilities"' +
-      (state.sort === 'capabilities' ? ' selected' : '') +
-      '>' +
-      esc(t('sortCapabilities')) +
-      '</option>' +
-      '</select>' +
-      '</div>' +
-      '</div>' +
-      '<div class="filter-row">' +
-      '<span class="filter-label">' +
-      esc(t('filterCapabilities')) +
-      '</span>' +
-      capChips +
-      '</div>' +
-      '<div class="filter-row">' +
-      '<span class="filter-label">' +
-      esc(t('filterCategories')) +
-      '</span>' +
-      catChips +
-      '</div>' +
-      '</section>' +
-      '<div class="results-meta">' +
-      '<span id="results-count"></span>' +
-      '<button type="button" class="btn btn-sm" id="reset-btn">' +
-      esc(t('resetFilters')) +
-      '</button>' +
-      '</div>' +
-      '<main id="results-region"></main>' +
-      '<div id="community-region"></div>' +
-      '<footer class="footer">' +
-      '<span>' +
-      esc(
-        t('footerBuilt', {
-          count: entries.length,
-          fp: entries.filter(function (x) {
-            return !!x.firstParty
-          }).length
-        })
-      ) +
-      '</span>' +
-      '<span>' +
-      esc(t('footerPresetNote')) +
-      '</span>' +
-      '</footer>'
-
-    bindControls()
-    updateResults()
-    renderCommunityQueue()
   }
 
   function updateResults() {
@@ -1652,14 +1068,98 @@
     }
   }
 
-  function resetFilters() {
-    state.query = ''
-    state.dialect = 'all'
-    state.category = 'all'
-    state.firstPartyOnly = false
-    state.caps = {}
-    safeTrack('filter', { by: 'reset' })
-    renderApp()
+  function renderApp() {
+    document.title = t('pageTitle')
+    document.documentElement.lang = state.locale === 'zh' ? 'zh-CN' : state.locale === 'ja' ? 'ja' : 'en'
+    applyTheme()
+
+    var dict = I18N[state.locale] || I18N.en
+    var themeIcon = state.theme === 'dark' ? ICONS.sun : ICONS.moon
+
+    var tabsHtml = CAT_KEYS.map(function (k) {
+      return '<button type="button" class="cat-tab' + (state.category === k ? ' active' : '') + '" data-cat="' + esc(k) + '">' + esc(dict.cats[k]) + '</button>'
+    }).join('')
+
+    var appEl = document.getElementById('app')
+    appEl.innerHTML =
+      '<header class="topbar"><div class="topbar-inner">' +
+      '<div class="brand"><span class="brand-icon" aria-hidden="true">DSH</span><h1>' +
+      esc(t('brandTitle')) +
+      '</h1></div>' +
+      '<div class="search-wrap">' +
+      ICONS.search +
+      '<input id="search-input" class="search-input" type="search" value="' +
+      esc(state.query) +
+      '" placeholder="' +
+      esc(t('searchPlaceholder')) +
+      '" />' +
+      (state.query ? '<button type="button" class="search-clear" id="search-clear-btn" aria-label="' + esc(t('clearSearch')) + '">' + ICONS.close + '</button>' : '') +
+      '</div>' +
+      '<nav class="topbar-nav">' +
+      '<button type="button" class="nav-link" id="open-recommend-btn">' +
+      esc(t('recommendBtn')) +
+      '</button>' +
+      '<button type="button" class="nav-link" id="open-creator-btn">' +
+      esc(t('creatorBtn')) +
+      '</button>' +
+      '<button type="button" class="icon-btn" id="theme-btn" aria-label="' +
+      esc(t('themeAria')) +
+      '" title="' +
+      esc(t('themeAria')) +
+      '">' +
+      themeIcon +
+      '</button>' +
+      '<select id="lang-select" class="lang-select" aria-label="' +
+      esc(t('langAria')) +
+      '">' +
+      '<option value="zh"' +
+      (state.locale === 'zh' ? ' selected' : '') +
+      '>中文</option>' +
+      '<option value="en"' +
+      (state.locale === 'en' ? ' selected' : '') +
+      '>EN</option>' +
+      '<option value="ja"' +
+      (state.locale === 'ja' ? ' selected' : '') +
+      '>日本語</option>' +
+      '</select></nav></div></header>' +
+      '<div class="main-container">' +
+      '<div class="toolbar">' +
+      '<div class="cat-tabs" role="tablist">' +
+      tabsHtml +
+      '</div>' +
+      '<div class="toolbar-right">' +
+      '<span id="count-label" class="count-label"></span>' +
+      '<select id="sort-select" class="sort-select">' +
+      '<option value="featured"' +
+      (state.sort === 'featured' ? ' selected' : '') +
+      '>' +
+      esc(t('sortFeatured')) +
+      '</option>' +
+      '<option value="recent"' +
+      (state.sort === 'recent' ? ' selected' : '') +
+      '>' +
+      esc(t('sortRecent')) +
+      '</option>' +
+      '<option value="capabilities"' +
+      (state.sort === 'capabilities' ? ' selected' : '') +
+      '>' +
+      esc(t('sortCapabilities')) +
+      '</option></select></div></div>' +
+      '<main id="results-region"></main></div>' +
+      '<footer class="footer">' +
+      '<span>' +
+      esc(t('footerNote', { count: entries.length })) +
+      '</span>' +
+      '<div class="footer-links">' +
+      '<button type="button" class="footer-link-btn" id="footer-recommend-btn">' +
+      esc(t('recommendBtn')) +
+      '</button>' +
+      '<button type="button" class="footer-link-btn" id="footer-feedback-btn">' +
+      esc(t('feedbackTitle')) +
+      '</button></div></footer>'
+
+    bindControls()
+    updateResults()
   }
 
   function bindControls() {
@@ -1670,27 +1170,40 @@
         writeStorage('dsh_market_locale', state.locale)
         renderApp()
         if (state.selectedId) renderDetailModal()
-        if (state.feedbackOpen) renderFeedbackModal()
+        if (state.modalOpen) renderActionModal()
       })
     }
 
     var themeBtn = document.getElementById('theme-btn')
     if (themeBtn) {
       themeBtn.addEventListener('click', function () {
-        var order = ['auto', 'light', 'dark']
-        var next = order[(order.indexOf(state.theme) + 1) % order.length]
-        state.theme = next
-        writeStorage('dsh_market_theme', next)
+        var isDark = state.theme === 'dark' || (state.theme === 'auto' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)
+        state.theme = isDark ? 'light' : 'dark'
+        writeStorage('dsh_market_theme', state.theme)
         renderApp()
       })
     }
 
-    var fbOpenBtn = document.getElementById('feedback-open-btn')
-    if (fbOpenBtn) {
-      fbOpenBtn.addEventListener('click', function () {
-        openFeedback('', 'archive', { mode: 'new' })
+    var recBtn = document.getElementById('open-recommend-btn')
+    if (recBtn)
+      recBtn.addEventListener('click', function () {
+        openModal('recommend')
       })
-    }
+    var footerRec = document.getElementById('footer-recommend-btn')
+    if (footerRec)
+      footerRec.addEventListener('click', function () {
+        openModal('recommend')
+      })
+    var creatorBtn = document.getElementById('open-creator-btn')
+    if (creatorBtn)
+      creatorBtn.addEventListener('click', function () {
+        openModal('creator')
+      })
+    var footerFb = document.getElementById('footer-feedback-btn')
+    if (footerFb)
+      footerFb.addEventListener('click', function () {
+        openModal('feedback')
+      })
 
     var searchInput = document.getElementById('search-input')
     if (searchInput) {
@@ -1712,15 +1225,6 @@
       })
     }
 
-    var dialectSelect = document.getElementById('dialect-select')
-    if (dialectSelect) {
-      dialectSelect.addEventListener('change', function () {
-        state.dialect = dialectSelect.value
-        safeTrack('filter', { by: 'dialect', value: state.dialect })
-        updateResults()
-      })
-    }
-
     var sortSelect = document.getElementById('sort-select')
     if (sortSelect) {
       sortSelect.addEventListener('change', function () {
@@ -1730,39 +1234,16 @@
       })
     }
 
-    var fpBtn = document.getElementById('fp-toggle-btn')
-    if (fpBtn) {
-      fpBtn.addEventListener('click', function () {
-        state.firstPartyOnly = !state.firstPartyOnly
-        fpBtn.classList.toggle('active', state.firstPartyOnly)
-        safeTrack('filter', { by: 'first_party', value: state.firstPartyOnly ? 'on' : 'off' })
-        updateResults()
-      })
-    }
-
-    document.querySelectorAll('.cap-chip').forEach(function (chip) {
-      chip.addEventListener('click', function () {
-        var cap = chip.getAttribute('data-cap')
-        state.caps[cap] = !state.caps[cap]
-        chip.classList.toggle('active', !!state.caps[cap])
-        safeTrack('filter', { by: 'cap', value: String(cap || '') })
-        updateResults()
-      })
-    })
-
-    document.querySelectorAll('.cat-chip').forEach(function (chip) {
-      chip.addEventListener('click', function () {
-        state.category = chip.getAttribute('data-cat')
-        document.querySelectorAll('.cat-chip').forEach(function (c) {
+    document.querySelectorAll('.cat-tab').forEach(function (tab) {
+      tab.addEventListener('click', function () {
+        state.category = tab.getAttribute('data-cat')
+        document.querySelectorAll('.cat-tab').forEach(function (c) {
           c.classList.toggle('active', c.getAttribute('data-cat') === state.category)
         })
         safeTrack('filter', { by: 'category', value: String(state.category || '') })
         updateResults()
       })
     })
-
-    var resetBtn = document.getElementById('reset-btn')
-    if (resetBtn) resetBtn.addEventListener('click', resetFilters)
   }
 
   function openDetail(id) {
@@ -1790,6 +1271,7 @@
     if (!entry) return
 
     var dict = I18N[state.locale] || I18N.en
+    var vis = categoryVisual(entry)
     var desc = pickText(entry.description, state.locale, pickText(entry.summary, state.locale, ''))
     var highlights = pickList(entry.highlights, state.locale)
     var caps = entry.capabilities || {}
@@ -1800,15 +1282,54 @@
       }) ||
       versions[0] ||
       null
-    if (activeRelease && state.selectedVersion !== activeRelease.version) {
-      state.selectedVersion = activeRelease.version
-    }
+    if (activeRelease && state.selectedVersion !== activeRelease.version) state.selectedVersion = activeRelease.version
     var cmds = setupCommandsFor(entry, activeRelease)
-    var isArchiveEntry = Boolean(activeRelease) || entry.sourceKind === 'archive'
+    var isArchive = Boolean(activeRelease) || entry.sourceKind === 'archive'
 
-    var versionsHtml = ''
+    var includeRows = CAP_KEYS.filter(function (k) {
+      return (Number(caps[k]) || 0) > 0
+    })
+      .map(function (k) {
+        var icon = k === 'mcp' ? ICONS.plug : k === 'commands' ? ICONS.code : k === 'agents' ? ICONS.sparkles : ICONS.check
+        return '<div class="include-item">' + icon + '<span>' + Number(caps[k]) + ' ' + esc(dict.capUnit[k]) + '</span></div>'
+      })
+      .join('')
+
+    var compRows = ''
+    if (entry.components) {
+      var groups = CAP_KEYS.filter(function (k) {
+        return Array.isArray(entry.components[k]) && entry.components[k].length > 0
+      }).map(function (k) {
+        return '<div class="tech-row"><div class="tech-row-head"><span>' + esc(dict.capUnit[k]) + '</span><span>' + esc(entry.components[k].join(', ')) + '</span></div></div>'
+      })
+      if (groups.length > 0) {
+        compRows =
+          '<details class="disclosure"><summary><span>' +
+          esc(t('viewComponents')) +
+          '</span>' +
+          ICONS.chevronDown +
+          '</summary><div class="disclosure-body">' +
+          groups.join('') +
+          '</div></details>'
+      }
+    }
+
+    var highlightsHtml =
+      highlights.length > 0
+        ? '<div class="modal-section"><h3>' +
+          esc(t('highlightsTitle')) +
+          '</h3><ul class="highlights-list">' +
+          highlights
+            .map(function (h) {
+              return '<li>' + esc(h) + '</li>'
+            })
+            .join('') +
+          '</ul></div>'
+        : ''
+
+    var versionBlock = ''
     if (versions.length > 0) {
-      var versionOpts = versions
+      var opts = versions
         .map(function (v) {
           return (
             '<option value="' +
@@ -1817,193 +1338,126 @@
             (activeRelease && activeRelease.version === v.version ? ' selected' : '') +
             '>v' +
             esc(v.version) +
-            (v.pending ? ' (' + esc(t('communityBadge')) + ')' : '') +
             (v.releasedAt ? ' · ' + esc(v.releasedAt) : '') +
             '</option>'
           )
         })
         .join('')
-      var historyItems = versions
-        .slice(0, 6)
-        .map(function (v) {
-          return (
-            '<div class="version-item">' +
-            '<span class="badge badge-archive">v' +
-            esc(v.version) +
-            '</span>' +
-            (v.releasedAt ? '<span style="color:var(--text-muted);font-size:0.78rem;">' + esc(v.releasedAt) + '</span>' : '') +
-            (v.sha256 ? '<span class="sha-pill" style="cursor:default;">' + esc(shortSha(v.sha256)) + '…</span>' : '') +
-            '<span>' +
-            esc(v.changelog || v.archiveUrl) +
-            '</span></div>'
-          )
-        })
-        .join('')
-      versionsHtml =
-        '<div class="modal-section"><h3>' +
-        esc(t('versionHistoryTitle')) +
-        '</h3>' +
-        '<div class="version-bar">' +
-        '<label for="detail-version-select" style="font-size:0.84rem;font-weight:600;">' +
-        esc(t('versionSelectLabel')) +
-        '</label>' +
-        '<select id="detail-version-select" class="select-control" style="padding:5px 10px;font-size:0.82rem;">' +
-        versionOpts +
-        '</select>' +
-        (activeRelease && activeRelease.sha256
-          ? '<button type="button" class="sha-pill" id="detail-copy-sha-btn">SHA-256: ' + esc(shortSha(activeRelease.sha256)) + '… (' + esc(t('copyShaBtn')) + ')</button>'
-          : '') +
-        (activeRelease && activeRelease.archiveUrl
-          ? '<a class="btn btn-sm" href="' + esc(activeRelease.archiveUrl) + '" target="_blank" rel="noopener noreferrer">' + esc(t('downloadArchiveLink')) + '</a>'
-          : '') +
-        '</div>' +
-        '<div class="version-list">' +
-        historyItems +
-        '</div></div>'
+      versionBlock =
+        '<div class="tech-row"><div class="tech-row-head"><span>' +
+        esc(t('versionLabel')) +
+        '</span><select id="detail-version-select" class="sort-select">' +
+        opts +
+        '</select></div></div>'
     }
 
-    var capBoxes = CAP_KEYS.map(function (k) {
-      return '<div class="cap-box"><div class="cap-box-num">' + (Number(caps[k]) || 0) + '</div><div class="cap-box-name">' + esc(dict.capLabels[k]) + '</div></div>'
-    }).join('')
-
-    var componentsHtml = ''
-    if (entry.components) {
-      var rows = CAP_KEYS.filter(function (k) {
-        return Array.isArray(entry.components[k]) && entry.components[k].length > 0
-      }).map(function (k) {
-        var pills = entry.components[k]
-          .map(function (name) {
-            return '<span class="component-pill">' + esc(name) + '</span>'
-          })
-          .join('')
-        return '<div class="component-row"><strong>' + esc(dict.capLabels[k]) + ':</strong>' + pills + '</div>'
-      })
-      if (rows.length > 0) {
-        componentsHtml = '<div class="modal-section"><h3>' + esc(t('liveComponentsTitle')) + '</h3><div class="component-groups">' + rows.join('') + '</div></div>'
-      }
-    }
-
-    var highlightsHtml = ''
-    if (highlights.length > 0) {
-      highlightsHtml =
-        '<div class="modal-section"><h3>' +
-        esc(t('highlightsTitle')) +
-        '</h3><ul class="highlights-list">' +
-        highlights
-          .map(function (h) {
-            return '<li>' + esc(h) + '</li>'
-          })
-          .join('') +
-        '</ul></div>'
-    }
+    var verified = entry.firstParty ? ICONS.verified : ''
+    var primaryBtnLabel = isEmbedDsh ? t('embedInstallBtn') : t('copyPromptBtn')
+    var primaryBtnIcon = isEmbedDsh ? ICONS.download : ICONS.copy
 
     modal.innerHTML =
       '<div class="modal-panel">' +
       '<div class="modal-head">' +
-      '<div><h2 id="detail-title">' +
-      esc(entry.name) +
-      '</h2><div class="card-author">' +
-      esc(t('authorLabel')) +
-      ': ' +
-      esc(entry.author) +
-      ' · ' +
-      esc(t('dialectLabel')) +
-      ': ' +
-      esc((entry.dialects || [entry.dialect]).join(', ')) +
-      ' · ' +
-      esc(t('updatedLabel')) +
-      ': ' +
-      esc(entry.updatedAt || '') +
-      '</div></div>' +
-      '<button type="button" class="modal-close" id="detail-close-btn">' +
-      esc(t('close')) +
-      '</button>' +
+      '<div class="modal-title-group">' +
+      '<div class="modal-icon ' +
+      esc(vis.tone) +
+      '">' +
+      vis.icon +
       '</div>' +
-      '<p style="margin:0;color:var(--text-muted);font-size:0.93rem;">' +
+      '<div><div class="card-title-row"><h2 id="detail-title">' +
+      esc(entry.name) +
+      '</h2>' +
+      verified +
+      '</div><p class="modal-sub">' +
+      esc(entry.author) +
+      (entry.updatedAt ? ' · ' + esc(entry.updatedAt) : '') +
+      '</p></div></div>' +
+      '<button type="button" class="icon-btn" id="detail-close-btn" aria-label="' +
+      esc(t('close')) +
+      '">' +
+      ICONS.close +
+      '</button></div>' +
+      '<p class="modal-desc">' +
       esc(desc) +
       '</p>' +
-      '<div class="detail-actions-row"><a class="btn btn-sm" href="' +
-      esc((activeRelease && activeRelease.archiveUrl) || entry.repoUrl) +
+      '<div class="primary-action-box">' +
+      '<div class="primary-action-row">' +
+      '<button type="button" class="btn btn-primary" id="detail-primary-btn">' +
+      primaryBtnIcon +
+      '<span>' +
+      esc(primaryBtnLabel) +
+      '</span></button>' +
+      '<a class="btn" href="' +
+      esc(isArchive && activeRelease ? activeRelease.archiveUrl : entry.repoUrl) +
       '" target="_blank" rel="noopener noreferrer">' +
-      esc(isArchiveEntry ? t('downloadArchiveLink') : t('repoLink')) +
-      '</a><button type="button" class="btn btn-sm" id="detail-new-release-btn">' +
-      esc(t('detailNewRelease')) +
-      '</button></div>' +
-      '<div class="modal-section"><h3>' +
-      esc(t('capabilitiesTitle')) +
-      '</h3><div class="cap-grid">' +
-      capBoxes +
-      '</div></div>' +
-      componentsHtml +
+      ICONS.external +
+      '<span>' +
+      esc(isArchive ? t('downloadArchive') : t('repoLink')) +
+      '</span></a>' +
+      '</div>' +
+      (isEmbedDsh ? '' : '<p class="primary-hint">' + esc(t('copyPromptHint')) + '</p>') +
+      '</div>' +
+      (includeRows ? '<div class="modal-section"><h3>' + esc(t('whatsIncluded')) + '</h3><div class="include-list">' + includeRows + '</div>' + compRows + '</div>' : '') +
       highlightsHtml +
-      versionsHtml +
-      '<div class="modal-section"><h3>' +
-      esc(t('setupTitle')) +
-      '</h3><div class="setup-modes">' +
-      '<div class="setup-box setup-box-primary">' +
-      '<div class="setup-box-head">' +
-      '<span class="setup-box-title">' +
-      esc(t('setupPrimaryTitle')) +
+      '<details class="disclosure"><summary><span>' +
+      esc(t('moreInstallTitle')) +
       '</span>' +
-      '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
-      '<button type="button" class="btn btn-sm btn-primary copy-mode-btn" data-mode="chat">' +
-      esc(t('setupMode3Btn')) +
-      '</button>' +
-      '<button type="button" class="btn btn-sm copy-mode-btn" data-mode="dshLink">' +
-      esc(t('setupPrimaryCopyLink')) +
-      '</button>' +
-      '</div>' +
-      '</div>' +
-      '<pre class="setup-code">' +
-      esc(cmds.chat) +
-      '</pre>' +
-      '<div style="font-size:0.78rem;color:var(--text-muted);margin-bottom:8px;">' +
-      esc(t('setupPrimaryHint')) +
-      '</div>' +
-      '<div class="dsh-web-row">' +
-      '<input id="dsh-web-url-input" class="dsh-web-input" type="url" value="' +
-      esc(state.dshWebUrl) +
-      '" aria-label="' +
-      esc(t('setupWebUrlLabel')) +
-      '" />' +
-      '<button type="button" class="btn btn-sm btn-primary" id="dsh-open-web-btn">' +
-      esc(t('setupWebOpenBtn')) +
-      ' ↗</button>' +
-      '</div>' +
-      '</div>' +
-      '<div class="setup-box"><div class="setup-box-head"><span class="setup-box-title">' +
-      esc(t('setupModeLinkTitle')) +
+      ICONS.chevronDown +
+      '</summary><div class="disclosure-body">' +
+      versionBlock +
+      '<div class="tech-row"><div class="tech-row-head"><span>' +
+      esc(t('copyImportLink')) +
       '</span><button type="button" class="btn btn-sm copy-mode-btn" data-mode="dshLink">' +
-      esc(t('setupPrimaryCopyLink')) +
-      '</button></div><pre class="setup-code">' +
+      ICONS.copy +
+      '<span>' +
+      esc(t('copyImportLink')) +
+      '</span></button></div><pre class="tech-code">' +
       esc(cmds.dshLink) +
       '</pre></div>' +
-      '<div class="setup-box"><div class="setup-box-head"><span class="setup-box-title">' +
-      esc(t('setupMode1Title')) +
+      '<div class="tech-row"><div class="tech-row-head"><span>' +
+      esc(t('openDshWeb')) +
+      '</span></div><div class="dsh-web-row"><input id="dsh-web-url-input" class="form-input" style="flex:1;padding:6px 10px;" type="url" value="' +
+      esc(state.dshWebUrl) +
+      '" /><button type="button" class="btn btn-sm" id="dsh-open-web-btn">' +
+      ICONS.external +
+      '<span>' +
+      esc(t('openDshWeb')) +
+      '</span></button></div></div>' +
+      '<div class="tech-row"><div class="tech-row-head"><span>' +
+      esc(t('copySourceUrl')) +
       '</span><button type="button" class="btn btn-sm copy-mode-btn" data-mode="url">' +
-      esc(t('setupMode1Btn')) +
-      '</button></div><pre class="setup-code">' +
+      ICONS.copy +
+      '<span>' +
+      esc(t('copySourceUrl')) +
+      '</span></button></div><pre class="tech-code">' +
       esc(cmds.url) +
       '</pre></div>' +
-      '<div class="setup-box"><div class="setup-box-head"><span class="setup-box-title">' +
-      esc(t('setupMode2Title')) +
-      '</span><button type="button" class="btn btn-sm copy-mode-btn" data-mode="cli">' +
-      esc(t('setupMode2Btn')) +
-      '</button></div><pre class="setup-code">' +
+      '<div class="tech-row"><div class="tech-row-head"><span>CLI</span><button type="button" class="btn btn-sm copy-mode-btn" data-mode="cli">' +
+      ICONS.copy +
+      '<span>' +
+      esc(t('copyCli')) +
+      '</span></button></div><pre class="tech-code">' +
       esc(cmds.cli) +
       '</pre></div>' +
-      '</div></div></div>'
+      '<div class="modal-sub">' +
+      esc(t('dialectLabel') + ': ' + entry.dialect + (cmds.sha256 ? ' · ' + t('shaLabel') + ': ' + shortSha(cmds.sha256) + '…' : '')) +
+      '</div></div></details></div>'
 
     modal.classList.add('open')
     var closeBtn = document.getElementById('detail-close-btn')
     if (closeBtn) closeBtn.addEventListener('click', closeDetail)
 
-    var newRelBtn = document.getElementById('detail-new-release-btn')
-    if (newRelBtn) {
-      newRelBtn.addEventListener('click', function () {
-        var targetId = entry.id
-        closeDetail()
-        openFeedback('', 'archive', { mode: 'release', targetId: targetId })
+    var primaryBtn = document.getElementById('detail-primary-btn')
+    if (primaryBtn) {
+      primaryBtn.addEventListener('click', function () {
+        if (isEmbedDsh) {
+          triggerEmbedImport(entry, cmds)
+          return
+        }
+        safeTrack('one_click_import', { plugin: entry.id, mode: 'chat', kind: cmds.kind })
+        copyText(cmds.chat).then(function (ok) {
+          showToast(ok ? t('copiedToast') : t('copyFailedToast'))
+        })
       })
     }
 
@@ -2012,15 +1466,6 @@
       verSel.addEventListener('change', function () {
         state.selectedVersion = verSel.value
         renderDetailModal()
-      })
-    }
-
-    var copyShaBtn = document.getElementById('detail-copy-sha-btn')
-    if (copyShaBtn && activeRelease && activeRelease.sha256) {
-      copyShaBtn.addEventListener('click', function () {
-        copyText(activeRelease.sha256).then(function (ok) {
-          showToast(ok ? t('copiedToast') : t('copyFailedToast'))
-        })
       })
     }
 
@@ -2038,7 +1483,7 @@
         var base = (webInput && webInput.value.trim()) || state.dshWebUrl
         state.dshWebUrl = base
         writeStorage('dsh_market_web_url', base)
-        safeTrack('one_click_import', { plugin: entry.id, mode: 'web', kind: isArchiveEntry ? 'archive' : 'git' })
+        safeTrack('one_click_import', { plugin: entry.id, mode: 'web', kind: cmds.kind })
         window.open(buildDshWebImportUrl(base, cmds.hashPart), '_blank', 'noopener,noreferrer')
       })
     }
@@ -2047,11 +1492,7 @@
       btn.addEventListener('click', function () {
         var mode = btn.getAttribute('data-mode')
         var payload = cmds[mode] || cmds.url
-        safeTrack(mode === 'chat' || mode === 'dshLink' ? 'one_click_import' : 'copy_install', {
-          plugin: entry.id,
-          mode: String(mode || 'url'),
-          kind: isArchiveEntry ? 'archive' : 'git'
-        })
+        safeTrack(mode === 'dshLink' ? 'one_click_import' : 'copy_install', { plugin: entry.id, mode: String(mode || 'url'), kind: cmds.kind })
         copyText(payload).then(function (ok) {
           showToast(ok ? t('copiedToast') : t('copyFailedToast'))
         })
@@ -2059,27 +1500,31 @@
     })
   }
 
-  function openFeedback(prefill, tab, opts) {
-    state.feedbackOpen = true
-    state.modalTab = tab || 'archive'
-    state.feedbackPresetText = prefill ? String(prefill) : ''
-    if (opts && opts.mode) state.archDraft.mode = opts.mode
-    if (opts && opts.targetId !== undefined) state.archDraft.targetId = opts.targetId
-    if (!opts || opts.keepDraft !== true) {
-      if (!opts || !opts.targetId) {
-        state.archDraft.file = null
-        state.archDraft.inspection = null
-        state.archDraft.inspectError = ''
-        state.archDraft.url = ''
-        state.archDraft.sha256 = ''
-        state.archDraft.changelog = ''
+  function openModal(tab) {
+    state.modalOpen = true
+    state.modalTab = tab || 'recommend'
+    if (tab === 'creator' && !state.creatorAuthChecked) {
+      state.creatorAuthChecked = true
+      try {
+        if (typeof window !== 'undefined' && window.ToolBay && window.ToolBay.auth && typeof window.ToolBay.auth.getUser === 'function') {
+          Promise.resolve(window.ToolBay.auth.getUser())
+            .then(function (u) {
+              state.creatorUser = u || null
+              if (state.modalOpen && state.modalTab === 'creator') renderActionModal()
+            })
+            .catch(function () {
+              state.creatorUser = null
+            })
+        }
+      } catch (_err) {
+        // ignore
       }
     }
-    renderFeedbackModal()
+    renderActionModal()
   }
 
-  function closeFeedback() {
-    state.feedbackOpen = false
+  function closeModal() {
+    state.modalOpen = false
     var modal = document.getElementById('feedback-modal')
     if (modal) {
       modal.classList.remove('open')
@@ -2087,23 +1532,17 @@
     }
   }
 
-  function archiveInspectionStatusHtml(draft) {
-    if (draft.inspectError) {
-      return '<div class="zip-inspect-box error">' + esc(draft.inspectError) + '</div>'
-    }
-    if (!draft.inspection) return ''
+  function inspectorHtml(draft) {
+    if (draft.inspectError) return '<div class="zip-result error">' + esc(draft.inspectError) + '</div>'
+    if (!draft.inspection) return '<div class="modal-sub">' + esc(t('inspectorIdle')) + '</div>'
     var ins = draft.inspection
-    if (ins.unsafePath) {
-      return '<div class="zip-inspect-box error">' + esc(t('archInspectUnsafe', { path: ins.unsafePath })) + '</div>'
-    }
-    if (!ins.sha256) {
-      return '<div class="zip-inspect-box">' + esc(t('archInspectShaMissing', { files: ins.fileCount })) + '</div>'
-    }
+    if (ins.unsafePath) return '<div class="zip-result error">' + esc(t('inspectorUnsafe', { path: ins.unsafePath })) + '</div>'
+    if (!ins.sha256) return '<div class="zip-result">' + esc(t('inspectorShaMissing', { files: ins.fileCount })) + '</div>'
     var c = ins.capabilities || {}
     return (
-      '<div class="zip-inspect-box">' +
+      '<div class="zip-result">' +
       esc(
-        t('archInspectOk', {
+        t('inspectorOk', {
           files: ins.fileCount,
           dialect: ins.dialect,
           skills: c.skills || 0,
@@ -2117,619 +1556,261 @@
     )
   }
 
-  function renderFeedbackModal() {
+  function renderActionModal() {
     var modal = document.getElementById('feedback-modal')
-    if (!modal || !state.feedbackOpen) return
+    if (!modal || !state.modalOpen) return
 
-    var dict = I18N[state.locale] || I18N.en
-    var tab = state.modalTab || 'archive'
-    var draft = state.archDraft
-    var isRelease = draft.mode === 'release'
-    var blobsReady = hasToolBayBlobs()
+    var tab = state.modalTab
+    var titleKey = tab === 'creator' ? 'creatorTitle' : tab === 'feedback' ? 'feedbackTitle' : 'recommendTitle'
+    var subKey = tab === 'creator' ? 'creatorSub' : tab === 'feedback' ? '' : 'recommendSub'
+    var bodyHtml = ''
 
-    var targetOptions =
-      '<option value="">' +
-      esc(t('archTargetSelectDefault')) +
-      '</option>' +
-      entries
-        .map(function (e) {
-          return '<option value="' + esc(e.id) + '"' + (draft.targetId === e.id ? ' selected' : '') + '>' + esc(e.name + ' (' + e.id + ')') + '</option>'
-        })
-        .join('') +
-      (state.communitySubmissions || [])
-        .filter(function (s) {
-          return (
-            s.packageId &&
-            !entries.some(function (e) {
-              return e.id === s.packageId
-            })
-          )
-        })
-        .map(function (s) {
-          return '<option value="' + esc(s.packageId) + '"' + (draft.targetId === s.packageId ? ' selected' : '') + '>' + esc(s.packageId + ' (pending)') + '</option>'
-        })
-        .join('')
-
-    var ins = draft.inspection
-    var detectedCaps = (ins && ins.capabilities) || {}
-    var detectedDialect = (ins && ins.dialect) || 'auto'
-
-    var archiveFormHtml =
-      '<form id="arch-form">' +
-      '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;">' +
-      '<label class="cap-check"><input type="radio" name="arch-mode" value="new"' +
-      (!isRelease ? ' checked' : '') +
-      ' /> ' +
-      esc(t('archModeNew')) +
-      '</label>' +
-      '<label class="cap-check"><input type="radio" name="arch-mode" value="release"' +
-      (isRelease ? ' checked' : '') +
-      ' /> ' +
-      esc(t('archModeRelease')) +
-      '</label>' +
-      '</div>' +
-      (isRelease
-        ? '<div class="form-grid-2">' +
-          '<div class="form-group"><label for="arch-target">' +
-          esc(t('archTargetLabel')) +
-          '</label><select id="arch-target" class="form-input">' +
-          targetOptions +
-          '</select></div>' +
-          '<div class="form-group"><label for="arch-custom-target">' +
-          esc(t('archTargetCustomLabel')) +
-          '</label><input id="arch-custom-target" class="form-input" type="text" value="' +
-          esc(draft.customTargetId || '') +
-          '" placeholder="my-skills-pack" /></div>' +
-          '</div>'
-        : '') +
-      '<div class="zip-dropzone">' +
-      '<label for="arch-file" style="font-size:0.85rem;font-weight:600;">' +
-      esc(t('archFileLabel')) +
-      '</label>' +
-      '<input id="arch-file" type="file" accept=".zip,.tar.gz,.tgz,.tar" />' +
-      '<span style="font-size:0.78rem;color:var(--text-muted);">' +
-      esc(t('archFileHint')) +
-      '</span>' +
-      '<div id="arch-inspect-status">' +
-      archiveInspectionStatusHtml(draft) +
-      '</div></div>' +
-      '<div class="form-grid-2">' +
-      '<div class="form-group"><label for="arch-url">' +
-      esc(t('archUrlLabel')) +
-      '</label><input id="arch-url" class="form-input" type="url" value="' +
-      esc(draft.url || '') +
-      '" placeholder="' +
-      esc(t('archUrlPlaceholder')) +
-      '" />' +
-      '<span style="font-size:0.76rem;color:var(--text-muted);">' +
-      esc(blobsReady ? t('archBlobsReadyHint') : t('archUrlHint')) +
-      '</span></div>' +
-      '<div class="form-group"><label for="arch-version">' +
-      esc(t('archVersionLabel')) +
-      '</label><input id="arch-version" class="form-input" type="text" value="' +
-      esc(draft.version || '1.0.0') +
-      '" placeholder="' +
-      esc(t('archVersionPlaceholder')) +
-      '" /></div>' +
-      '</div>' +
-      '<div class="form-grid-2">' +
-      '<div class="form-group"><label for="arch-sha256">' +
-      esc(t('archSha256Label')) +
-      '</label><input id="arch-sha256" class="form-input" type="text" value="' +
-      esc(draft.sha256 || '') +
-      '" placeholder="64-char sha256 hex" /></div>' +
-      '<div class="form-group"><label for="arch-changelog">' +
-      esc(t('archChangelogLabel')) +
-      '</label><input id="arch-changelog" class="form-input" type="text" value="' +
-      esc(draft.changelog || '') +
-      '" placeholder="' +
-      esc(t('archChangelogPlaceholder')) +
-      '" /></div>' +
-      '</div>' +
-      (!isRelease
-        ? '<div class="form-grid-2">' +
-          '<div class="form-group"><label for="arch-name-en">' +
-          esc(t('subNameEnLabel')) +
-          '</label><input id="arch-name-en" class="form-input" type="text" placeholder="my-skills-pack" /></div>' +
-          '<div class="form-group"><label for="arch-name-zh">' +
-          esc(t('subNameZhLabel')) +
-          '</label><input id="arch-name-zh" class="form-input" type="text" /></div>' +
+    if (tab === 'recommend') {
+      bodyHtml =
+        '<form id="rec-form" class="modal-section">' +
+        '<div class="form-group"><label for="rec-url">' +
+        esc(t('recUrlLabel')) +
+        '</label><input id="rec-url" class="form-input" type="url" placeholder="' +
+        esc(t('recUrlPh')) +
+        '" /></div>' +
+        '<div class="form-group"><label for="rec-reason">' +
+        esc(t('recReasonLabel')) +
+        '</label><textarea id="rec-reason" class="form-textarea" placeholder="' +
+        esc(t('recReasonPh')) +
+        '"></textarea></div>' +
+        '<div class="form-group"><label for="rec-contact">' +
+        esc(t('recContactLabel')) +
+        '</label><input id="rec-contact" class="form-input" type="text" placeholder="' +
+        esc(t('recContactPh')) +
+        '" /></div>' +
+        '<div class="modal-foot"><button type="button" class="btn" id="modal-cancel-btn">' +
+        esc(t('close')) +
+        '</button><button type="submit" class="btn btn-primary">' +
+        esc(t('recSubmitBtn')) +
+        '</button></div></form>'
+    } else if (tab === 'creator') {
+      var hasAuth = typeof window !== 'undefined' && window.ToolBay && window.ToolBay.auth && typeof window.ToolBay.auth.getUser === 'function'
+      var hasBlobs = typeof window !== 'undefined' && window.ToolBay && window.ToolBay.blobs && typeof window.ToolBay.blobs.upload === 'function'
+      var gateBlock = ''
+      if (hasAuth && hasBlobs && state.creatorUser) {
+        gateBlock =
+          '<form id="creator-upload-form" class="modal-section">' +
+          '<div class="notice-box">' +
+          esc(t('creatorLoggedAs', { name: state.creatorUser.name || state.creatorUser.id || 'user' })) +
           '</div>' +
           '<div class="form-grid-2">' +
-          '<div class="form-group"><label for="arch-dialect">' +
-          esc(t('subDialectLabel')) +
-          '</label><select id="arch-dialect" class="form-input">' +
-          DIALECT_CHOICES.map(function (d) {
-            return '<option value="' + esc(d) + '"' + (detectedDialect === d ? ' selected' : '') + '>' + esc(d) + '</option>'
-          }).join('') +
-          '</select></div>' +
-          '<div class="form-group"><label for="arch-category">' +
-          esc(t('subCategoryLabel')) +
-          '</label><select id="arch-category" class="form-input">' +
-          CAT_KEYS.filter(function (c) {
-            return c !== 'all'
-          })
-            .map(function (c) {
-              return '<option value="' + esc(c) + '">' + esc(dict.catLabels[c]) + '</option>'
-            })
-            .join('') +
-          '</select></div>' +
-          '</div>' +
-          '<div class="form-group"><label>' +
-          esc(t('subCapsLabel')) +
-          '</label><div class="cap-checks">' +
-          CAP_KEYS.map(function (cap) {
-            var checked = (Number(detectedCaps[cap]) || 0) > 0 ? ' checked' : ''
-            return '<label class="cap-check"><input type="checkbox" name="arch-cap" value="' + esc(cap) + '"' + checked + ' /> ' + esc(dict.capLabels[cap]) + '</label>'
-          }).join('') +
-          '</div></div>' +
-          '<div class="form-group"><label for="arch-summary-en">' +
-          esc(t('subSummaryEnLabel')) +
-          '</label><input id="arch-summary-en" class="form-input" type="text" /></div>' +
-          '<div class="form-group"><label for="arch-summary-zh">' +
-          esc(t('subSummaryZhLabel')) +
-          '</label><input id="arch-summary-zh" class="form-input" type="text" /></div>'
-        : '') +
-      '<div class="form-group"><label for="arch-submitter">' +
-      esc(t('subSubmitterLabel')) +
-      '</label><input id="arch-submitter" class="form-input" type="text" placeholder="' +
-      esc(t('subSubmitterPlaceholder')) +
-      '" /></div>' +
-      '<div style="display:flex;justify-content:flex-end;gap:8px;">' +
-      '<button type="button" class="btn" id="fb-cancel-btn">' +
-      esc(t('close')) +
-      '</button><button type="submit" class="btn btn-primary">' +
-      esc(isRelease ? t('archSubmitReleaseBtn') : t('archSubmitNewBtn')) +
-      '</button></div></form>'
+          '<div class="form-group"><label for="cr-pkg">' +
+          esc(t('creatorPkgIdLabel')) +
+          '</label><input id="cr-pkg" class="form-input" type="text" placeholder="my-skills-pack" /></div>' +
+          '<div class="form-group"><label for="cr-ver">' +
+          esc(t('creatorVersionLabel')) +
+          '</label><input id="cr-ver" class="form-input" type="text" value="1.0.0" /></div></div>' +
+          '<div class="form-group"><label for="cr-log">' +
+          esc(t('creatorChangelogLabel')) +
+          '</label><input id="cr-log" class="form-input" type="text" /></div>' +
+          '<div class="modal-foot"><button type="button" class="btn" id="modal-cancel-btn">' +
+          esc(t('close')) +
+          '</button><button type="submit" class="btn btn-primary">' +
+          esc(t('creatorPublishBtn')) +
+          '</button></div></form>'
+      } else if (hasAuth && hasBlobs && !state.creatorUser) {
+        gateBlock =
+          '<div class="notice-box warn">' +
+          '<strong>' +
+          esc(t('creatorRuleBanner')) +
+          '</strong>' +
+          '<div><button type="button" class="btn btn-primary" id="creator-login-btn">' +
+          esc(t('creatorLoginBtn')) +
+          '</button></div></div>'
+      } else {
+        gateBlock = '<div class="notice-box warn"><strong>' + esc(t('creatorLoginNeedTitle')) + '</strong><span>' + esc(t('creatorLoginNeedDesc')) + '</span></div>'
+      }
 
-    var submitFormHtml =
-      '<form id="sub-form">' +
-      '<div class="form-grid-2">' +
-      '<div class="form-group"><label for="sub-url">' +
-      esc(t('subUrlLabel')) +
-      '</label><input id="sub-url" class="form-input" type="url" placeholder="' +
-      esc(t('subUrlPlaceholder')) +
-      '" /></div>' +
-      '<div class="form-group"><label for="sub-branch">' +
-      esc(t('subBranchLabel')) +
-      '</label><input id="sub-branch" class="form-input" type="text" placeholder="' +
-      esc(t('subBranchPlaceholder')) +
-      '" /></div>' +
-      '</div>' +
-      '<div class="form-grid-2">' +
-      '<div class="form-group"><label for="sub-name-en">' +
-      esc(t('subNameEnLabel')) +
-      '</label><input id="sub-name-en" class="form-input" type="text" placeholder="my-awesome-plugin" /></div>' +
-      '<div class="form-group"><label for="sub-name-zh">' +
-      esc(t('subNameZhLabel')) +
-      '</label><input id="sub-name-zh" class="form-input" type="text" /></div>' +
-      '</div>' +
-      '<div class="form-grid-2">' +
-      '<div class="form-group"><label for="sub-dialect">' +
-      esc(t('subDialectLabel')) +
-      '</label><select id="sub-dialect" class="form-input">' +
-      DIALECT_CHOICES.map(function (d) {
-        return '<option value="' + esc(d) + '">' + esc(d) + '</option>'
-      }).join('') +
-      '</select></div>' +
-      '<div class="form-group"><label for="sub-category">' +
-      esc(t('subCategoryLabel')) +
-      '</label><select id="sub-category" class="form-input">' +
-      CAT_KEYS.filter(function (c) {
-        return c !== 'all'
-      })
-        .map(function (c) {
-          return '<option value="' + esc(c) + '">' + esc(dict.catLabels[c]) + '</option>'
-        })
-        .join('') +
-      '</select></div>' +
-      '</div>' +
-      '<div class="form-group"><label>' +
-      esc(t('subCapsLabel')) +
-      '</label><div class="cap-checks">' +
-      CAP_KEYS.map(function (cap) {
-        return '<label class="cap-check"><input type="checkbox" name="sub-cap" value="' + esc(cap) + '" /> ' + esc(dict.capLabels[cap]) + '</label>'
-      }).join('') +
-      '</div></div>' +
-      '<div class="form-group"><label for="sub-summary-en">' +
-      esc(t('subSummaryEnLabel')) +
-      '</label><input id="sub-summary-en" class="form-input" type="text" /></div>' +
-      '<div class="form-group"><label for="sub-summary-zh">' +
-      esc(t('subSummaryZhLabel')) +
-      '</label><input id="sub-summary-zh" class="form-input" type="text" /></div>' +
-      '<div class="form-group"><label for="sub-submitter">' +
-      esc(t('subSubmitterLabel')) +
-      '</label><input id="sub-submitter" class="form-input" type="text" placeholder="' +
-      esc(t('subSubmitterPlaceholder')) +
-      '" /></div>' +
-      '<div style="display:flex;justify-content:flex-end;gap:8px;">' +
-      '<button type="button" class="btn" id="fb-cancel-btn">' +
-      esc(t('close')) +
-      '</button><button type="submit" class="btn btn-primary">' +
-      esc(t('subSubmitBtn')) +
-      '</button></div></form>'
-
-    var feedbackFormHtml =
-      '<form id="fb-form">' +
-      '<div class="form-group"><label for="fb-content">' +
-      esc(t('feedbackContentLabel')) +
-      '</label><textarea id="fb-content" class="form-textarea" placeholder="' +
-      esc(t('feedbackContentPlaceholder')) +
-      '">' +
-      esc(state.feedbackPresetText) +
-      '</textarea></div>' +
-      '<div class="form-group"><label for="fb-contact">' +
-      esc(t('feedbackContactLabel')) +
-      '</label><input id="fb-contact" class="form-input" type="text" placeholder="' +
-      esc(t('feedbackContactPlaceholder')) +
-      '" /></div>' +
-      '<div style="display:flex;justify-content:flex-end;gap:8px;">' +
-      '<button type="button" class="btn" id="fb-cancel-btn">' +
-      esc(t('close')) +
-      '</button><button type="submit" class="btn btn-primary">' +
-      esc(t('feedbackSubmit')) +
-      '</button></div></form>'
+      bodyHtml =
+        '<div class="modal-section">' +
+        '<div class="notice-box">' +
+        esc(t('creatorRuleBanner')) +
+        '</div>' +
+        '<div class="zip-dropzone"><label for="creator-zip-file" style="font-weight:600;">' +
+        esc(t('inspectorLabel')) +
+        '</label><input id="creator-zip-file" type="file" accept=".zip,.tar.gz,.tgz,.tar" /><div id="creator-inspect-out">' +
+        inspectorHtml(state.creatorDraft) +
+        '</div></div>' +
+        gateBlock +
+        '<div class="modal-foot" style="justify-content:space-between;align-items:center;">' +
+        '<button type="button" class="footer-link-btn" id="switch-feedback-btn">' +
+        esc(t('creatorFeedbackLink')) +
+        '</button>' +
+        (hasAuth && hasBlobs && state.creatorUser ? '' : '<button type="button" class="btn" id="modal-cancel-btn">' + esc(t('close')) + '</button>') +
+        '</div></div>'
+    } else {
+      bodyHtml =
+        '<form id="fb-form" class="modal-section">' +
+        '<div class="form-group"><textarea id="fb-content" class="form-textarea" placeholder="' +
+        esc(t('feedbackPh')) +
+        '"></textarea></div>' +
+        '<div class="modal-foot"><button type="button" class="btn" id="modal-cancel-btn">' +
+        esc(t('close')) +
+        '</button><button type="submit" class="btn btn-primary">' +
+        esc(t('feedbackBtn')) +
+        '</button></div></form>'
+    }
 
     modal.innerHTML =
       '<div class="modal-panel">' +
       '<div class="modal-head">' +
       '<div><h2 id="feedback-title">' +
-      esc(t('feedbackTitle')) +
-      '</h2><p style="margin:6px 0 0;color:var(--text-muted);font-size:0.88rem;">' +
-      esc(t('feedbackSubtitle')) +
-      '</p></div>' +
-      '<button type="button" class="modal-close" id="fb-close-btn">' +
+      esc(t(titleKey)) +
+      '</h2>' +
+      (subKey ? '<p class="modal-sub">' + esc(t(subKey)) + '</p>' : '') +
+      '</div><button type="button" class="icon-btn" id="modal-close-btn" aria-label="' +
       esc(t('close')) +
+      '">' +
+      ICONS.close +
       '</button></div>' +
-      '<div class="modal-tabs">' +
-      '<button type="button" class="modal-tab' +
-      (tab === 'archive' ? ' active' : '') +
-      '" id="tab-submit-archive">' +
-      esc(t('tabSubmitArchive')) +
-      '</button>' +
-      '<button type="button" class="modal-tab' +
-      (tab === 'git' || tab === 'submit' ? ' active' : '') +
-      '" id="tab-submit-repo">' +
-      esc(t('tabSubmitRepo')) +
-      '</button>' +
-      '<button type="button" class="modal-tab' +
-      (tab === 'feedback' ? ' active' : '') +
-      '" id="tab-feedback">' +
-      esc(t('tabFeedback')) +
-      '</button>' +
-      '</div>' +
-      (tab === 'feedback' ? feedbackFormHtml : tab === 'git' || tab === 'submit' ? submitFormHtml : archiveFormHtml) +
+      bodyHtml +
       '</div>'
 
     modal.classList.add('open')
-    document.getElementById('fb-close-btn').addEventListener('click', closeFeedback)
-    document.getElementById('fb-cancel-btn').addEventListener('click', closeFeedback)
-    document.getElementById('tab-submit-archive').addEventListener('click', function () {
-      state.modalTab = 'archive'
-      renderFeedbackModal()
-    })
-    document.getElementById('tab-submit-repo').addEventListener('click', function () {
-      state.modalTab = 'git'
-      renderFeedbackModal()
-    })
-    document.getElementById('tab-feedback').addEventListener('click', function () {
-      state.modalTab = 'feedback'
-      renderFeedbackModal()
-    })
+    document.getElementById('modal-close-btn').addEventListener('click', closeModal)
+    var cancelBtn = document.getElementById('modal-cancel-btn')
+    if (cancelBtn) cancelBtn.addEventListener('click', closeModal)
 
-    if (tab === 'archive') {
-      modal.querySelectorAll('input[name="arch-mode"]').forEach(function (radio) {
-        radio.addEventListener('change', function () {
-          state.archDraft.mode = radio.value
-          renderFeedbackModal()
-        })
-      })
-      var archTargetSel = document.getElementById('arch-target')
-      if (archTargetSel) {
-        archTargetSel.addEventListener('change', function () {
-          state.archDraft.targetId = archTargetSel.value
-        })
-      }
-      var archCustomEl = document.getElementById('arch-custom-target')
-      if (archCustomEl) {
-        archCustomEl.addEventListener('input', function () {
-          state.archDraft.customTargetId = archCustomEl.value
-        })
-      }
-      ;[
-        ['arch-url', 'url'],
-        ['arch-version', 'version'],
-        ['arch-sha256', 'sha256'],
-        ['arch-changelog', 'changelog']
-      ].forEach(function (pair) {
-        var el = document.getElementById(pair[0])
-        if (el) {
-          el.addEventListener('input', function () {
-            state.archDraft[pair[1]] = el.value
-          })
-        }
-      })
-      var archFileEl = document.getElementById('arch-file')
-      if (archFileEl) {
-        archFileEl.addEventListener('change', function () {
-          var picked = archFileEl.files && archFileEl.files[0]
-          if (!picked) return
-          state.archDraft.file = picked
-          state.archDraft.inspectError = ''
-          var statusEl = document.getElementById('arch-inspect-status')
-          if (statusEl) statusEl.innerHTML = '<div class="zip-inspect-box">' + esc(t('archInspectPending')) + '</div>'
-          inspectArchiveFile(picked)
-            .then(function (res) {
-              state.archDraft.inspection = res
-              state.archDraft.inspectError = ''
-              if (res.sha256) state.archDraft.sha256 = res.sha256
-              var shaInput = document.getElementById('arch-sha256')
-              if (shaInput && res.sha256) shaInput.value = res.sha256
-              var dialectInput = document.getElementById('arch-dialect')
-              if (dialectInput && res.dialect && res.dialect !== 'auto') dialectInput.value = res.dialect
-              modal.querySelectorAll('input[name="arch-cap"]').forEach(function (cb) {
-                if (res.capabilities && res.capabilities[cb.value] > 0) cb.checked = true
-              })
-              var nameInput = document.getElementById('arch-name-en')
-              if (nameInput && !nameInput.value.trim()) {
-                nameInput.value = picked.name.replace(/\.(zip|tar\.gz|tgz|tar)$/i, '')
-              }
-              if (statusEl) statusEl.innerHTML = archiveInspectionStatusHtml(state.archDraft)
-            })
-            .catch(function (err) {
-              state.archDraft.inspection = null
-              state.archDraft.inspectError = t('archInspectFail', { err: err && err.message ? err.message : String(err) })
-              if (statusEl) statusEl.innerHTML = archiveInspectionStatusHtml(state.archDraft)
-            })
-        })
-      }
-
-      document.getElementById('arch-form').addEventListener('submit', function (ev) {
+    if (tab === 'recommend') {
+      document.getElementById('rec-form').addEventListener('submit', function (ev) {
         ev.preventDefault()
-        var mode = state.archDraft.mode === 'release' ? 'release' : 'new'
-        var version = validateVersionStr(document.getElementById('arch-version').value)
-        if (!version) {
-          showToast(t('archInvalidVersion'))
-          return
-        }
-        var rawSha = document.getElementById('arch-sha256').value
-        var sha256 = validateSha256Hex(rawSha)
-        if (sha256 === null) {
-          showToast(t('archInvalidSha256'))
-          return
-        }
-        var changelog = (document.getElementById('arch-changelog').value || '').trim()
-        var submitter = (document.getElementById('arch-submitter').value || '').trim() || 'community'
-        var targetId = mode === 'release' ? ((archTargetSel && archTargetSel.value) || (archCustomEl && archCustomEl.value) || '').trim() : ''
-        if (mode === 'release' && !targetId) {
-          showToast(t('archMissingTarget'))
-          return
-        }
-
-        var nameEn = ''
-        var nameZh = ''
-        var sumEn = ''
-        var sumZh = ''
-        var dialect = 'auto'
-        var category = 'coding'
-        var caps = []
-        if (mode === 'new') {
-          nameEn = (document.getElementById('arch-name-en').value || '').trim()
-          nameZh = (document.getElementById('arch-name-zh').value || '').trim()
-          sumEn = (document.getElementById('arch-summary-en').value || '').trim()
-          sumZh = (document.getElementById('arch-summary-zh').value || '').trim()
-          if (!nameEn || !sumEn) {
-            showToast(t('archMissingRequired'))
-            return
-          }
-          dialect = document.getElementById('arch-dialect').value || 'auto'
-          category = document.getElementById('arch-category').value || 'coding'
-          modal.querySelectorAll('input[name="arch-cap"]:checked').forEach(function (box) {
-            caps.push(box.value)
-          })
-        }
-
-        var pkgId =
-          mode === 'release'
-            ? targetId
-            : nameEn
-                .toLowerCase()
-                .replace(/[^a-z0-9-]+/g, '-')
-                .replace(/^-+|-+$/g, '')
-                .slice(0, 48) || 'archive-plugin'
-
-        var rawUrlVal = (document.getElementById('arch-url').value || '').trim()
-        var uploadStep
-        if (!rawUrlVal && hasToolBayBlobs() && state.archDraft.file) {
-          uploadStep = Promise.resolve(
-            window.ToolBay.blobs.upload(state.archDraft.file, {
-              packageId: pkgId,
-              version: version,
-              changelog: changelog
-            })
-          ).then(function (uploaded) {
-            return {
-              url: uploaded.url,
-              sha256: uploaded.sha256 || sha256
-            }
-          })
-        } else {
-          var validArchiveUrl = validateHttpsArchive(rawUrlVal)
-          if (!validArchiveUrl) {
-            showToast(t('archInvalidUrl'))
-            return
-          }
-          uploadStep = Promise.resolve({ url: validArchiveUrl, sha256: sha256 })
-        }
-
-        uploadStep
-          .then(function (resolved) {
-            var canon = canonicalGitUrl(resolved.url)
-            var matchedEntry = entries.find(function (e) {
-              return e.id === pkgId
-            })
-            var dupVersionCatalog =
-              matchedEntry &&
-              Array.isArray(matchedEntry.versions) &&
-              matchedEntry.versions.some(function (v) {
-                return v.version === version
-              })
-            var dupVersionSub = (state.communitySubmissions || []).find(function (s) {
-              return (s.packageId === pkgId && s.version === version) || s.canonicalUrl === canon
-            })
-            if (dupVersionCatalog || dupVersionSub) {
-              showToast(t('archDupVersion', { version: version }))
-              return
-            }
-
-            var payload = {
-              submissionType: mode === 'release' ? 'archive_release' : 'archive_new',
-              sourceKind: 'archive',
-              packageId: pkgId,
-              version: version,
-              changelog: changelog,
-              archiveUrl: resolved.url,
-              repoUrl: resolved.url,
-              canonicalUrl: canon,
-              sha256: resolved.sha256 || '',
-              dialect: mode === 'new' ? dialect : (matchedEntry && matchedEntry.dialect) || 'auto',
-              category: mode === 'new' ? category : (matchedEntry && matchedEntry.categories && matchedEntry.categories[0]) || 'coding',
-              capabilities: caps,
-              nameEn: mode === 'new' ? nameEn : (matchedEntry && matchedEntry.name) || pkgId,
-              nameZh: mode === 'new' ? nameZh || nameEn : (matchedEntry && matchedEntry.name) || pkgId,
-              summaryEn: mode === 'new' ? sumEn : changelog || 'Archive release v' + version,
-              summaryZh: mode === 'new' ? sumZh || sumEn : changelog || '压缩包版本更新 v' + version,
-              submitter: submitter,
-              status: 'pending',
-              submittedAt: new Date().toISOString()
-            }
-
-            safeTrack('submit_archive', { mode: mode, dialect: payload.dialect })
-            if (typeof window !== 'undefined' && window.ToolBay && typeof window.ToolBay.table === 'function') {
-              return Promise.resolve(window.ToolBay.table('submissions').add(payload))
-                .then(function () {
-                  showToast(mode === 'release' ? t('archSuccessRelease', { version: version }) : t('archSuccessNew'))
-                  closeFeedback()
-                  loadCommunitySubmissions()
-                })
-                .catch(function () {
-                  return copyText(JSON.stringify(payload, null, 2)).then(function () {
-                    showToast(t('subOffline'))
-                    closeFeedback()
-                  })
-                })
-            }
-            return copyText(JSON.stringify(payload, null, 2)).then(function () {
-              showToast(t('subOffline'))
-              closeFeedback()
-            })
-          })
-          .catch(function (err) {
-            showToast(t('archUploadFail', { err: err && err.message ? err.message : String(err) }))
-          })
-      })
-    } else if (tab === 'git' || tab === 'submit') {
-      document.getElementById('sub-form').addEventListener('submit', function (ev) {
-        ev.preventDefault()
-        var validUrl = validateHttpsRepo(document.getElementById('sub-url').value)
+        var validUrl = validateHttpsUrl(document.getElementById('rec-url').value)
         if (!validUrl) {
-          showToast(t('subInvalidUrl'))
+          showToast(t('recInvalidUrl'))
           return
         }
-        var nameEn = (document.getElementById('sub-name-en').value || '').trim()
-        var nameZh = (document.getElementById('sub-name-zh').value || '').trim()
-        var sumEn = (document.getElementById('sub-summary-en').value || '').trim()
-        var sumZh = (document.getElementById('sub-summary-zh').value || '').trim()
-        if (!nameEn || !sumEn) {
-          showToast(t('subMissingRequired'))
+        var reason = (document.getElementById('rec-reason').value || '').trim()
+        if (!reason) {
+          showToast(t('recMissingReason'))
           return
         }
-        var canon = canonicalGitUrl(validUrl)
-        var dupCatalog = entries.find(function (e) {
-          return canonicalGitUrl(e.sourceUrl || e.repoUrl) === canon
+        var canon = canonicalUrl(validUrl)
+        var dup = entries.find(function (e) {
+          return canonicalUrl(e.sourceUrl || e.repoUrl) === canon
         })
-        if (dupCatalog) {
-          showToast(t('subDuplicate', { name: dupCatalog.name }))
+        if (dup) {
+          showToast(t('recDupToast', { name: dup.name }))
           return
         }
-        var dupSub = (state.communitySubmissions || []).find(function (s) {
-          return s.canonicalUrl === canon
-        })
-        if (dupSub) {
-          showToast(t('subDuplicate', { name: pickText(dupSub.name, state.locale, validUrl) }))
-          return
-        }
-
-        var caps = []
-        modal.querySelectorAll('input[name="sub-cap"]:checked').forEach(function (box) {
-          caps.push(box.value)
-        })
-        var parsedUrl = new URL(validUrl)
-        var segs = parsedUrl.pathname.split('/').filter(Boolean)
         var payload = {
+          submissionType: 'recommend',
           repoUrl: validUrl,
           canonicalUrl: canon,
-          owner: segs[0] || '',
-          repo: (segs[1] || '').replace(/\.git$/i, ''),
-          branch: (document.getElementById('sub-branch').value || '').trim(),
-          dialect: document.getElementById('sub-dialect').value || 'auto',
-          category: document.getElementById('sub-category').value || 'coding',
-          capabilities: caps,
-          nameZh: nameZh || nameEn,
-          nameEn: nameEn,
-          summaryZh: sumZh || sumEn,
-          summaryEn: sumEn,
-          submitter: (document.getElementById('sub-submitter').value || '').trim() || 'community',
+          reason: reason,
+          submitter: (document.getElementById('rec-contact').value || '').trim() || 'community',
           status: 'pending',
           submittedAt: new Date().toISOString()
         }
-
-        safeTrack('submit_plugin', { dialect: payload.dialect, category: payload.category })
+        safeTrack('submit_plugin', { mode: 'recommend' })
         if (typeof window !== 'undefined' && window.ToolBay && typeof window.ToolBay.table === 'function') {
           Promise.resolve(window.ToolBay.table('submissions').add(payload))
             .then(function () {
-              showToast(t('subSuccess'))
-              closeFeedback()
-              loadCommunitySubmissions()
+              showToast(t('recSuccess'))
+              closeModal()
             })
             .catch(function () {
               copyText(JSON.stringify(payload, null, 2)).then(function () {
-                showToast(t('subOffline'))
-                closeFeedback()
+                showToast(t('recOffline'))
+                closeModal()
               })
             })
         } else {
           copyText(JSON.stringify(payload, null, 2)).then(function () {
-            showToast(t('subOffline'))
-            closeFeedback()
+            showToast(t('recOffline'))
+            closeModal()
           })
         }
       })
+    } else if (tab === 'creator') {
+      var swFb = document.getElementById('switch-feedback-btn')
+      if (swFb)
+        swFb.addEventListener('click', function () {
+          openModal('feedback')
+        })
+
+      var loginBtn = document.getElementById('creator-login-btn')
+      if (loginBtn && window.ToolBay && window.ToolBay.auth && typeof window.ToolBay.auth.login === 'function') {
+        loginBtn.addEventListener('click', function () {
+          Promise.resolve(window.ToolBay.auth.login()).then(function () {
+            state.creatorAuthChecked = false
+            openModal('creator')
+          })
+        })
+      }
+
+      var fileEl = document.getElementById('creator-zip-file')
+      if (fileEl) {
+        fileEl.addEventListener('change', function () {
+          var picked = fileEl.files && fileEl.files[0]
+          if (!picked) return
+          state.creatorDraft.file = picked
+          state.creatorDraft.inspectError = ''
+          inspectArchiveFile(picked)
+            .then(function (res) {
+              state.creatorDraft.inspection = res
+              state.creatorDraft.inspectError = ''
+              var out = document.getElementById('creator-inspect-out')
+              if (out) out.innerHTML = inspectorHtml(state.creatorDraft)
+            })
+            .catch(function (err) {
+              state.creatorDraft.inspection = null
+              state.creatorDraft.inspectError = t('inspectorFail', { err: err && err.message ? err.message : String(err) })
+              var out = document.getElementById('creator-inspect-out')
+              if (out) out.innerHTML = inspectorHtml(state.creatorDraft)
+            })
+        })
+      }
+
+      var upForm = document.getElementById('creator-upload-form')
+      if (upForm) {
+        upForm.addEventListener('submit', function (ev) {
+          ev.preventDefault()
+          var pkgId = (document.getElementById('cr-pkg').value || '').trim().toLowerCase()
+          var ver = validateVersionStr(document.getElementById('cr-ver').value)
+          var log = (document.getElementById('cr-log').value || '').trim()
+          if (!pkgId || !ver || !state.creatorDraft.file) return
+          Promise.resolve(window.ToolBay.blobs.upload(state.creatorDraft.file, { packageId: pkgId, version: ver, changelog: log }))
+            .then(function (rel) {
+              return window.ToolBay.table('submissions').add({
+                submissionType: 'archive_release',
+                sourceKind: 'archive',
+                packageId: pkgId,
+                version: ver,
+                archiveUrl: rel.url,
+                sha256: rel.sha256 || (state.creatorDraft.inspection && state.creatorDraft.inspection.sha256) || '',
+                changelog: log,
+                status: 'pending',
+                submittedAt: new Date().toISOString()
+              })
+            })
+            .then(function () {
+              showToast(t('creatorPublishSuccess', { version: ver }))
+              closeModal()
+            })
+        })
+      }
     } else {
       document.getElementById('fb-form').addEventListener('submit', function (ev) {
         ev.preventDefault()
         var content = (document.getElementById('fb-content').value || '').trim()
-        var contact = (document.getElementById('fb-contact').value || '').trim()
         if (!content) {
           showToast(t('feedbackEmpty'))
           return
         }
         if (typeof window !== 'undefined' && window.ToolBay && typeof window.ToolBay.feedback === 'function') {
-          Promise.resolve(window.ToolBay.feedback({ kind: 'idea', content: content, contact: contact || undefined }))
-            .then(function () {
-              showToast(t('feedbackSuccess'))
-              closeFeedback()
-            })
-            .catch(function () {
-              copyText(content + (contact ? '\nContact: ' + contact : '')).then(function () {
-                showToast(t('feedbackOffline'))
-                closeFeedback()
-              })
-            })
+          Promise.resolve(window.ToolBay.feedback({ kind: 'idea', content: content })).then(function () {
+            showToast(t('feedbackSuccess'))
+            closeModal()
+          })
         } else {
-          copyText(content + (contact ? '\nContact: ' + contact : '')).then(function () {
-            showToast(t('feedbackOffline'))
-            closeFeedback()
+          copyText(content).then(function () {
+            showToast(t('copiedToast'))
+            closeModal()
           })
         }
       })
@@ -2740,17 +1821,16 @@
     var detailModal = document.getElementById('detail-modal')
     if (ev.target === detailModal) closeDetail()
     var fbModal = document.getElementById('feedback-modal')
-    if (ev.target === fbModal) closeFeedback()
+    if (ev.target === fbModal) closeModal()
   })
 
   document.addEventListener('keydown', function (ev) {
     if (ev.key === 'Escape') {
-      if (state.feedbackOpen) closeFeedback()
+      if (state.modalOpen) closeModal()
       else if (state.selectedId) closeDetail()
     }
   })
 
   renderApp()
   loadLiveCatalogFromKv()
-  loadCommunitySubmissions()
 })()
