@@ -1,6 +1,7 @@
 import { createElement as h, useEffect, useState, type ReactNode } from 'react'
 import type { Translate } from '../i18n.js'
-import { fetchModelCatalog } from '../api.js'
+import { fetchExtensionPresetCatalog, fetchModelCatalog } from '../api.js'
+import type { ExtensionPresetCatalogEntry } from '../../../market-contracts/src/contracts/extension-presets.js'
 import type { ModelCatalogPayload } from '../../../market-contracts/src/contracts/market.js'
 import formCss from './form.module.css'
 import { readRoleFields, updateFrontmatter, updateRoleExtensionPreset, updateRoleReasoning } from './frontmatter.js'
@@ -26,6 +27,7 @@ function RoleFields(props: { text: string; onChange: (text: string) => void; t: 
   const [revision, setRevision] = useState(0)
   const [reasoning, setReasoning] = useState<{ route: string; value: ModelCatalogPayload['reasoning'] }>()
   const [effortError, setEffortError] = useState<string>()
+  const [presets, setPresets] = useState<ExtensionPresetCatalogEntry[]>([])
   const qualified = providers.filter(entry => fields.model.startsWith(`${entry.id}/`)).sort((a, b) => b.id.length - a.id.length)[0]
   const provider = fields.provider || qualified?.id || ''
   const model = !fields.provider && qualified ? fields.model.slice(qualified.id.length + 1) : fields.model === 'inherit' ? '' : fields.model
@@ -48,6 +50,13 @@ function RoleFields(props: { text: string; onChange: (text: string) => void; t: 
       })
       .catch(() => {
         if (!controller.signal.aborted) setProviderError(true)
+      })
+    void fetchExtensionPresetCatalog(controller.signal)
+      .then(data => {
+        if (!controller.signal.aborted) setPresets(data.presets)
+      })
+      .catch(() => {
+        // Optional directory: inherit/none and any saved value remain selectable.
       })
     return () => controller.abort()
   }, [revision])
@@ -152,19 +161,34 @@ function RoleFields(props: { text: string; onChange: (text: string) => void; t: 
         )
       )
     ),
-    h(
-      'label',
-      { className: formCss.field },
-      h('span', null, t('personaExtensionPreset')),
-      h('input', {
-        type: 'text',
-        'aria-label': t('personaExtensionPreset'),
-        value: fields.extensionPreset,
-        placeholder: t('personaExtensionPresetPlaceholder'),
-        disabled: props.disabled,
-        onChange: (event: { target: HTMLInputElement }) => props.onChange(updateRoleExtensionPreset(props.text, event.target.value))
+    (() => {
+      const nameCounts = new Map<string, number>()
+      for (const preset of presets) nameCounts.set(preset.name, (nameCounts.get(preset.name) ?? 0) + 1)
+      const options = presets.map(preset => {
+        const value = (nameCounts.get(preset.name) ?? 0) > 1 ? preset.id : preset.name
+        const scopeLabel = preset.scope === 'user' ? t('personaExtensionPresetScopeUser') : t('personaExtensionPresetScopeWorkspace')
+        return { key: `${preset.scope}:${preset.id}`, value, label: `${preset.name} (${scopeLabel} · ${preset.enabledCount})` }
       })
-    ),
+      const savedKnown = fields.extensionPreset === '' || fields.extensionPreset === 'none' || options.some(o => o.value === fields.extensionPreset)
+      return h(
+        'label',
+        { className: formCss.field },
+        h('span', null, t('personaExtensionPreset')),
+        h(
+          'select',
+          {
+            'aria-label': t('personaExtensionPreset'),
+            value: fields.extensionPreset,
+            disabled: props.disabled,
+            onChange: (event: { target: HTMLSelectElement }) => props.onChange(updateRoleExtensionPreset(props.text, event.target.value))
+          },
+          h('option', { value: '' }, t('personaExtensionPresetInherit')),
+          h('option', { value: 'none' }, t('personaExtensionPresetNone')),
+          !savedKnown ? h('option', { value: fields.extensionPreset }, `${fields.extensionPreset} (${t('personaEffortSaved')})`) : null,
+          options.map(option => h('option', { key: option.key, value: option.value }, option.label))
+        )
+      )
+    })(),
     providerError || modelError || effortError === route
       ? h(
           'div',

@@ -13,6 +13,19 @@ test('installs the seeded suite, lists its skill, then uninstalls it', async ({ 
   const card = market.cards.filter({ hasText: 'demo-suite' })
   await expect(card).toHaveCount(1)
 
+  if ((await card.getAttribute('data-resource-state')) === 'active') {
+    await card.locator('[data-card-open]').click()
+    const detail = market.page.getByRole('dialog', { name: 'demo-suite' })
+    await expect(detail).toBeVisible()
+    await detail.getByRole('button', { name: 'Uninstall', exact: true }).click()
+    const risk = market.page.getByRole('dialog', { name: 'Uninstall suite' })
+    await expect(risk).toBeVisible()
+    await risk.getByRole('checkbox').check()
+    await risk.getByRole('button', { name: 'Delete', exact: true }).click()
+    await expect(risk).toBeHidden()
+    await expect(card).toHaveAttribute('data-resource-state', 'absent')
+  }
+
   await test.step('install from the card after confirming the surfaces', async () => {
     await card.getByRole('button', { name: 'Install', exact: true }).click()
     const confirm = market.page.getByRole('dialog', { name: 'Confirm install' })

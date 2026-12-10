@@ -340,6 +340,7 @@ function SessionEntry({ sessionId, t, renderDetail, observer, useProjection }: E
   // would be a wait the other composer chips never ask for.
   const label = face === undefined ? (error === '' ? undefined : t('epLoadFailed')) : (face.presetName ?? t('epGlobal'))
   const name = label === undefined ? t('epTitle') : label + (face?.modified === true ? ' · ' + t('epModified') : '')
+  const accessibleName = label === undefined ? t('epTitle') : t('epTitle') + ' · ' + name
   const savedDirty = dirty && !libraryDraft
   const duplicate = data?.library.presets.some(p => p.name === newName.trim() && (naming !== 'rename' || p.id !== editing)) === true
   const editableClipboard = (target: EventTarget | null) => target instanceof HTMLElement && !!target.closest('input, textarea, select, [contenteditable="true"]')
@@ -354,12 +355,12 @@ function SessionEntry({ sessionId, t, renderDetail, observer, useProjection }: E
         selection="check"
         selectedId={unready || face?.modified === true ? undefined : (face?.presetId ?? 'global')}
         anchor={
-          <Tooltip label={label === undefined ? t('epTitle') : t('epTitle') + ' · ' + name} side="top">
+          <Tooltip label={accessibleName} side="top">
             <span>
               <button
                 type="button"
                 className={entryCss.entryTrigger}
-                aria-label={name}
+                aria-label={accessibleName}
                 aria-haspopup="menu"
                 aria-expanded={menu}
                 disabled={manager}

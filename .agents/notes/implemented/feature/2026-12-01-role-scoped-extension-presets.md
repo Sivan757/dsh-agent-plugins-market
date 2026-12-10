@@ -12,9 +12,9 @@ Reuse the existing workspace Extension Preset model instead of introducing a thi
 
 - Role card frontmatter accepts `extension_preset` (and camelCase alias `extensionPreset`, rejecting conflicts). Omitted keeps parent inheritance.
 - The reserved value `none` resolves to a frozen empty selection (`{ presetId: null, enabledIds: [], frozen: true }`) with zero managed extensions.
-- Any other value resolves against the calling workspace's `ExtensionPresetStore` by exact preset ID first, then by unique exact preset name. Missing, ambiguous, or unavailable presets fail closed before spawning the child so a role never silently inherits wider parent capabilities.
+- Any other value resolves through a two-layer lookup in `ExtensionPresetStore`: the calling workspace library first, then the user-global library (`extension-presets/user.json`), matching by exact preset ID first and unique exact preset name second. Missing, ambiguous, or unavailable presets fail closed before spawning the child so a role never silently inherits wider parent capabilities.
 - `ExtensionRuntime` exposes `resolveRolePreset` and `reserveChildSelection`. `executeAgentRole` resolves and reserves the selection under the minted `childId` before starting the child, and `ExtensionRuntime.initialSelection` consumes that reservation before falling back to `inheritedSelection`. Because `ExtensionSessionState` persists the initial selection as the child's revision 1, resume and fork preserve the role's scope automatically, and `applySelection` stages on-demand MCP/LSP mounts for that child without widening the parent session.
-- The role editor (`RoleMetadataFields`) and detail panel (`UserEntryDetail`) expose `extension_preset` with paired zh/en strings.
+- `GET /api/agent-plugins/extension-presets/catalog` exposes a sessionless directory of saved user-global and workspace presets so the role editor (`RoleMetadataFields`) renders a structured dropdown (with `Inherit session`, `none`, saved presets, and fallback preservation for unknown saved values), while `UserEntryDetail` displays the bound preset with paired zh/en strings.
 
 ## Alternatives considered
 

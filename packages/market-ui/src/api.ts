@@ -9,7 +9,13 @@ import {
   type UserPanelEntryWire,
   type UserPanelKind
 } from '../../market-contracts/src/contracts/market.js'
-import { EXTENSION_ROUTES, type ExtensionHookRunInput, type ExtensionHookRunResult, type ExtensionHooksOverview } from '../../market-contracts/src/contracts/extension-presets.js'
+import {
+  EXTENSION_ROUTES,
+  type ExtensionHookRunInput,
+  type ExtensionHookRunResult,
+  type ExtensionHooksOverview,
+  type ExtensionPresetCatalogPayload
+} from '../../market-contracts/src/contracts/extension-presets.js'
 import { documentRoute, MARKET_API_PREFIX, suiteRoute } from '../../market-contracts/src/contracts/market.js'
 import type {
   McpBackendInfo,
@@ -239,6 +245,11 @@ export async function fetchSuiteDetail(sourceId: string, suiteId: string, sessio
 
 export async function fetchMcpStatus(sessionId?: string): Promise<McpStatusPayload> {
   return withBusyOperation(() => getJson<McpStatusPayload>(sessionRoute(MARKET_ROUTES.mcpStatus, sessionId), 'MCP status failed'), { blocking: false })
+}
+
+/** Sessionless directory of saved extension presets for the agent-role editor. */
+export async function fetchExtensionPresetCatalog(signal?: AbortSignal): Promise<ExtensionPresetCatalogPayload> {
+  return getJson<ExtensionPresetCatalogPayload>(EXTENSION_ROUTES.presetCatalog, 'extension preset catalog failed', { ...(signal === undefined ? {} : { signal }) })
 }
 
 /** The settings Hooks tab: the configured hook declarations, sessionless. */
