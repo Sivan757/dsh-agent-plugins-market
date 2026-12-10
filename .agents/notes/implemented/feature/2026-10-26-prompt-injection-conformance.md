@@ -40,7 +40,7 @@ Applied:
 - The two delegation tool descriptions read as a purpose line, then `-` bullets, then an optional `## Writing the prompt` section.
 - `project-runtime.ts` no longer exports `mountSuiteInstructions`. Two producers registered one section name with different shapes, so the assembled prompt depended on mount order. The real path is `suiteInstructions` plus `agentInstructionSection`, and the Kimi test drives it.
 
-## Why not the alternatives
+## Alternatives considered
 
 - **Frame everything, including steering.** Rejected: the harness recorded a transcript where a model read a labeled `<steering>` note as third-party metadata and refused it. That is the exact failure mode, and it is why the surface-level envelope was deleted upstream.
 - **Frame the system prompt section too.** Rejected by R7. The section is already system weight, so a frame adds weight to weight and gains nothing that a heading does not.

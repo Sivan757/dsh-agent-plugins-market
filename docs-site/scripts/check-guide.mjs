@@ -2,10 +2,9 @@
 /**
  * Verify the guide under `docs/user/` is complete, bilingual and in sync.
  *
- * A page renders on the site only when five lists agree with the files: the
- * file itself, `GUIDES` and `SECTIONS` in `.vitepress/guide.ts`, the
- * `rewrites` map and the `sidebar` in `.vitepress/config.mts`. A sixth names
- * the same pages on GitHub, in the `docs/AGENTS.md` tree table. A file missing
+ * A page renders on the site only when the five owners agree with the files: the
+ * file itself, `GUIDES` and `SECTIONS` in `.vitepress/guide.ts`, and the
+ * `rewrites` map and `sidebar` in `.vitepress/config.mts`. A file missing
  * from any one of them renders nowhere, or ships as a file nobody can reach,
  * and reports nothing: both are silent in review, so this reads every owner.
  *
@@ -27,7 +26,6 @@ const REPO = resolve(SITE, '..')
 const GUIDE_DIR = join(REPO, 'docs', 'user')
 const LIBRARY = join(SITE, '.vitepress', 'guide.ts')
 const CONFIG = join(SITE, '.vitepress', 'config.mts')
-const DOC_STANDARD = join(REPO, 'docs', 'AGENTS.md')
 const COPY_DIR = join(SITE, 'guide')
 
 /** Page names the library declares, read from its `GUIDES` array. */
@@ -62,14 +60,6 @@ function sidebarPages() {
   return [...block[1].matchAll(/link: '\/docs(?:\/zh)?\/([a-z0-9-]+)'/g)].map(m => m[1])
 }
 
-/** Page names the documentation tree announces, from the user/ row of its table. */
-function standardPages() {
-  const source = readFileSync(DOC_STANDARD, 'utf8')
-  const row = source.match(/^\| `user\/` \|.*$/m)
-  if (row === null) throw new Error('check-guide: no user/ row in ' + DOC_STANDARD)
-  return [...row[0].matchAll(/\]\(user\/([a-z0-9-]+)\.md\)/g)].map(m => m[1])
-}
-
 const problems = []
 
 const files = statSync(GUIDE_DIR, { throwIfNoEntry: false })?.isDirectory() ? readdirSync(GUIDE_DIR).filter(name => name.endsWith('.md')) : []
@@ -97,8 +87,7 @@ const shipped = files
   .sort()
 for (const [owner, named] of [
   ['the rewrites map in .vitepress/config.mts', rewritePages()],
-  ['the sidebar in .vitepress/config.mts', sidebarPages()],
-  ['the user/ row in docs/AGENTS.md', standardPages()]
+  ['the sidebar in .vitepress/config.mts', sidebarPages()]
 ]) {
   const declared = new Set(named)
   for (const page of shipped) {

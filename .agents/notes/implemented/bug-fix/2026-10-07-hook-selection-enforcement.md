@@ -28,7 +28,7 @@ A visible Hook switch controls execution without changing the host. Declaration 
 
 The route-level regression preserves an installed-suite positive case and tests the user-Hook negative case. Runtime tests cover matcher groups and out-of-range identifiers.
 
-[The isolated acceptance report](../../../../docs/reference/version-repair-2026-10-07.md) records browser selection, actual shell markers and restart evidence.
+The isolated acceptance report (`docs/reference/version-repair-2026-10-07.md`) records browser selection, actual shell markers and restart evidence.
 
 ## Related
 

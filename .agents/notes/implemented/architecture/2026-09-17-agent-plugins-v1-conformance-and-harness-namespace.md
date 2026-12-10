@@ -1,4 +1,10 @@
-# 2026-09-17 — Agent Plugins v1 conformance and the com.deepseek.harness namespace
+# Agent Note: Agent Plugins v1 conformance and the com.deepseek.harness namespace
+
+Status: implemented
+
+## Problem
+
+Supporting `agent-plugin-v1` alongside legacy root-directory component layouts risked silently accepting non-standard files and diverging from the published specification and schemas.
 
 ## Decision
 

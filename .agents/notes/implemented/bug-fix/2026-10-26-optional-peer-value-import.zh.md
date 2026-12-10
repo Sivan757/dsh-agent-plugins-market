@@ -47,7 +47,7 @@ Status: implemented
 16. @deepseek-ai/schemastery              dependency（非宿主包）
 ```
 
-`@deepseek-ai/dsh-session-query` 已不在其中。其余每个说明符都有声明，其中每一个 peer 都是安装包供给的包，这正是[插件开发规范](../../../../docs/reference/dsh-plugin-development-standard.md) §2.1 所述的供给划分。
+`@deepseek-ai/dsh-session-query` 已不在其中。其余每个说明符都有声明，其中每一个 peer 都是安装包供给的包，这正是 `scripts/check-host-alignment.mjs` 强制检查的供给划分。
 
 ## Alternatives considered
 

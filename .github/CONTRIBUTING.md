@@ -65,14 +65,14 @@ pnpm install --frozen-lockfile
 
 - `index.ts` — the published entry point; it re-exports the bundle package / 发布入口，转发到 bundle 包
 - `packages/` — the eight private workspace packages behind that one published artifact, mapped in [AGENTS.md](../AGENTS.md) / 唯一发布产物背后的八个私有工作区包，对应关系见 [AGENTS.md](../AGENTS.md)
-- `tests/` — Vitest tests and discovery fixtures / Vitest 测试与发现 fixture
-- `docs/` — user guides, reference material, and developer structure and decisions; placement rules live in [docs/AGENTS.md](../docs/AGENTS.md) / 用户指南、参考资料与开发者结构与决策；归属规则见 [docs/AGENTS.md](../docs/AGENTS.md)
+- `e2e/` — Playwright Web UI suite and discovery fixtures / Playwright Web UI 测试与发现 fixture
+- `docs/` — user guides, reference ledgers, and architecture decisions / 用户指南、参考账本与架构决策
 - `docs-site/` — VitePress documentation website / VitePress 文档网站
 - `.github/` — issue forms, pull request templates, ownership, and automation / issue 表单、PR 模板、代码所有者与自动化
 
-The domain glossary in [CONTEXT.md](../CONTEXT.md) and the staged architecture plan in [`docs/developer/design/engineering-refactor-plan.md`](../docs/developer/design/engineering-refactor-plan.md) describe the project vocabulary and module boundaries.
+The dependency-boundary graph in [.dependency-cruiser.cjs](../.dependency-cruiser.cjs) and [AGENTS.md](../AGENTS.md) enforce package layout and module boundaries.
 
-[CONTEXT.md](../CONTEXT.md) 中的领域词汇表，以及 [`docs/developer/design/engineering-refactor-plan.md`](../docs/developer/design/engineering-refactor-plan.md) 中的分阶段架构计划，说明了项目术语和模块边界。
+[.dependency-cruiser.cjs](../.dependency-cruiser.cjs) 中的依赖边界图与 [AGENTS.md](../AGENTS.md) 约束了包布局和模块边界。
 
 ## Quality gates / 质量门禁
 

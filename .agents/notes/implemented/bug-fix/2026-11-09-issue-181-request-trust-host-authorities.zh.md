@@ -46,4 +46,4 @@ Origin 比对按 plain HTTP 解析两侧、对 scheme 视而不见：携带同�
 
 ## Related
 
-提出这一对齐要求的 scratch 审计：[安全审计](../../../../docs/scratch/audit/security.md)。被镜像的宿主闸门：harness checkout 的 `packages/client/connection/src/api-request-trust.ts`。
+提出这一对齐要求的 scratch 审计：安全审计 (`docs/scratch/audit/security.md`)。被镜像的宿主闸门：harness checkout 的 `packages/client/connection/src/api-request-trust.ts`。

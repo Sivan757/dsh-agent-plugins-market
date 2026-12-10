@@ -4,7 +4,7 @@ Status: implemented
 
 ## Problem
 
-The module-cohesion plan's [measured baseline](../../../../docs/developer/design/module-cohesion-plan.md): `src/application/` imported `src/runtime/` forty times across eleven files — the opposite of the arrow the engineering refactor plan draws — and nothing gated the direction. The inverted edges existed because a dozen pure modules (stores, projections, validators, region routing, the portable-format mapper) had accumulated in `runtime/` while `application/` grew the services that consume them.
+The module-cohesion plan's measured baseline (`docs/developer/design/module-cohesion-plan.md`): `src/application/` imported `src/runtime/` forty times across eleven files — the opposite of the arrow the engineering refactor plan draws — and nothing gated the direction. The inverted edges existed because a dozen pure modules (stores, projections, validators, region routing, the portable-format mapper) had accumulated in `runtime/` while `application/` grew the services that consume them.
 
 ## Decision
 

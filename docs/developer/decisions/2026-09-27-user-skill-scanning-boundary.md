@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, implemented as "no change" — the scanning provider, the panel store, and the parity parse stay as shipped. The [reuse audit](../../scratch/reuse-audit/host-capability-matrix.md) carries this overlap as its one open "needs a decision" item; this page closes it as decided-not-duplicated.
+Accepted, implemented as "no change" — the scanning provider, the panel store, and the parity parse stay as shipped, closing the historical reuse audit (`docs/scratch/reuse-audit/host-capability-matrix.md`) item as decided-not-duplicated.
 
 ## Context
 

@@ -28,4 +28,4 @@ Status: implemented
 
 候选查询进行实时本地 RPC 读取。缓存快照支持引用样式与预览，不负责授权。过期响应、已释放作用域和旧服务实例不能发布新视图。宿主提供目录失效接口后，可移除此兼容适配器。
 
-本决策细化[共享资源界面与下一轮选择](../architecture/2026-10-08-shared-surfaces-and-next-turn-selection.zh.md)，不替代其授权或持久事务模型。[验收报告](../../../../docs/reference/skill-refresh-and-detail-audit-2026-10-09.md)区分真实后端证据与受控浏览器状态。
+本决策细化[共享资源界面与下一轮选择](../architecture/2026-10-08-shared-surfaces-and-next-turn-selection.zh.md)，不替代其授权或持久事务模型。验收报告 (`docs/reference/skill-refresh-and-detail-audit-2026-10-09.md`)区分真实后端证据与受控浏览器状态。

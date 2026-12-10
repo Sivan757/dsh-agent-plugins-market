@@ -30,7 +30,7 @@ Status: implemented
 
 本次迁移保留根目录集成测试集。包入口冒烟测试补充内部单元测试。全部 1,860 个冻结测试身份继续执行。
 
-[迁移契约](../../../../docs/developer/design/domain-workspace-refactor.md)记录归属和排除范围。[行为冻结](../../../../docs/reference/behavior-freeze-2026-10-07.md)仍为对比基线。
+迁移契约 (`docs/developer/design/domain-workspace-refactor.md`)记录归属和排除范围。行为冻结 (`docs/reference/behavior-freeze-2026-10-07.md`)仍为对比基线。
 
 ## Related
 
