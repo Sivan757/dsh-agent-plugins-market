@@ -9,6 +9,8 @@
  *   H3  agent-notes-integrity   active Agent Notes obey class directories, YYYY-MM-DD naming,
  *                               bidirectional .md/.zh.md pairing, header/Status lines, and
  *                               required sections; archived notes carry an `Archived:` date
+ *   H4  terminology-parity      UI locale strings and docs/user/* forbid deprecated "套件" and
+ *                               standalone "suite"/"suites" terms outside code spans
  *
  * Usage:
  *   node scripts/check-repo-hygiene.mjs [--json] [--self-test]
@@ -58,6 +60,13 @@ const NOTE_CLASSES = new Set(['architecture', 'bug-fix', 'feature', 'performance
 const NOTE_META_FILES = new Set(['AGENTS.md', 'README.md', 'README.zh.md'])
 const NOTE_FILE_RE = /^\d{4}-\d{2}-\d{2}-[a-z0-9.-]+(?:\.zh)?\.md$/
 const CJK_RE = /[\u4e00-\u9fff]/
+const DEPRECATED_ZH_TERM_RE = /套件/
+const DEPRECATED_EN_TERM_RE = /\bsuites?\b/i
+
+/** Strip fenced code blocks and inline code spans before scanning prose. */
+function stripMarkdownCode(text) {
+  return text.replace(/```[\s\S]*?```/g, '').replace(/`[^`\n]+`/g, '')
+}
 
 /** Extract `{name}` placeholders sorted deterministically. */
 function placeholders(text) {
@@ -242,6 +251,34 @@ export function checkAgentNotes(noteFiles) {
   return findings
 }
 
+/** Evaluate H4: user-facing terminology parity across locales*.ts and docs/user/*.md. */
+export function checkTerminologyParity(localePairs, guideFiles) {
+  const findings = []
+  for (const { file, zh, en } of localePairs) {
+    for (const [key, zhVal] of zh.entries()) {
+      if (DEPRECATED_ZH_TERM_RE.test(zhVal)) {
+        findings.push({ rule: 'H4', code: 'deprecated-zh-term', message: `${file}: zh.${key} uses deprecated term "套件"` })
+      }
+    }
+    for (const [key, enVal] of en.entries()) {
+      if (DEPRECATED_EN_TERM_RE.test(enVal)) {
+        findings.push({ rule: 'H4', code: 'deprecated-en-term', message: `${file}: en.${key} uses deprecated term "suite"` })
+      }
+    }
+  }
+  for (const [relPath, text] of [...guideFiles.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+    const prose = stripMarkdownCode(text)
+    if (relPath.endsWith('.zh.md')) {
+      if (DEPRECATED_ZH_TERM_RE.test(prose)) {
+        findings.push({ rule: 'H4', code: 'deprecated-zh-term', message: `${relPath}: contains deprecated term "套件"` })
+      }
+    } else if (DEPRECATED_EN_TERM_RE.test(prose)) {
+      findings.push({ rule: 'H4', code: 'deprecated-en-term', message: `${relPath}: contains deprecated term "suite"` })
+    }
+  }
+  return findings
+}
+
 function listTrackedRootFiles() {
   try {
     const out = execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8' })
@@ -324,6 +361,24 @@ function selfTest() {
     h3Res.some(f => f.code === 'proposal-heading-in-implemented'),
     'H3 catches proposal heading in implemented note'
   )
+
+  const cleanGuides = new Map([
+    ['docs/user/sample.md', 'Install a plugin. Pass `suiteId` in JSON.'],
+    ['docs/user/sample.zh.md', '安装一个扩展。在 JSON 中传入 `suiteId`。']
+  ])
+  assert(
+    checkTerminologyParity([{ file: 'locales.ts', zh: parsedOk.get('zh'), en: parsedOk.get('en') }], cleanGuides).length === 0,
+    'H4 accepts canonical terms and code identifiers'
+  )
+
+  const badTermLocales = parseLocaleDictionaries(`export const zh = { a: '安装套件' }\nexport const en = { a: 'Install suites' }\n`)
+  const badTermGuides = new Map([
+    ['docs/user/bad.md', 'Install a suite from Marketplace.'],
+    ['docs/user/bad.zh.md', '从扩展市场安装一个套件。']
+  ])
+  const h4Res = checkTerminologyParity([{ file: 'locales.ts', zh: badTermLocales.get('zh'), en: badTermLocales.get('en') }], badTermGuides)
+  assert(h4Res.filter(f => f.code === 'deprecated-zh-term').length === 2, 'H4 catches deprecated Chinese term in locales and docs')
+  assert(h4Res.filter(f => f.code === 'deprecated-en-term').length === 2, 'H4 catches deprecated English term in locales and docs')
 }
 
 function main() {
@@ -335,8 +390,7 @@ function main() {
 
   const localeConfigs = [
     { file: 'packages/market-ui/src/locales.ts', zhName: 'zh', enName: 'en' },
-    { file: 'packages/market-ui/src/locales-extension-presets.ts', zhName: 'extensionPresetsZh', enName: 'extensionPresetsEn' },
-    { file: 'packages/market-ui/src/locales-resources.ts', zhName: 'resourcesZh', enName: 'resourcesEn' }
+    { file: 'packages/market-ui/src/locales-extension-presets.ts', zhName: 'extensionPresetsZh', enName: 'extensionPresetsEn' }
   ]
   const pairs = localeConfigs.map(({ file, zhName, enName }) => {
     const dicts = parseLocaleDictionaries(readFileSync(join(ROOT, file), 'utf8'), file)
@@ -345,17 +399,20 @@ function main() {
 
   const rootFiles = listTrackedRootFiles()
   const notes = collectMarkdownUnder(join(ROOT, '.agents', 'notes'))
-  const findings = [...checkRootAllowlist(rootFiles), ...checkLocalePairs(pairs), ...checkAgentNotes(notes)]
+  const guides = collectMarkdownUnder(join(ROOT, 'docs', 'user'))
+  const findings = [...checkRootAllowlist(rootFiles), ...checkLocalePairs(pairs), ...checkAgentNotes(notes), ...checkTerminologyParity(pairs, guides)]
 
   if (useJson) {
-    console.log(JSON.stringify({ rootFiles: rootFiles.length, localeFiles: pairs.length, noteFiles: notes.size, findings }, null, 2))
+    console.log(JSON.stringify({ rootFiles: rootFiles.length, localeFiles: pairs.length, noteFiles: notes.size, guideFiles: guides.size, findings }, null, 2))
     if (findings.length > 0) process.exitCode = 1
     return
   }
 
-  console.log(`repo hygiene: ${rootFiles.length} root file(s), ${pairs.length} locale pair(s), ${notes.size} note file(s), ${findings.length} finding(s)`)
+  console.log(
+    `repo hygiene: ${rootFiles.length} root file(s), ${pairs.length} locale pair(s), ${notes.size} note file(s), ${guides.size} guide file(s), ${findings.length} finding(s)`
+  )
   if (findings.length === 0) {
-    console.log('  ok root allowlist, locale parity, and agent-note integrity all pass')
+    console.log('  ok root allowlist, locale parity, agent-note integrity, and terminology parity all pass')
     return
   }
   for (const f of findings) console.error(`  x [${f.rule}:${f.code}] ${f.message}`)

@@ -2,7 +2,7 @@
 
 [English](output-styles.md) | 简体中文 | [README](../../README.zh.md)
 
-**Guide:** [安装](install.md) · [来源](sources.md) · [自建资源](resources.md) · [AI 建议](ai-assist.zh.md) · [服务](services.zh.md) · [翻译](translation.md) · [设置](settings.md) · [工作区](workspace.md) · [指令](instructions.md) · [输出风格](output-styles.zh.md)
+**Guide:** [安装](install.zh.md) · [来源](sources.zh.md) · [自建资源](resources.zh.md) · [AI 建议](ai-assist.zh.md) · [服务](services.zh.md) · [翻译](translation.zh.md) · [设置](settings.zh.md) · [工作区](workspace.zh.md) · [指令](instructions.zh.md) · [输出风格](output-styles.zh.md)
 
 ## 什么是输出风格
 
@@ -28,18 +28,18 @@ Answer first. The first line is the result, the fix, or the direct answer...
 | 来源 | 位置                                       | 说明                                                    |
 | ---- | ------------------------------------------ | ------------------------------------------------------- |
 | 自建 | `<Agent 布局根>/output-styles/<名称>.md`   | frontmatter `description:` 加正文，在页签里创建和编辑。 |
-| 套件 | 套件里的 `output-styles/<名称>.md`         | 本页只读，套件的文件就是风格。                          |
+| 扩展 | 扩展里的 `output-styles/<名称>.md`         | 本页只读，扩展的文件就是风格。                          |
 | 项目 | 工作区的 `.claude/output-styles/<名称>.md` | 同名时离工作目录最近的一份生效，本页只读。              |
 
-插件不自带风格。你自建的风格存成 Markdown 文件，跟随你的 Agent 布局根，其它工具也能读。未选择任何风格时，提示里没有 output-style 段。
+本 DSH 插件不自带风格。你自建的风格存成 Markdown 文件，跟随你的 Agent 布局根，其它工具也能读。未选择任何风格时，提示里没有 output-style 段。
 
-## 套件风格与项目风格
+## 扩展风格与项目风格
 
-风格来自哪里，都是一个 Markdown 文件。套件把风格放在 `output-styles/`（或它 manifest 的 `outputStyles` 字段指向的位置），本页直接读这些文件。工作区也可以把风格放在 `.claude/output-styles/`：从会话的工作目录到仓库根之间的每一层目录都会读，同名时离工作目录最近的那一份生效。套件风格列在**套件**下，项目风格列在**项目**下，两者在本页都是只读的——文件才是唯一来源，要改就改文件本身。
+风格来自哪里，都是一个 Markdown 文件。扩展把风格放在 `output-styles/`（或它 manifest 的 `outputStyles` 字段指向的位置），本页直接读这些文件。工作区也可以把风格放在 `.claude/output-styles/`：从会话的工作目录到仓库根之间的每一层目录都会读，同名时离工作目录最近的那一份生效。扩展风格列在**扩展**下，项目风格列在**项目**下，两者在本页都是只读的——文件才是唯一来源，要改就改文件本身。
 
-选中套件或项目风格后，注入的就是文件里的原文。套件更新了文件，下一次读取拿到的就是新文本：这里没有一份抓取副本会过期。
+选中扩展或项目风格后，注入的就是文件里的原文。扩展更新了文件，下一次读取拿到的就是新文本：这里没有一份抓取副本会过期。
 
-套件若靠会话启动时运行程序来注入人设文本，那不是输出风格，而是 SessionStart 钩子，**钩子**页会连它执行的命令一起列出。
+扩展若靠会话启动时运行程序来注入设定文本，那不是输出风格，而是 SessionStart 钩子，**钩子**页会连它执行的命令一起列出。
 
 ## 关闭风格
 

@@ -2,7 +2,7 @@
 
 [English](instructions.md) | 简体中文 | [README](../../README.zh.md)
 
-**Guide:** [安装](install.md) · [来源](sources.md) · [自建资源](resources.md) · [服务](services.md) · [翻译](translation.md) · [设置](settings.md) · [工作区](workspace.md) · [系统提示词](instructions.zh.md)
+**Guide:** [安装](install.zh.md) · [来源](sources.zh.md) · [自建资源](resources.zh.md) · [服务](services.zh.md) · [翻译](translation.zh.md) · [设置](settings.zh.md) · [工作区](workspace.zh.md) · [系统提示词](instructions.zh.md)
 
 ## 页面显示什么
 
@@ -35,7 +35,7 @@
 
 页面报告两个上限：整段注入内容 65536 字节，单个文件 1048576 字节。两者都是宿主随包发布的取值，也是它读取链条时用的取值。它们只用于显示，不是设置项，因为宿主并不导出解析后的值。若某个 profile 调高了它自己的 `maxBytes` 或 `maxSourceBytes`，页面仍会显示随包发布的数字，这里无法察觉。写明而不做成可配置，是刻意的取舍：一个独立于宿主的插件设置会描述模型从未得到的预算。
 
-超出预算时先省略较宽的目录，只有最具体的那个文件会被截断。超过单文件上限的文件完全不会被加载，页面会给出这个原因而不是把它列进省略清单。预算为 0 或更小时，指令加载整体关闭。
+超出预算时先省略较宽的目录，只有最具体的那个文件会被截断。超过单文件上限的文件完全不会被加载，页面会给出这个原因而不是把它列进省略清单。预算为 0 或更小时，系统提示词加载整体关闭。
 
 ## 单行状态
 

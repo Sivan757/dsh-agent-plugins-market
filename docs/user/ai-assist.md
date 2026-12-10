@@ -10,22 +10,22 @@ Two surfaces ask a model for a suggestion, and both answer with text you read be
 
 | Surface            | What it answers                                                |
 | ------------------ | -------------------------------------------------------------- |
-| Marketplace header | **Recommend suites to install** for what the workspace is for  |
+| Marketplace header | **Recommend plugins to install** for what the workspace is for |
 | Preset manager     | A preset: its name, a reason, and the rows it should switch on |
 
-A connector or a language server that failed has its own action inside its detail dialog: **Explain this failure**. It sends the facts the row already shows, the state, the code, the reason and the attributed causes, and answers with the likeliest cause and one to three steps to try. It cannot retry, restart or edit anything.
+An MCP or LSP server that failed has its own action inside its detail dialog: **Explain this failure**. It sends the facts the row already shows, the state, the code, the reason and the attributed causes, and answers with the likeliest cause and one to three steps to try. It cannot retry, restart or edit anything.
 
-The editors for a skill, a shortcut, an expert, an output style or a system-prompt file do not draft for you. A style, a role or a hook is configuration a person owns, and an editor that writes it is not the same feature as a list that narrows itself.
+The editors for a skill, a command, an agent, an output style or a system-prompt file do not draft for you. A style, an agent or a hook is configuration a person owns, and an editor that writes it is not the same feature as a list that narrows itself.
 
 ## What the marketplace recommendation does
 
-Say what the workspace is for, and the model picks from the catalogue this deployment already scanned. It never sees the browser's copy of the list, and every id it answers is checked against the catalogue. A catalogue of a thousand suites is more than one call should read, so the rows your words touch are offered first and the list stops at 120, each row with one line of its description. The answer arrives as a list you can judge: every recommended suite shows its name and what it is for, and you untick the ones you do not want before applying. Applying the answer narrows the list to the suites you kept. Installing stays the per-suite confirmation each card already has.
+Say what the workspace is for, and the model picks from the catalogue this deployment already scanned. It never sees the browser's copy of the list, and every id it answers is checked against the catalogue. A catalogue of a thousand plugins is more than one call should read, so the rows your words touch are offered first and the list stops at 120, each row with one line of its description. The answer arrives as a list you can judge: every recommended plugin shows its name and what it is for, and you untick the ones you do not want before applying. Applying the answer narrows the list to the plugins you kept. Installing stays the per-plugin confirmation each card already has.
 
 ## What the preset suggestion does
 
 Say what a setup is for, and the model proposes a name, a reason, and a selection drawn from the rows the manager is showing. You see all three before anything exists, and creating it is your press, through the same create path the manager already uses.
 
-A service configuration is not here on purpose. Drafting an MCP or language-server declaration from an intent is a different task with a different review: the answer would be configuration, not prose.
+A server configuration is not here on purpose. Drafting an MCP or LSP declaration from an intent is a different task with a different review: the answer would be configuration, not prose.
 
 ## Which model runs
 

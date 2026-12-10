@@ -2,15 +2,15 @@
 
 [English](install.md) | 简体中文 | [README](../../README.zh.md)
 
-**Guide:** [安装](install.md) · [来源](sources.md) · [自建资源](resources.md) · [服务](services.md) · [翻译](translation.md) · [设置](settings.md) · [工作区](workspace.md)
+**Guide:** [安装](install.zh.md) · [来源](sources.zh.md) · [自建资源](resources.zh.md) · [服务](services.zh.md) · [翻译](translation.zh.md) · [设置](settings.zh.md) · [工作区](workspace.zh.md)
 
 ## 宿主要求
 
 - Node.js 24.22.3（或 26.13.1 及以后版本）、DSH Web profile 和宿主技能服务（`ctx.skills`）。Git 来源需要 Git。
 - 当前包声明的 DSH 宿主包版本范围为同一个支持窗口 `>=0.2.3-alpha.3 <0.3.0-0`。窗口起点就是本仓库构建并测试所用的宿主版本，声明背后有验证；个别功能仍需要下面列出的服务。
-- 斜杠命令需要宿主命令服务。角色委派需要 agents、tools、LLM、subagents、持久化、会话查询与系统提示词服务。`subagent_role` 默认返回可继续子代理（省略或 true），false 等待前台报告。宿主开启协作时，这样创建的子代理就是 Team 成员，因为宿主从子代理树推导 Team 成员关系。
-- MCP 默认使用内置桥接。宿主客户端兼容模式还需要 `@deepseek-ai/dsh-mcp-client`。会话级 hooks 使用已发布的 hook 协议，需要宿主 shell 与会话投影服务。
-- LSP 支持会随插件安装 `@deepseek-ai/dsh-lsp`、`dsh-lsp-stdio`、`dsh-tool-lsp`，并在启用的套件声明语言服务器时自动挂载，无需额外 profile 配置。只有语言服务器的可执行程序需要本机可用。
+- 快捷指令需要宿主命令服务。专家委派需要 agents、tools、LLM、subagents、持久化、会话查询与系统提示词服务。`subagent_role` 默认返回可继续子代理（省略或 true），false 等待前台报告。宿主开启协作时，这样创建的专家子代理就是 Team 成员，因为宿主从子代理树推导 Team 成员关系。
+- 连接器基于 MCP 协议，默认使用内置桥接。宿主客户端兼容模式还需要 `@deepseek-ai/dsh-mcp-client`。会话级钩子使用已发布的 hook 协议，需要宿主 shell 与会话投影服务。
+- 语言引擎基于 LSP 协议，支持随本 DSH 插件安装 `@deepseek-ai/dsh-lsp`、`dsh-lsp-stdio`、`dsh-tool-lsp`，并在启用的扩展声明 LSP 时自动挂载，无需额外 profile 配置。只有 LSP 可执行程序需要本机可用。
 - 宿主凭据服务是可选的。缺失时环境变量引用从启动环境解析，变更后需要重启。
 
 ## 其他安装方式
@@ -21,7 +21,7 @@
 pnpm add dsh-agent-plugins-market
 ```
 
-当前 DSH 外壳中，市场是设置页的一个区块（**设置 → Agent 扩展**）；未提供插件设置席位的旧版外壳会把它显示为顶层页面入口。
+当前 DSH 外壳中，扩展市场是设置页的一个区块（**设置 → Agent 扩展**）；未提供插件设置席位的旧版外壳会把它显示为顶层页面入口。
 
 从 GitHub 安装：
 

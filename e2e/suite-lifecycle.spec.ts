@@ -34,12 +34,12 @@ test('installs the seeded suite, lists its skill, then uninstalls it', async ({ 
   })
 
   await test.step('uninstall from the detail dialog after acknowledging the risk', async () => {
-    await market.workspace.getByRole('tab', { name: 'Market', exact: true }).click()
+    await market.workspace.getByRole('tab', { name: 'Marketplace', exact: true }).click()
     await card.locator('[data-card-open]').click()
     const detail = market.page.getByRole('dialog', { name: 'demo-suite' })
     await expect(detail).toBeVisible()
     await detail.getByRole('button', { name: 'Uninstall', exact: true }).click()
-    const risk = market.page.getByRole('dialog', { name: 'Uninstall suite' })
+    const risk = market.page.getByRole('dialog', { name: 'Uninstall plugin' })
     await expect(risk).toBeVisible()
     await risk.getByRole('checkbox').check()
     await risk.getByRole('button', { name: 'Delete', exact: true }).click()

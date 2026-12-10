@@ -12,7 +12,7 @@ The complete documentation for `dsh-agent-plugins-market`, one page per task. Ev
 
 ## Start here
 
-- [Install guide](/install) — prerequisites and the first suite, step by step.
+- [Install guide](/install) — prerequisites and the first plugin, step by step.
 - [Compatible plugins](/compatible-plugins) — layouts, precedence, support matrix and verified samples.
 - [FAQ](/faq) — the questions people ask most.
 

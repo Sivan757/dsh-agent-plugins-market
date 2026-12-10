@@ -8,19 +8,19 @@ layout: doc
 
 ## Why is an installed skill or tool missing?
 
-Check that the suite and its capability are enabled. Skills may restrict manual invocation. MCP and LSP panels report missing credentials, dependencies and mount failures. Project-scoped MCP is not mounted.
+Check that the plugin and its capability are enabled. Skills may restrict manual invocation. MCP and LSP panels report missing credentials, dependencies and mount failures. Project-scoped MCP is not mounted.
 
-## Why does the market list a source before I add one?
+## Why does the Marketplace list a source before I add one?
 
-The plugin presets one source record pointing at its own suite collection, so the market lists that repository on first run. Press **Refresh** to fetch its suites. It behaves like any other source from there on, including removal, which the next activation undoes.
+The DSH plugin presets one source record pointing at its own plugin collection, so the Marketplace lists that repository on first run. Press **Refresh** to fetch its plugins. It behaves like any other source from there on, including removal, which the next activation undoes.
 
 ## Where do I configure MCP credentials?
 
-Open the service in **MCP services**. Suite details are read-only previews. Missing references show `needs-credentials`; launch-environment credentials require an environment change and a DSH restart.
+Open the server in **MCP**. Plugin details are read-only previews. Missing references show `needs-credentials`; launch-environment credentials require an environment change and a DSH restart.
 
-## How do I add a service that no suite declares?
+## How do I add a server that no plugin declares?
 
-Use **Add** in **MCP services** or **LSP servers**. The declaration is validated, stored in `~/.agents/mcp.json` or `~/.agents/lsp.json`, and mounted through the same lifecycle as suite services. Host-observed services stay read-only.
+Use **Add** in **MCP** or **LSP**. The declaration is validated, stored in `~/.agents/mcp.json` or `~/.agents/lsp.json`, and mounted through the same lifecycle as plugin servers. Host-observed servers stay read-only.
 
 ## Which MCP transports are supported?
 
