@@ -60,6 +60,8 @@ function verifyHtml() {
   assert(html.includes('inspectArchiveFile'), 'dist/index.html must include browser ZIP/archive inspector')
   assert(html.includes('archive_release'), 'dist/index.html must support archive version release submissions')
   assert(html.includes("table('submissions')"), 'dist/index.html must integrate ToolBay submissions table')
+  assert(html.includes('loadLiveCatalogFromKv') && html.includes("kv.get('catalog')"), 'dist/index.html must hydrate catalog from ToolBay read-only KV')
+  assert(/<h1[^>]*>/.test(html) && html.includes('name="description"'), 'dist/index.html must include semantic <h1> and meta description for ToolBay SEO')
   assert(html.includes('ja: {') || html.includes('ja:{'), 'dist/index.html must include Japanese (ja) UI locale')
 
   assert(!BANNED_ZH_RE.test(html), 'dist/index.html contains banned Chinese term "套件"')

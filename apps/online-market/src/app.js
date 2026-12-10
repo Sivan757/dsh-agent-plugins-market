@@ -791,10 +791,11 @@
       .replace(/'/g, '&#39;')
   }
 
-  function safeTrack(eventName) {
+  function safeTrack(eventName, props) {
     try {
       if (typeof window !== 'undefined' && window.ToolBay && typeof window.ToolBay.track === 'function') {
-        window.ToolBay.track(eventName)
+        var merged = Object.assign({ lang: state.locale }, props || {})
+        window.ToolBay.track(eventName, merged)
       }
     } catch (_err) {
       // ignore offline telemetry failure
@@ -964,9 +965,33 @@
     return parts.filter(Boolean).join(' ').toLowerCase()
   }
 
-  var searchIndex = entries.map(function (entry) {
-    return { entry: entry, haystack: buildSearchHaystack(entry) }
-  })
+  var searchIndex = []
+  function rebuildSearchIndex() {
+    searchIndex = entries.map(function (entry) {
+      return { entry: entry, haystack: buildSearchHaystack(entry) }
+    })
+  }
+  rebuildSearchIndex()
+
+  function loadLiveCatalogFromKv() {
+    try {
+      if (typeof window !== 'undefined' && window.ToolBay && window.ToolBay.kv && typeof window.ToolBay.kv.get === 'function') {
+        Promise.resolve(window.ToolBay.kv.get('catalog'))
+          .then(function (remote) {
+            if (!remote || !Array.isArray(remote.entries) || remote.entries.length === 0) return
+            entries = remote.entries
+            rebuildSearchIndex()
+            renderApp()
+            if (state.selectedId) renderDetailModal()
+          })
+          .catch(function () {
+            // keep bundled catalog fallback cleanly
+          })
+      }
+    } catch (_err) {
+      // ignore offline
+    }
+  }
 
   function expandTokenAliases(token) {
     var forms = [token]
@@ -1304,7 +1329,7 @@
           isArchive ? sub.sha256 || '' : '',
           isArchive ? sub.version || '' : ''
         )
-        safeTrack('one_click_import')
+        safeTrack('one_click_import', { plugin: sub.packageId || 'community', mode: 'link', kind: isArchive ? 'archive' : 'git' })
         copyText(dshLink).then(function (ok) {
           showToast(ok ? t('copiedToast') : t('copyFailedToast'))
         })
@@ -1326,7 +1351,7 @@
           isArchive ? sub.sha256 || '' : '',
           isArchive ? sub.version || '' : ''
         )
-        safeTrack('one_click_import')
+        safeTrack('one_click_import', { plugin: sub.packageId || 'community', mode: 'web', kind: isArchive ? 'archive' : 'git' })
         window.open(buildDshWebImportUrl(state.dshWebUrl, hashPart), '_blank', 'noopener,noreferrer')
       })
     })
@@ -1457,7 +1482,7 @@
           return x.id === id
         })
         if (!found) return
-        safeTrack('copy_install')
+        safeTrack('copy_install', { plugin: found.id, mode: 'quick' })
         copyText(found.sourceUrl || found.repoUrl).then(function (ok) {
           showToast(ok ? t('copiedToast') : t('copyFailedToast'))
         })
@@ -1633,7 +1658,7 @@
     state.category = 'all'
     state.firstPartyOnly = false
     state.caps = {}
-    safeTrack('filter')
+    safeTrack('filter', { by: 'reset' })
     renderApp()
   }
 
@@ -1673,7 +1698,7 @@
         state.query = searchInput.value
         if (searchTimer) clearTimeout(searchTimer)
         searchTimer = setTimeout(function () {
-          if (state.query.trim()) safeTrack('search')
+          if (state.query.trim()) safeTrack('search', { len: String(state.query.trim().length) })
         }, 450)
         updateResults()
       })
@@ -1691,7 +1716,7 @@
     if (dialectSelect) {
       dialectSelect.addEventListener('change', function () {
         state.dialect = dialectSelect.value
-        safeTrack('filter')
+        safeTrack('filter', { by: 'dialect', value: state.dialect })
         updateResults()
       })
     }
@@ -1700,7 +1725,7 @@
     if (sortSelect) {
       sortSelect.addEventListener('change', function () {
         state.sort = sortSelect.value
-        safeTrack('filter')
+        safeTrack('filter', { by: 'sort', value: state.sort })
         updateResults()
       })
     }
@@ -1710,7 +1735,7 @@
       fpBtn.addEventListener('click', function () {
         state.firstPartyOnly = !state.firstPartyOnly
         fpBtn.classList.toggle('active', state.firstPartyOnly)
-        safeTrack('filter')
+        safeTrack('filter', { by: 'first_party', value: state.firstPartyOnly ? 'on' : 'off' })
         updateResults()
       })
     }
@@ -1720,7 +1745,7 @@
         var cap = chip.getAttribute('data-cap')
         state.caps[cap] = !state.caps[cap]
         chip.classList.toggle('active', !!state.caps[cap])
-        safeTrack('filter')
+        safeTrack('filter', { by: 'cap', value: String(cap || '') })
         updateResults()
       })
     })
@@ -1731,7 +1756,7 @@
         document.querySelectorAll('.cat-chip').forEach(function (c) {
           c.classList.toggle('active', c.getAttribute('data-cat') === state.category)
         })
-        safeTrack('filter')
+        safeTrack('filter', { by: 'category', value: String(state.category || '') })
         updateResults()
       })
     })
@@ -1743,7 +1768,7 @@
   function openDetail(id) {
     state.selectedId = id
     state.selectedVersion = ''
-    safeTrack('open_detail')
+    safeTrack('open_detail', { plugin: id })
     renderDetailModal()
   }
 
@@ -2013,7 +2038,7 @@
         var base = (webInput && webInput.value.trim()) || state.dshWebUrl
         state.dshWebUrl = base
         writeStorage('dsh_market_web_url', base)
-        safeTrack('one_click_import')
+        safeTrack('one_click_import', { plugin: entry.id, mode: 'web', kind: isArchiveEntry ? 'archive' : 'git' })
         window.open(buildDshWebImportUrl(base, cmds.hashPart), '_blank', 'noopener,noreferrer')
       })
     }
@@ -2022,7 +2047,11 @@
       btn.addEventListener('click', function () {
         var mode = btn.getAttribute('data-mode')
         var payload = cmds[mode] || cmds.url
-        safeTrack(mode === 'chat' || mode === 'dshLink' ? 'one_click_import' : 'copy_install')
+        safeTrack(mode === 'chat' || mode === 'dshLink' ? 'one_click_import' : 'copy_install', {
+          plugin: entry.id,
+          mode: String(mode || 'url'),
+          kind: isArchiveEntry ? 'archive' : 'git'
+        })
         copyText(payload).then(function (ok) {
           showToast(ok ? t('copiedToast') : t('copyFailedToast'))
         })
@@ -2575,7 +2604,7 @@
               submittedAt: new Date().toISOString()
             }
 
-            safeTrack('submit_archive')
+            safeTrack('submit_archive', { mode: mode, dialect: payload.dialect })
             if (typeof window !== 'undefined' && window.ToolBay && typeof window.ToolBay.table === 'function') {
               return Promise.resolve(window.ToolBay.table('submissions').add(payload))
                 .then(function () {
@@ -2655,7 +2684,7 @@
           submittedAt: new Date().toISOString()
         }
 
-        safeTrack('submit_plugin')
+        safeTrack('submit_plugin', { dialect: payload.dialect, category: payload.category })
         if (typeof window !== 'undefined' && window.ToolBay && typeof window.ToolBay.table === 'function') {
           Promise.resolve(window.ToolBay.table('submissions').add(payload))
             .then(function () {
@@ -2722,5 +2751,6 @@
   })
 
   renderApp()
+  loadLiveCatalogFromKv()
   loadCommunitySubmissions()
 })()
