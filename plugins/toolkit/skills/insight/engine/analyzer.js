@@ -15,6 +15,73 @@ const dict = (map) => Object.fromEntries(map)
 const sum = (rows, key) =>
   rows.reduce((n, row) => n + (Number(row[key]) || 0), 0)
 const median = (values) => percentile(values, 0.5)
+const DECLARED_TOOL_KEY_RE = /^  (?:"([^"]+)"|([A-Za-z_]\w*))\??: /gm
+function mcpServerName(raw) {
+  if (!/^mcp|mcp__/i.test(raw)) return null
+  const name = raw.includes('__')
+    ? raw.split('__')[1]
+    : raw.slice(3).replace(/^_+/, '').split('_')[0] || raw
+  const clean = sanitize(name, 'redacted', 100)
+  return clean && clean !== '[code omitted]' ? clean : null
+}
+function declaredToolsFromSystem(text) {
+  const tools = new Map()
+  if (typeof text !== 'string' || !text) return tools
+  const start = text.indexOf('interface ToolArgsMap')
+  const middle = text.indexOf('interface ToolOutputMap')
+  if (start < 0 || middle < 0 || middle <= start) return tools
+  const rawEnd = text.indexOf('type ToolName', middle)
+  const end = rawEnd > middle ? rawEnd : text.length
+  for (const segment of [text.slice(start, middle), text.slice(middle, end)]) {
+    const marks = []
+    DECLARED_TOOL_KEY_RE.lastIndex = 0
+    for (
+      let match = DECLARED_TOOL_KEY_RE.exec(segment);
+      match;
+      match = DECLARED_TOOL_KEY_RE.exec(segment)
+    ) {
+      let begin = match.index
+      const prevNl = segment.lastIndexOf('\n', Math.max(0, begin - 1))
+      if (segment.slice(prevNl + 1, begin).startsWith('  /**')) begin = prevNl + 1
+      marks.push([begin, match[1] || match[2]])
+    }
+    for (let i = 0; i < marks.length; i++) {
+      const [begin, rawName] = marks[i]
+      const stop = i + 1 < marks.length ? marks[i + 1][0] : segment.length
+      const name = sanitize(rawName, 'redacted', 100)
+      if (name && name !== '[code omitted]')
+        tools.set(name, (tools.get(name) || 0) + Math.max(0, stop - begin))
+    }
+  }
+  return tools
+}
+function declaredToolsFromList(list) {
+  const tools = new Map()
+  if (!Array.isArray(list)) return tools
+  for (const item of list) {
+    if (!object(item)) continue
+    const rawName = item.name || item.function?.name
+    if (typeof rawName !== 'string' || !rawName.trim()) continue
+    const name = sanitize(rawName.trim(), 'redacted', 100)
+    if (!name || name === '[code omitted]') continue
+    let size = 0
+    try {
+      size = JSON.stringify(item).length
+    } catch {
+      size = 0
+    }
+    tools.set(name, Math.max(tools.get(name) || 0, size))
+  }
+  return tools
+}
+function recordOfferedTools(s, tools) {
+  if (!tools || tools.size === 0) return
+  if (
+    tools.size >= s.offered_tools.size ||
+    (s.offered_tools.size <= 1 && tools.size > 1)
+  )
+    s.offered_tools = tools
+}
 function percentile(values, p) {
   if (!values.length) return 0
   const v = [...values].sort((a, b) => a - b),
@@ -433,6 +500,10 @@ export function parseSnapshot(snapshot, opts, coverage) {
     generation: h.version ?? null,
     turn_ids: new Set(),
     rejected: new Set(),
+    offered_tools: new Map(),
+    called_tool_names: new Set(),
+    ptc_mcp_server_counts: new Map(),
+    ptc_skill_counts: new Map(),
     surface: [],
     messages: [],
     excerpts: [],
@@ -469,6 +540,8 @@ export function parseSnapshot(snapshot, opts, coverage) {
         ...(facts ? { tool_facts: facts } : {}),
       })
   }
+  if (Array.isArray(h.tools))
+    recordOfferedTools(s, declaredToolsFromList(h.tools))
   for (const r of snapshot.events) {
     if (!object(r)) {
       coverage.malformed_lines++
@@ -582,8 +655,10 @@ export function parseSnapshot(snapshot, opts, coverage) {
           text: sanitize(raw, opts.privacy, 600),
         })
       message('user', raw, seq)
-    } else if (type === 'system/message') s.system_messages++
-    else if (type === 'assistant/attempt') {
+    } else if (type === 'system/message') {
+      s.system_messages++
+      recordOfferedTools(s, declaredToolsFromSystem(outputText(d.message ?? d)))
+    } else if (type === 'assistant/attempt') {
       s.assistant_attempts++
       if (d.stream?.some((r) => r?.chunk?.type === 'usage'))
         s.assistant_attempts_with_usage++
@@ -649,6 +724,7 @@ export function parseSnapshot(snapshot, opts, coverage) {
       count(s.fingerprints, fp)
       s.tool_calls++
       count(s.tool_counts, name)
+      s.called_tool_names.add(sanitize(raw, 'redacted', 100))
       for (const m of argumentText.matchAll(regex('FILE_EXTENSION_RE', true)))
         if (rules.COMMON_FILE_EXTENSIONS.includes(m[1].toLowerCase()))
           count(s.file_extensions, m[1].toLowerCase())
@@ -658,22 +734,22 @@ export function parseSnapshot(snapshot, opts, coverage) {
       )
         s.subagents++
       if (/web.*(run|search|query)/i.test(name)) s.web_searches++
-      if (/^mcp|mcp__/i.test(raw)) {
+      const mcpServer = mcpServerName(raw)
+      if (mcpServer) {
         s.mcp_calls++
-        count(
-          s.mcp_server_counts,
-          raw.includes('__')
-            ? raw.split('__')[1]
-            : raw.slice(3).split('_')[0] || raw,
-        )
+        count(s.mcp_server_counts, mcpServer)
       }
       if (name === 'skill') {
         s.skill_calls++
+        const skillArg =
+          typeof args?.name === 'string'
+            ? args.name
+            : typeof args?.skill === 'string'
+              ? args.skill
+              : null
         count(
           s.skill_counts,
-          typeof args?.name === 'string'
-            ? sanitize(args.name, 'redacted', 100)
-            : 'skill',
+          skillArg ? sanitize(skillArg, 'redacted', 100) : 'skill',
         )
       }
       const polling = [
@@ -704,6 +780,28 @@ export function parseSnapshot(snapshot, opts, coverage) {
         git_commit: /(?:^|[\s;|&])git\s+commit(?:\s|$)/.test(argumentText),
       }
       s.calls.set(String(d.callId || ''), call)
+    } else if (type === 'tool/ptc-dispatch-start') {
+      const raw = String(d.name || 'unknown'),
+        name = sanitize(raw, 'redacted', 100)
+      if (name && name !== '[code omitted]') s.called_tool_names.add(name)
+      let args = d.arguments ?? d.input ?? ''
+      try {
+        if (typeof args === 'string') args = JSON.parse(args)
+      } catch {
+        /* plain command */
+      }
+      const mcpServer = mcpServerName(raw)
+      if (mcpServer) count(s.ptc_mcp_server_counts, mcpServer)
+      if (name === 'skill') {
+        const skillArg =
+          typeof args?.name === 'string'
+            ? args.name
+            : typeof args?.skill === 'string'
+              ? args.skill
+              : null
+        if (skillArg)
+          count(s.ptc_skill_counts, sanitize(skillArg, 'redacted', 100))
+      }
     } else if (type === 'tool/result') {
       const id = String(
           d.callId ||
@@ -812,6 +910,12 @@ export function parseSnapshot(snapshot, opts, coverage) {
       const c = type === 'request/header' ? d.header?.config : d
       if (c?.provider && c?.model)
         count(s.provider_models, JSON.stringify([c.provider, c.model]))
+      const listed = type === 'request/header' ? (d.header?.tools ?? d.tools) : d.tools
+      if (Array.isArray(listed))
+        recordOfferedTools(s, declaredToolsFromList(listed))
+      const sys = type === 'request/header' ? (d.header?.system ?? d.system) : d.system
+      if (typeof sys === 'string')
+        recordOfferedTools(s, declaredToolsFromSystem(sys))
     }
   }
   s.tokens = tokensFor(s.usage)
@@ -1413,12 +1517,14 @@ export function buildReport(snapshots, input = {}) {
   ))
     for (const e of s.excerpts.filter((e) => e.kind === 'correction')) add(s, e)
   for (const s of complex) for (const e of s.excerpts) add(s, e)
+  const capability_health = buildCapabilityHealth(sessions, totals)
   const recommendations = buildRecommendations(
     totals,
     interaction,
     coverage,
     projects,
     en,
+    capability_health,
   )
   const completed = rows.filter((s) => s.status === 'completed'),
     dominant = projects[0]
@@ -1537,12 +1643,217 @@ export function buildReport(snapshots, input = {}) {
     task_families: families,
     excerpts,
     warnings,
+    capability_health,
     providers,
     provider_models,
   }
   return { report, sessions, options: opts }
 }
-function buildRecommendations(t, m, c, projects, en) {
+function buildCapabilityHealth(sessions, totals) {
+  const cfg = rules.CAPABILITY_HEALTH_RULES || {}
+  const freshInputTokens = totals.tokens.uncached_input_tokens || 0
+  const cacheReadTokens = totals.tokens.cached_input_tokens || 0
+  const cacheWriteTokens = totals.tokens.cache_write_tokens || 0
+  const totalInputTokens = freshInputTokens + cacheReadTokens
+  const cacheReadRatio =
+    totalInputTokens > 0 ? round(cacheReadTokens / totalInputTokens, 4) : null
+
+  const subagentRows = sessions.filter((s) => s.role === 'task_subagent')
+  const rootSessions = sessions.filter((s) => s.role === 'root_task').length
+  const delegatingRootSessions = sessions.filter(
+    (s) => s.role === 'root_task' && s.subagents > 0,
+  ).length
+  const subagentTokens = aggregateTokens(subagentRows).total_tokens
+  const subagentTokenShare =
+    totals.tokens.total_tokens > 0
+      ? round(subagentTokens / totals.tokens.total_tokens, 4)
+      : null
+
+  const mcpMap = new Map()
+  const ensureMcp = (server) => {
+    if (!mcpMap.has(server))
+      mcpMap.set(server, {
+        server,
+        calls: 0,
+        sessions: new Set(),
+        declared_sessions: new Set(),
+        declared_tools: 0,
+        declaration_chars: 0,
+      })
+    return mcpMap.get(server)
+  }
+  for (const s of sessions) {
+    const perSessionDecl = new Map()
+    for (const [toolName, chars] of s.offered_tools) {
+      const server = mcpServerName(toolName)
+      if (!server) continue
+      const entry = perSessionDecl.get(server) || { tools: 0, chars: 0 }
+      entry.tools += 1
+      entry.chars += chars
+      perSessionDecl.set(server, entry)
+    }
+    for (const [server, decl] of perSessionDecl) {
+      const row = ensureMcp(server)
+      row.declared_sessions.add(s.rawId)
+      row.declared_tools = Math.max(row.declared_tools, decl.tools)
+      row.declaration_chars = Math.max(row.declaration_chars, decl.chars)
+    }
+    for (const map of [s.mcp_server_counts, s.ptc_mcp_server_counts]) {
+      for (const [server, n] of map) {
+        const clean = sanitize(server, 'redacted', 100)
+        if (!clean || clean === '[code omitted]') continue
+        const row = ensureMcp(clean)
+        row.calls += n
+        if (n > 0) row.sessions.add(s.rawId)
+      }
+    }
+  }
+  const mcpServers = [...mcpMap.values()]
+    .map((m) => ({
+      server: m.server,
+      calls: m.calls,
+      sessions: m.sessions.size,
+      declared_sessions: m.declared_sessions.size,
+      declared_tools: m.declared_tools,
+      declaration_chars: m.declaration_chars,
+    }))
+    .sort(
+      (a, b) =>
+        b.calls - a.calls ||
+        b.declaration_chars - a.declaration_chars ||
+        a.server.localeCompare(b.server),
+    )
+  const heavyChars = cfg.heavy_mcp_declaration_chars ?? 2000
+  const heavyTools = cfg.heavy_mcp_declared_tools ?? 5
+  const dormantMcpServers = mcpServers
+    .filter(
+      (m) =>
+        m.calls === 0 ||
+        (m.calls <= 1 &&
+          (m.declaration_chars >= heavyChars ||
+            m.declared_tools >= heavyTools ||
+            m.declared_sessions >= 2)),
+    )
+    .map((m) => ({
+      server: m.server,
+      calls: m.calls,
+      sessions: m.sessions,
+      declared_tools: m.declared_tools,
+      declaration_chars: m.declaration_chars,
+      status: m.calls === 0 ? 'unused' : 'single_use',
+    }))
+
+  const skillCounts = new Map()
+  const skillSessions = new Map()
+  for (const s of sessions) {
+    const usedInSession = new Set()
+    for (const map of [s.skill_counts, s.ptc_skill_counts]) {
+      for (const [skill, n] of map) {
+        const clean = sanitize(skill, 'redacted', 100)
+        if (!clean || clean === '[code omitted]') continue
+        count(skillCounts, clean, n)
+        usedInSession.add(clean)
+      }
+    }
+    for (const skill of usedInSession) {
+      if (!skillSessions.has(skill)) skillSessions.set(skill, new Set())
+      skillSessions.get(skill).add(s.rawId)
+    }
+  }
+  const topActiveSkills = ranked(skillCounts)
+    .slice(0, 10)
+    .map(([skill, total]) => ({
+      skill,
+      count: total,
+      sessions: skillSessions.get(skill)?.size || 0,
+    }))
+  const mentionedSkills = new Set(mergeCounts(sessions, 'skill_mentions').keys())
+  const skillsMentionedOnlyNames = [...mentionedSkills]
+    .filter((name) => !skillCounts.has(name))
+    .sort()
+
+  const withDecl = sessions.filter((s) => s.offered_tools.size > 0)
+  const offeredToolsMedian = withDecl.length
+    ? round(median(withDecl.map((s) => s.offered_tools.size)), 1)
+    : null
+  const calledToolsMedian = sessions.length
+    ? round(median(sessions.map((s) => s.called_tool_names.size)), 1)
+    : null
+  const unusedToolRatio = withDecl.length
+    ? round(
+        median(
+          withDecl.map((s) => {
+            const unused = [...s.offered_tools.keys()].filter(
+              (name) => !s.called_tool_names.has(name),
+            ).length
+            return unused / s.offered_tools.size
+          }),
+        ),
+        4,
+      )
+    : null
+  const withDeclChars = withDecl.filter((s) =>
+    [...s.offered_tools.values()].some((v) => v > 0),
+  )
+  const declarationCharsMedian = withDeclChars.length
+    ? Math.trunc(
+        median(
+          withDeclChars.map((s) =>
+            [...s.offered_tools.values()].reduce((a, b) => a + b, 0),
+          ),
+        ),
+      )
+    : null
+  const unusedDeclarationCharRatio = withDeclChars.length
+    ? round(
+        median(
+          withDeclChars.map((s) => {
+            let totalChars = 0
+            let unusedChars = 0
+            for (const [name, chars] of s.offered_tools) {
+              totalChars += chars
+              if (!s.called_tool_names.has(name)) unusedChars += chars
+            }
+            return totalChars > 0 ? unusedChars / totalChars : 0
+          }),
+        ),
+        4,
+      )
+    : null
+
+  return {
+    sessions_analyzed: sessions.length,
+    sessions_with_tool_declarations: withDecl.length,
+    fresh_input_tokens: freshInputTokens,
+    cache_read_tokens: cacheReadTokens,
+    cache_write_tokens: cacheWriteTokens,
+    cache_read_ratio: cacheReadRatio,
+    root_sessions: rootSessions,
+    subagent_sessions: subagentRows.length,
+    delegating_root_sessions: delegatingRootSessions,
+    subagent_tokens: subagentTokens,
+    subagent_token_share: subagentTokenShare,
+    mcp_servers_observed: mcpServers.length,
+    mcp_servers_used: mcpServers.filter((m) => m.calls > 0).length,
+    mcp_servers: mcpServers,
+    dormant_mcp_servers: dormantMcpServers,
+    skills_used_distinct: skillCounts.size,
+    skills_mentioned_only: skillsMentionedOnlyNames.length,
+    skills_mentioned_only_names: skillsMentionedOnlyNames.slice(0, 20),
+    top_active_skills: topActiveSkills,
+    offered_tools_median: offeredToolsMedian,
+    called_tools_median: calledToolsMedian,
+    unused_tool_ratio: unusedToolRatio,
+    declaration_chars_median: declarationCharsMedian,
+    unused_declaration_char_ratio: unusedDeclarationCharRatio,
+  }
+}
+function formatTemplate(template, vars) {
+  return String(template).replace(/\{(\w+)\}/g, (_, k) =>
+    vars[k] !== undefined ? String(vars[k]) : `{${k}}`,
+  )
+}
+function buildRecommendations(t, m, c, projects, en, health = null) {
   const rows = []
   const add = (
     key,
@@ -1614,6 +1925,100 @@ function buildRecommendations(t, m, c, projects, en) {
       'Extract stable inputs, steps, boundaries, validation and recovery; preserve human judgment.',
       `${projects[0].project}: ${projects[0].sessions} sessions`,
     )
+  if (health) {
+    const cfg = rules.CAPABILITY_HEALTH_RULES || {}
+    const templates = rules.CAPABILITY_HEALTH_RECOMMENDATIONS || {}
+    const addHealthRec = (key, vars, evidence, priority = 'medium') => {
+      const tpl = templates[key]
+      if (!tpl) return
+      add(
+        key,
+        formatTemplate(tpl.zhTitle, vars),
+        formatTemplate(tpl.enTitle, vars),
+        formatTemplate(tpl.zhAction, vars),
+        formatTemplate(tpl.enAction, vars),
+        evidence,
+        priority,
+      )
+    }
+    if (health.dormant_mcp_servers?.length > 0) {
+      const names = health.dormant_mcp_servers
+        .slice(0, 5)
+        .map((d) => d.server)
+        .join(', ')
+      const critical =
+        health.dormant_mcp_servers.length >= 2 ||
+        health.dormant_mcp_servers.some(
+          (d) =>
+            d.calls === 0 &&
+            (d.declared_tools >= (cfg.heavy_mcp_declared_tools ?? 5) ||
+              d.declaration_chars >= (cfg.heavy_mcp_declaration_chars ?? 2000)),
+        )
+      addHealthRec(
+        'dormant-mcp-preset',
+        { servers: names },
+        `${health.dormant_mcp_servers.length} dormant MCP (${names}); ${health.mcp_servers_used}/${health.mcp_servers_observed} used`,
+        critical ? 'high' : 'medium',
+      )
+    }
+    if (
+      health.cache_read_ratio !== null &&
+      health.fresh_input_tokens >= (cfg.min_fresh_input_tokens ?? 10000) &&
+      health.cache_read_ratio < (cfg.low_cache_read_ratio ?? 0.7)
+    ) {
+      const pct = round(health.cache_read_ratio * 100, 1)
+      addHealthRec(
+        'low-cache-reuse',
+        { pct, fresh: health.fresh_input_tokens.toLocaleString('en-US') },
+        `cache_read_ratio ${pct}%; fresh_input_tokens ${health.fresh_input_tokens}`,
+        health.cache_read_ratio < (cfg.critical_cache_read_ratio ?? 0.5)
+          ? 'high'
+          : 'medium',
+      )
+    }
+    if (
+      health.unused_tool_ratio !== null &&
+      health.offered_tools_median !== null &&
+      health.offered_tools_median >= (cfg.min_offered_tools_median ?? 20) &&
+      health.unused_tool_ratio >= (cfg.high_unused_tool_ratio ?? 0.75)
+    ) {
+      const unusedPct = round(health.unused_tool_ratio * 100, 1)
+      addHealthRec(
+        'high-unused-tools',
+        {
+          offered: health.offered_tools_median,
+          called: health.called_tools_median ?? 0,
+          unusedPct,
+        },
+        `offered_tools_median ${health.offered_tools_median}; called_tools_median ${health.called_tools_median ?? 0}; unused ${unusedPct}%`,
+        'medium',
+      )
+    }
+    if (health.skills_mentioned_only > 0) {
+      const names = (health.skills_mentioned_only_names || [])
+        .slice(0, 5)
+        .join(', ')
+      addHealthRec(
+        'skills-mentioned-not-loaded',
+        { count: health.skills_mentioned_only, names },
+        `${health.skills_mentioned_only} mentioned-only skills (${names})`,
+        'medium',
+      )
+    }
+    if (
+      health.subagent_token_share !== null &&
+      health.subagent_sessions >= (cfg.min_subagent_sessions ?? 2) &&
+      health.subagent_token_share >= (cfg.high_subagent_token_share ?? 0.35)
+    ) {
+      const pct = round(health.subagent_token_share * 100, 1)
+      addHealthRec(
+        'scope-subagent-preset',
+        { pct, sessions: health.subagent_sessions },
+        `subagent_token_share ${pct}%; ${health.subagent_sessions} subagent sessions`,
+        'medium',
+      )
+    }
+  }
   return rows
 }
 export const analysisInternals = { identifier, canonical, regex, groupBy }

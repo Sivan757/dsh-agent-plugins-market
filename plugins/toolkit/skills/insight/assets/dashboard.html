@@ -149,6 +149,42 @@
       margin-top: 28px;
     }
 
+    .capability-health-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+    }
+    .capability-detail-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+      margin-top: 14px;
+    }
+    .health-list { display: grid; gap: 8px; margin-top: 10px; }
+    .health-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+      font-size: 13px;
+    }
+    .health-row:first-child { padding-top: 0; border-top: 0; }
+    .health-badge {
+      display: inline-block;
+      padding: 1px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      background: var(--accent);
+      color: var(--primary);
+      white-space: nowrap;
+    }
+    .health-badge.warn {
+      background: color-mix(in srgb, var(--series-4) 16%, transparent);
+      color: var(--series-4);
+    }
+
     .card {
       padding: 18px;
       background: var(--card);
@@ -409,6 +445,8 @@
       .two-column { grid-template-columns: 1fr; }
       .usage-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .comparison-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .capability-health-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .capability-detail-grid { grid-template-columns: 1fr; }
       .glance-grid, .insight-grid, .work-area-grid, .recommendation-grid { grid-template-columns: 1fr; }
     }
 
@@ -423,7 +461,7 @@
       .workflow { grid-template-columns: 1fr; }
       .metric-list { grid-template-columns: 1fr; }
       .glance-grid, .insight-grid, .work-area-grid, .recommendation-grid { grid-template-columns: 1fr; }
-      .comparison-grid { grid-template-columns: 1fr; }
+      .comparison-grid, .capability-health-grid { grid-template-columns: 1fr; }
       .drilldown-item { grid-template-columns: 1fr; }
     }
 
@@ -447,6 +485,7 @@
       <a href="#section-glance">一眼看懂</a>
       <a href="#section-semantic">语义样本</a>
       <a href="#section-families">任务族</a>
+      <a href="#section-capability-health">能力体检</a>
       <a href="#section-comparison">时段对比</a>
       <a href="#section-work">你的工作</a>
       <a href="#section-drilldown">会话明细</a>
@@ -539,6 +578,13 @@
       <div class="workflow-list card" id="task-family-list"></div>
     </section>
 
+    <section id="section-capability-health" aria-labelledby="capability-health-title">
+      <h2 id="capability-health-title">上下文与能力体检</h2>
+      <p class="section-intro" id="capability-health-intro">基于完整分析范围评估缓存复用、子代理开销、闲置连接器、技能触发与工具声明冗余。</p>
+      <div class="capability-health-grid" id="capability-health-grid"></div>
+      <div class="capability-detail-grid" id="capability-detail-grid"></div>
+    </section>
+
     <section id="section-comparison" aria-labelledby="comparison-title">
       <h2 id="comparison-title">时段对比</h2>
       <p class="section-intro" id="comparison-note">将当前筛选日期范围等分为前后两个时段，比较使用强度与完成信号；样本稀疏时只作描述。</p>
@@ -593,11 +639,11 @@
         <div class="bars" id="tool-bars"></div>
       </section>
       <section aria-labelledby="skill-usage-title">
-        <h2 id="skill-usage-title">Skill 使用</h2>
+        <h2 id="skill-usage-title">技能使用</h2>
         <div class="bars" id="skill-bars"></div>
       </section>
       <section aria-labelledby="plugin-usage-title">
-        <h2 id="plugin-usage-title">插件/MCP 使用</h2>
+        <h2 id="plugin-usage-title">连接器使用</h2>
         <div class="bars" id="plugin-bars"></div>
       </section>
       <section aria-labelledby="files-title">
@@ -665,7 +711,9 @@
       ["任务族、角色与 rollout 使用概览", "Task families, roles, and rollout usage"],
       ["本文件完全在本地运行，不发起网络请求。", "This self-contained file runs locally and makes no network requests."],
       ["报告目录", "Report contents"], ["一眼看懂", "At a glance"], ["语义样本", "Semantic sample"],
-      ["时段对比", "Period comparison"], ["任务族", "Task families"], ["你的工作", "Your work"],
+      ["时段对比", "Period comparison"], ["任务族", "Task families"], ["能力体检", "Capability health"], ["你的工作", "Your work"],
+      ["上下文与能力体检", "Context & Capability Health"],
+      ["基于完整分析范围评估缓存复用、子代理开销、闲置连接器、技能触发与工具声明冗余。", "Evaluate cache reuse, subagent token share, dormant MCP servers, Skill activation, and offered tool bloat across the full report scope."],
       ["使用方式", "Usage patterns"], ["亮点", "Strengths"], ["摩擦", "Friction"], ["建议", "Recommendations"],
       ["未来工作流", "Future workflows"], ["语义分析范围", "Semantic analysis scope"],
       ["开始日期", "Start date"], ["结束日期", "End date"], ["项目", "Project"], ["全部项目", "All projects"],
@@ -686,7 +734,7 @@
       ["根据提示词语义、工具活动和项目分布归纳工作领域；分类是启发式结果，不是人工标签。", "Work areas are inferred from prompt semantics, tool activity, and project distribution; classifications are heuristic, not human labels."],
       ["显示当前筛选范围内的会话摘要；点击上方工作分类卡片可快速聚焦。", "Show session summaries in the current filter scope; select a work-area card above to focus quickly."],
       ["指标", "Metric"], ["会话数", "Sessions"], ["项目领域", "Project areas"], ["交互模式", "Interaction patterns"],
-      ["会话类型", "Session types"], ["常用工具", "Top tools"], ["Skill 使用", "Skill usage"], ["插件/MCP 使用", "Plugin / MCP usage"],
+      ["会话类型", "Session types"], ["常用工具", "Top tools"], ["技能使用", "Skill usage"], ["连接器使用", "MCP usage"],
       ["常见文件类型", "Common file types"], ["本地活跃时段", "Local active hours"],
       ["区分 log_completed、verified_completed 与 accepted；缺少证据时保持 unknown，不从正面措辞推断接受。", "Distinguish log_completed, verified_completed, and accepted. Keep unknown when evidence is absent; do not infer acceptance from positive wording."],
       ["这些信号用于定位值得调查的环节，并不自动代表质量问题。", "These signals identify areas worth investigating; they do not automatically indicate quality problems."],
@@ -747,7 +795,7 @@
       software_engineering: "Software engineering", web_sites: "Web and frontend", general: "Other work"
     } : {
       research_writing: "研究与论文写作", experiments_data: "实验与数据分析",
-      skills_configuration: "Skill、插件与配置", documents_presentations: "文档、报告与演示",
+      skills_configuration: "技能、扩展与配置", documents_presentations: "文档、报告与演示",
       software_engineering: "软件工程", web_sites: "网站与前端", general: "其他工作"
     };
     const typeLabels = isEnglish ? {
@@ -1624,6 +1672,150 @@
       }
     }
 
+    function renderCapabilityHealth() {
+      const kpiGrid = byId("capability-health-grid");
+      const detailGrid = byId("capability-detail-grid");
+      kpiGrid.replaceChildren();
+      detailGrid.replaceChildren();
+      const health = report.capability_health;
+      if (!health) {
+        appendEmpty(kpiGrid, ui("当前报告未包含能力体检数据。", "Capability health data is not included in this report."));
+        return;
+      }
+      const pct = (ratio) => Number.isFinite(ratio) ? `${(ratio * 100).toFixed(1)}%` : "—";
+      const cards = [
+        {
+          label: ui("缓存读取占比", "Cache read ratio"),
+          value: pct(health.cache_read_ratio),
+          context: ui(
+            `未命中 ${compact.format(health.fresh_input_tokens || 0)} · 缓存 ${compact.format(health.cache_read_tokens || 0)}`,
+            `${compact.format(health.fresh_input_tokens || 0)} fresh · ${compact.format(health.cache_read_tokens || 0)} cached`,
+          ),
+        },
+        {
+          label: ui("子代理 Token 占比", "Subagent token share"),
+          value: pct(health.subagent_token_share),
+          context: ui(
+            `${integer.format(health.subagent_sessions || 0)} 个子代理会话 · ${integer.format(health.delegating_root_sessions || 0)} 个委派根会话`,
+            `${unit(integer.format(health.subagent_sessions || 0), "subagent session")} · ${unit(integer.format(health.delegating_root_sessions || 0), "delegating root")}`,
+          ),
+        },
+        {
+          label: ui("连接器活跃度", "MCP utilization"),
+          value: `${integer.format(health.mcp_servers_used || 0)} / ${integer.format(health.mcp_servers_observed || 0)}`,
+          context: ui(
+            `${integer.format((health.dormant_mcp_servers || []).length)} 个闲置或低频连接器`,
+            `${integer.format((health.dormant_mcp_servers || []).length)} dormant or low-use MCP`,
+          ),
+        },
+        {
+          label: ui("工具调用 / 提供中位数", "Called vs offered tools"),
+          value: health.offered_tools_median !== null && health.offered_tools_median !== undefined
+            ? `${number.format(health.called_tools_median || 0)} / ${number.format(health.offered_tools_median)}`
+            : (health.called_tools_median !== null && health.called_tools_median !== undefined ? number.format(health.called_tools_median) : "—"),
+          context: health.unused_tool_ratio !== null && health.unused_tool_ratio !== undefined
+            ? ui(`未使用声明占比 ${pct(health.unused_tool_ratio)}`, `${pct(health.unused_tool_ratio)} offered tools unused`)
+            : ui("日志不含工具声明快照", "No tool declaration snapshots in logs"),
+        },
+      ];
+      for (const item of cards) {
+        const card = document.createElement("article");
+        card.className = "card";
+        const label = document.createElement("div");
+        label.className = "kpi-label";
+        label.textContent = item.label;
+        const value = document.createElement("div");
+        value.className = "kpi-value";
+        value.textContent = item.value;
+        const context = document.createElement("div");
+        context.className = "kpi-context";
+        context.textContent = item.context;
+        card.append(label, value, context);
+        kpiGrid.append(card);
+      }
+
+      const mcpCard = document.createElement("article");
+      mcpCard.className = "card";
+      const mcpTitle = document.createElement("h3");
+      mcpTitle.textContent = ui("连接器健康状态", "MCP server health");
+      mcpCard.append(mcpTitle);
+      const mcpList = document.createElement("div");
+      mcpList.className = "health-list";
+      const dormantMap = new Map((health.dormant_mcp_servers || []).map((d) => [d.server, d]));
+      const servers = health.mcp_servers || [];
+      if (!servers.length) {
+        appendEmpty(mcpList, ui("未在日志中观测到连接器声明或调用。", "No MCP declarations or calls observed."));
+      } else {
+        for (const srv of servers.slice(0, 8)) {
+          const row = document.createElement("div");
+          row.className = "health-row";
+          const name = document.createElement("span");
+          name.textContent = srv.server;
+          const right = document.createElement("span");
+          const dormant = dormantMap.get(srv.server);
+          const badge = document.createElement("span");
+          badge.className = dormant ? "health-badge warn" : "health-badge";
+          badge.textContent = dormant
+            ? (dormant.status === "unused" ? ui("未调用", "Unused") : ui("低频", "Low use"))
+            : ui("活跃", "Active");
+          const detail = document.createElement("span");
+          detail.className = "meta";
+          const declText = srv.declared_tools > 0
+            ? ui(` · ${srv.declared_tools} 工具`, ` · ${srv.declared_tools} tools`)
+            : "";
+          detail.textContent = ui(`${srv.calls} 次调用${declText} `, `${unit(srv.calls, "call")}${declText} `);
+          right.append(detail, badge);
+          row.append(name, right);
+          mcpList.append(row);
+        }
+      }
+      mcpCard.append(mcpList);
+
+      const skillCard = document.createElement("article");
+      skillCard.className = "card";
+      const skillTitle = document.createElement("h3");
+      skillTitle.textContent = ui("技能激活与未加载提及", "Skill activation & uninvoked mentions");
+      const skillSummary = document.createElement("p");
+      skillSummary.className = "meta";
+      skillSummary.textContent = ui(
+        `已实际加载 ${integer.format(health.skills_used_distinct || 0)} 个不同技能 · 仅提及未加载 ${integer.format(health.skills_mentioned_only || 0)} 个`,
+        `${integer.format(health.skills_used_distinct || 0)} distinct Skills loaded · ${integer.format(health.skills_mentioned_only || 0)} mentioned only`,
+      );
+      skillCard.append(skillTitle, skillSummary);
+      const skillList = document.createElement("div");
+      skillList.className = "health-list";
+      const activeSkills = health.top_active_skills || [];
+      if (!activeSkills.length && !(health.skills_mentioned_only_names || []).length) {
+        appendEmpty(skillList, ui("未观测到技能加载或提及。", "No Skill loads or mentions observed."));
+      } else {
+        for (const sk of activeSkills.slice(0, 6)) {
+          const row = document.createElement("div");
+          row.className = "health-row";
+          const name = document.createElement("span");
+          name.textContent = sk.skill;
+          const badge = document.createElement("span");
+          badge.className = "health-badge";
+          badge.textContent = ui(`${sk.count} 次 · ${sk.sessions} 会话`, `${unit(sk.count, "load")} · ${unit(sk.sessions, "session")}`);
+          row.append(name, badge);
+          skillList.append(row);
+        }
+        if ((health.skills_mentioned_only_names || []).length) {
+          const row = document.createElement("div");
+          row.className = "health-row";
+          const label = document.createElement("span");
+          label.className = "meta";
+          label.textContent = ui("仅提及未加载：", "Mentioned only: ") + health.skills_mentioned_only_names.slice(0, 6).join(", ");
+          const badge = document.createElement("span");
+          badge.className = "health-badge warn";
+          badge.textContent = ui("未加载", "Uninvoked");
+          row.append(label, badge);
+          skillList.append(row);
+        }
+      }
+      skillCard.append(skillList);
+      detailGrid.append(mcpCard, skillCard);
+    }
+
     function applyFilters() {
       const rows = filteredSessions();
       renderKpis(rows);
@@ -1694,6 +1886,7 @@
           tracking: recommendationTracking[item.id] || { status: "not_started", updated_at: null }
         })),
         semantic_analysis: report.semantic_analysis || null,
+        capability_health: report.capability_health || null,
         semantic_workflows: report.semantic_workflows || [],
         semantic_facets: report.semantic_facets || []
       };
@@ -1898,6 +2091,7 @@
         : `生成于 ${report.generated_at} · Analyzer ${report.analyzer_version || "legacy"} · Schema v${report.schema_version} · 本地自包含报告`);
       renderGlance();
       renderSemanticOverview();
+      renderCapabilityHealth();
       loadRecommendationTracking();
       renderWorkAreas();
       renderUsageProfile();
