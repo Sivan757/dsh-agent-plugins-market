@@ -70,6 +70,124 @@ async function main() {
   const promptFrame = await importLib('packages/market-runtime/src/runtime/surfaces/prompt-frame.js')
   const mcpHealth = await importLib('packages/market-runtime/src/runtime/host/mcp-health-section.js')
   const lspSpec = await importLib('packages/market-catalog/src/scanning/lsp-spec.js')
+  const marketTools = await importLib('packages/market-runtime/src/runtime/host/market-assistant-tools.js')
+
+  const createToolHarness = (overrides = {}) => {
+    const calls = { addSource: 0, refreshSource: 0, install: 0, setEnabled: 0, createResource: 0, addMcpServer: 0, savePreset: 0 }
+    let registeredTool = null
+    let disposed = false
+    const defaultOverview = {
+      sources: [{ id: 'official', url: 'https://github.com/example/plugins.git', kind: 'git', cloned: true, suiteIds: ['mcp-suite', 'lsp-suite'] }],
+      suites: [
+        {
+          sourceId: 'official',
+          suiteId: 'mcp-suite',
+          name: 'Filesystem Connector',
+          description: 'Connect local workspace tools',
+          keywords: ['fs'],
+          surfaces: { skills: 0, mcp: 1, hooks: 0, commands: 0, agents: 0, lsp: 0 },
+          enabled: false,
+          installed: false,
+          dimension: 'user',
+          layout: 'agent-plugin-v1',
+          errors: []
+        },
+        {
+          sourceId: 'official',
+          suiteId: 'lsp-suite',
+          name: 'TypeScript Intelligence',
+          description: 'Code navigation and diagnostics',
+          keywords: ['ts'],
+          surfaces: { skills: 0, mcp: 0, hooks: 0, commands: 0, agents: 0, lsp: 1 },
+          enabled: true,
+          installed: true,
+          dimension: 'user',
+          layout: 'agent-plugin-v1',
+          errors: []
+        }
+      ],
+      totals: { all: 2, installed: 1, enabled: 1 },
+      roots: { user: '/tmp/user', data: '/tmp/data' }
+    }
+    const ports = {
+      agentsRoot: '/tmp/agents',
+      defaultWorkspace: '/tmp/workspace',
+      overview: async () => defaultOverview,
+      addSource: async input => {
+        calls.addSource += 1
+        return { id: 'added-src', url: input.url, kind: 'git' }
+      },
+      refreshSource: async () => {
+        calls.refreshSource += 1
+      },
+      install: async () => {
+        calls.install += 1
+      },
+      setEnabled: async () => {
+        calls.setEnabled += 1
+      },
+      createPersonalResource: async input => {
+        calls.createResource += 1
+        return { path: `/tmp/agents/${input.kind}s/${input.name}.md`, name: input.name }
+      },
+      addMcpServer: async () => {
+        calls.addMcpServer += 1
+      },
+      mcpStatus: async () => ({
+        entries: [
+          {
+            id: 'direct/srv',
+            suiteId: '@user-mcp/user-mcp',
+            serverKey: 'srv',
+            name: 'srv',
+            transport: 'streamable-http',
+            state: 'connected',
+            tools: [],
+            kind: 'direct',
+            managed: true
+          }
+        ],
+        totals: { all: 1, connected: 1, degraded: 0, failed: 0, needsCredentials: 0, orphaned: 0, disabled: 0, foreign: 0 },
+        backend: 'builtin'
+      }),
+      listPresets: async () => ({ revision: 2, defaultPresetId: 'p1', presets: [{ id: 'p1', name: 'Default', revision: 1, enabledIds: ['market:official/lsp-suite'] }] }),
+      savePreset: async (_workspace, input) => {
+        calls.savePreset += 1
+        return { revision: 3, defaultPresetId: 'p1', presets: [{ id: 'p2', name: input.name, revision: 1, enabledIds: input.enabledIds }] }
+      },
+      ...overrides
+    }
+    const fakeCtx = {
+      get: name =>
+        name === 'tools'
+          ? {
+              register: def => {
+                registeredTool = def
+                return () => {
+                  disposed = true
+                }
+              }
+            }
+          : undefined
+    }
+    const dispose = marketTools.mountMarketAssistantTools(fakeCtx, ports)
+    const execCtx = {
+      callId: 'c1',
+      rootCallId: 'c1',
+      name: marketTools.MARKET_MANAGE_TOOL_NAME,
+      arguments: {},
+      signal: new AbortController().signal,
+      deferContext: () => {},
+      concludeTurn: () => {}
+    }
+    return {
+      calls,
+      tool: registeredTool,
+      dispose,
+      isDisposed: () => disposed,
+      run: args => registeredTool.execute(args, execCtx)
+    }
+  }
 
   const cases = [
     [
@@ -209,6 +327,217 @@ async function main() {
           errors
         )
         return Boolean(specs.good) && specs.bad === undefined && errors.length >= 1
+      }
+    ],
+    [
+      'market-assistant: search expands Chinese and English aliases ("连接器" -> MCP, "LSP" -> LSP) and caps results at 25',
+      async () => {
+        const manySuites = Array.from({ length: 30 }, (_, index) => ({
+          sourceId: 'bulk',
+          suiteId: `plugin-${index}`,
+          name: `Bulk Plugin ${index}`,
+          description: 'Shared keyword match',
+          keywords: ['bulk'],
+          surfaces: { skills: 1, mcp: index === 0 ? 1 : 0, hooks: 0, commands: 0, agents: 0, lsp: index === 1 ? 1 : 0 },
+          enabled: false,
+          installed: false,
+          dimension: 'user',
+          layout: 'agent-plugin-v1',
+          errors: []
+        }))
+        const h1 = createToolHarness()
+        const mcpRes = await h1.run({ action: 'search', query: '连接器' })
+        const lspRes = await h1.run({ action: 'search', query: 'LSP' })
+        const h2 = createToolHarness({
+          overview: async () => ({ sources: [], suites: manySuites, totals: { all: 30, installed: 0, enabled: 0 }, roots: { user: '/tmp/u', data: '/tmp/d' } })
+        })
+        const capped = await h2.run({ action: 'search', query: 'bulk' })
+        h1.dispose()
+        h2.dispose()
+        return (
+          h1.tool?.name === marketTools.MARKET_MANAGE_TOOL_NAME &&
+          h1.isDisposed() &&
+          mcpRes.ok === true &&
+          mcpRes.results.length === 1 &&
+          mcpRes.results[0].pluginId === 'mcp-suite' &&
+          lspRes.ok === true &&
+          lspRes.results.length === 1 &&
+          lspRes.results[0].pluginId === 'lsp-suite' &&
+          capped.ok === true &&
+          capped.totalMatched === 30 &&
+          capped.truncated === true &&
+          capped.results.length === 25
+        )
+      }
+    ],
+    [
+      'market-assistant: install_plugin dry-run never mutates and rejects non-https sourceUrl',
+      async () => {
+        const h = createToolHarness()
+        const badProto = await h.run({ action: 'install_plugin', sourceUrl: 'http://insecure.example.com/repo.git', confirm: true })
+        const dryRun = await h.run({ action: 'install_plugin', sourceUrl: 'https://github.com/example/plugins.git', pluginId: 'mcp-suite', confirm: false })
+        const callsAfterDryRun = { ...h.calls }
+        const confirmed = await h.run({ action: 'install_plugin', sourceId: 'official', pluginId: 'mcp-suite', confirm: true })
+        h.dispose()
+        return (
+          badProto.ok === false &&
+          dryRun.ok === true &&
+          dryRun.dryRun === true &&
+          dryRun.requiresConfirmation === true &&
+          Array.isArray(dryRun.plan?.steps) &&
+          dryRun.plan.steps.length >= 2 &&
+          callsAfterDryRun.addSource === 0 &&
+          callsAfterDryRun.refreshSource === 0 &&
+          callsAfterDryRun.install === 0 &&
+          callsAfterDryRun.setEnabled === 0 &&
+          confirmed.ok === true &&
+          confirmed.dryRun === false &&
+          h.calls.install === 1 &&
+          h.calls.setEnabled === 1
+        )
+      }
+    ],
+    [
+      'market-assistant: create_personal_resource rejects traversal names and previews markdown without writing on confirm:false',
+      async () => {
+        const h = createToolHarness()
+        const traversal = await h.run({ action: 'create_personal_resource', kind: 'skill', name: '../evil', description: 'bad', body: 'nope' })
+        const invalidCase = await h.run({ action: 'create_personal_resource', kind: 'agent', name: 'BadName', description: 'bad', body: 'nope' })
+        const preview = await h.run({
+          action: 'create_personal_resource',
+          kind: 'skill',
+          name: 'code-audit',
+          description: 'Audit code changes',
+          body: 'Check edge cases carefully.',
+          confirm: false
+        })
+        const callsAfterPreview = h.calls.createResource
+        const created = await h.run({
+          action: 'create_personal_resource',
+          kind: 'skill',
+          name: 'code-audit',
+          description: 'Audit code changes',
+          body: 'Check edge cases carefully.',
+          confirm: true
+        })
+        h.dispose()
+        return (
+          traversal.ok === false &&
+          invalidCase.ok === false &&
+          preview.ok === true &&
+          preview.dryRun === true &&
+          preview.requiresConfirmation === true &&
+          typeof preview.previewMarkdown === 'string' &&
+          preview.previewMarkdown.includes('name: code-audit') &&
+          callsAfterPreview === 0 &&
+          created.ok === true &&
+          created.dryRun === false &&
+          h.calls.createResource === 1
+        )
+      }
+    ],
+    [
+      'market-assistant: configure_mcp blocks plaintext secrets fail-closed and accepts ${ENV_VAR} placeholders',
+      async () => {
+        const h = createToolHarness()
+        const rawHeader = await h.run({
+          action: 'configure_mcp',
+          serverKey: 'srv',
+          transport: 'http',
+          url: 'https://mcp.example.com/mcp',
+          headers: { Authorization: 'Bearer raw-token' }
+        })
+        const rawQuery = await h.run({
+          action: 'configure_mcp',
+          serverKey: 'srv',
+          transport: 'sse',
+          url: 'https://x.com?token=raw123'
+        })
+        const rawArg = await h.run({
+          action: 'configure_mcp',
+          serverKey: 'srv',
+          transport: 'stdio',
+          command: 'npx',
+          args: ['--api-key=sk-raw']
+        })
+        const badCmd = await h.run({
+          action: 'configure_mcp',
+          serverKey: 'srv',
+          transport: 'stdio',
+          command: 'npx; rm -rf /'
+        })
+        const safeDryRun = await h.run({
+          action: 'configure_mcp',
+          serverKey: 'srv',
+          transport: 'http',
+          url: 'https://mcp.example.com/mcp',
+          headers: { Authorization: '${MY_TOKEN}' },
+          confirm: false
+        })
+        const callsAfterDryRun = h.calls.addMcpServer
+        const confirmed = await h.run({
+          action: 'configure_mcp',
+          serverKey: 'srv',
+          transport: 'http',
+          url: 'https://mcp.example.com/mcp',
+          headers: { Authorization: '${MY_TOKEN}' },
+          confirm: true
+        })
+        h.dispose()
+        return (
+          rawHeader.ok === false &&
+          rawHeader.blocked === 'plaintext-secret' &&
+          rawQuery.ok === false &&
+          rawQuery.blocked === 'plaintext-secret' &&
+          rawArg.ok === false &&
+          rawArg.blocked === 'plaintext-secret' &&
+          badCmd.ok === false &&
+          safeDryRun.ok === true &&
+          safeDryRun.dryRun === true &&
+          safeDryRun.requiresConfirmation === true &&
+          safeDryRun.previewConfig?.headers?.Authorization === '${MY_TOKEN}' &&
+          callsAfterDryRun === 0 &&
+          confirmed.ok === true &&
+          confirmed.dryRun === false &&
+          confirmed.status?.state === 'connected' &&
+          h.calls.addMcpServer === 1
+        )
+      }
+    ],
+    [
+      'market-assistant: manage_preset lists presets and guards save behind confirm',
+      async () => {
+        const h = createToolHarness()
+        const listed = await h.run({ action: 'manage_preset', subAction: 'list' })
+        const drySave = await h.run({
+          action: 'manage_preset',
+          subAction: 'save',
+          name: 'Focused',
+          pluginIds: ['official/lsp-suite'],
+          confirm: false
+        })
+        const callsAfterDrySave = h.calls.savePreset
+        const saved = await h.run({
+          action: 'manage_preset',
+          subAction: 'save',
+          name: 'Focused',
+          pluginIds: ['official/lsp-suite'],
+          confirm: true
+        })
+        h.dispose()
+        return (
+          listed.ok === true &&
+          listed.presets.length === 1 &&
+          drySave.ok === true &&
+          drySave.dryRun === true &&
+          drySave.requiresConfirmation === true &&
+          drySave.enabledIds[0] === 'market:official/lsp-suite' &&
+          callsAfterDrySave === 0 &&
+          saved.ok === true &&
+          saved.dryRun === false &&
+          saved.preset?.name === 'Focused' &&
+          h.calls.savePreset === 1
+        )
       }
     ]
   ]

@@ -36,7 +36,7 @@ import { inspectToolRegistry, toolsServiceOf } from '../../market-runtime/src/in
 import { createLlmTranslator } from '../../market-translation/src/index.js'
 import { createTranslationProviders } from '../../market-translation/src/index.js'
 import { migratePluginStorage } from '../../market-catalog/src/index.js'
-import { mountAgentRoleTool } from '../../market-runtime/src/index.js'
+import { ExtensionPresetStore, mountAgentRoleTool, mountMarketAssistantTools, type MarketAssistantPorts } from '../../market-runtime/src/index.js'
 import { mountMcpHealthNotices, mountMcpHealthSection } from '../../market-runtime/src/index.js'
 import { readExtensionSuiteDeclarations } from '../../market-runtime/src/index.js'
 import type { ExtensionSuiteCandidate } from '../../market-runtime/src/index.js'
@@ -490,12 +490,36 @@ export async function apply(
   // already mounted, and the registration reads back the project-layout switch.
   settings.mount()
 
+  const presetStore = new ExtensionPresetStore(dataRoot)
+  const assistantPorts: MarketAssistantPorts = {
+    agentsRoot,
+    defaultWorkspace: process.cwd(),
+    overview: () => catalog.overview(),
+    addSource: input => catalog.addSource(input),
+    refreshSource: sourceId => catalog.refreshSource(sourceId),
+    install: (sourceId, pluginId) => catalog.install(sourceId, pluginId),
+    setEnabled: (sourceId, pluginId, enabled) => catalog.setEnabled(sourceId, pluginId, enabled),
+    createPersonalResource: async input => {
+      const store = input.kind === 'skill' ? resources.skills : input.kind === 'command' ? resources.commands : resources.agents
+      const created = await store.create(input.name, input.markdown)
+      await catalog.notifyPanelsChanged()
+      return { path: created.path, name: created.name }
+    },
+    addMcpServer: (name, server) => catalog.addMcpServer(name, server),
+    mcpStatus: installedOnly => catalog.mcpStatus(installedOnly),
+    listPresets: workspace => presetStore.read(workspace),
+    savePreset: async (workspace, input) => {
+      const library = await presetStore.read(workspace)
+      return presetStore.create(workspace, library.revision, input)
+    }
+  }
   ctx.inject(['tools'], toolsCtx => {
     toolsRegistry = (toolsCtx as unknown as { tools: unknown }).tools
     // Foreign-namespace guard: a native host MCP client (or another plugin)
     // owning `mcp__<serverName>__` names makes the mount registry skip its
     // own server with a clear diagnostic instead of failing mid-registration.
     runtime.setMcpToolNamesProvider(() => inspectToolRegistry(toolsRegistry).map(tool => tool.name))
+    toolsCtx.effect(() => mountMarketAssistantTools(toolsCtx, assistantPorts), 'dsh-agent-plugins-market: market_manage tool')
   })
 
   void Promise.resolve()
