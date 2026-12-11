@@ -43,12 +43,13 @@ Deploy the self-contained HTML artifact with ToolBay `v0.5.0` ACLs, read-only ca
 toolbay deploy apps/online-market/dist/index.html \
   --slug agent-plugins-market \
   --name "Agent 扩展市场" \
-  --desc "面向 DeepSeek Harness (DSH) 的多语言 Agent 扩展在线市场：支持 Claude Code、Codex、Cursor、Kimi 与压缩包版本浏览、预检、社区投稿及一键导入本机。" \
+  --desc "面向 DeepSeek Harness (DSH) 的多语言 Agent 扩展商店：按场景探索技能与连接器，支持登录后上传压缩包维护版本与一键导入本机 DSH。" \
   --category "开发工具" \
   --visibility public \
   --allow-index true \
   --table-acl "submissions:append_only,search_misses:append_only" \
   --kv-readonly true \
+  --proxy-allow "api.github.com/repos/*" \
   --json
 ```
 

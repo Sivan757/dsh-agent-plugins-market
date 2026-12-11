@@ -945,6 +945,78 @@
         color: var(--danger-text);
       }
 
+      .creator-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 10px 12px;
+        border-radius: var(--radius-sm);
+        background: var(--bg-subtle);
+        font-size: 0.875rem;
+      }
+
+      .my-pkg-list {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .my-pkg-item {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        padding: 10px 12px;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border);
+        background: var(--bg);
+      }
+
+      .my-pkg-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 0.875rem;
+      }
+
+      .my-pkg-versions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+
+      .ver-tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 3px 8px;
+        border-radius: var(--radius-sm);
+        background: var(--bg-subtle);
+        font-size: 0.8125rem;
+        color: var(--text-secondary);
+      }
+
+      .ver-del-btn {
+        border: none;
+        background: transparent;
+        padding: 0 2px;
+        color: var(--danger-text);
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+      }
+
+      .gh-preview {
+        padding: 8px 10px;
+        border-radius: var(--radius-sm);
+        background: var(--accent-soft);
+        color: var(--accent-text);
+        font-size: 0.8125rem;
+      }
+
       .modal-foot {
         display: flex;
         justify-content: flex-end;
@@ -1055,7 +1127,7 @@
     <script id="catalog-data" type="application/json">
       {
         "schemaVersion": "1.0.0",
-        "generatedAt": "2026-12-10",
+        "generatedAt": "2026-12-11",
         "totalEntries": 37,
         "entries": [
           {
@@ -2316,10 +2388,24 @@
             creatorTitle: '创作者中心（压缩包托管）',
             creatorSub: '外部 GitHub 收录只读展示；作者托管维护 .zip 扩展与发版需要登录账号。',
             creatorRuleBanner: '安全边界：仅登录后才允许上传托管压缩包，且只有原作者账号有权发布新版本或下架。',
-            creatorLoginNeedTitle: '需要登录后托管发布',
-            creatorLoginNeedDesc: '当前 ToolBay 平台尚未在微应用沙箱内开放「访客账号登录 + 压缩包存储」。在平台补齐前，你仍可使用下方工具在浏览器本地预检压缩包与生成校验码。',
+            creatorLoginNeedTitle: '请先登录 ToolBay 账号',
+            creatorLoginNeedDesc: '登录后即可直接上传 .zip / .tar.gz 压缩包、发布新版本与管理自己名下的托管扩展。',
             creatorLoginBtn: '登录 ToolBay 账号',
+            creatorLogoutBtn: '退出登录',
             creatorLoggedAs: '已登录创作者：{name}',
+            creatorMyPackages: '我发布的托管扩展',
+            creatorNoPackages: '你还没有发布过托管压缩包扩展，可在下方选包并发布首个版本。',
+            creatorNewVerBtn: '发新版本',
+            creatorDeleteConfirm: '确认下架 {pkg} v{ver}？（已发布的不可变压缩包将被删除，无法恢复）',
+            creatorDeletedToast: '已下架 v{ver}',
+            creatorDescLabel: '一句话功能说明（可选）',
+            creatorDescPh: '简述该扩展解决什么问题',
+            creatorInvalidPkg: 'packageId 仅支持小写字母开头，含小写字母、数字、.、_、-（1–64 字符）',
+            creatorNeedFile: '请先选择一个本地 .zip / .tar.gz 压缩包',
+            creatorUnsafeFile: '压缩包存在不安全路径，请清理后重试',
+            creatorUploading: '正在上传并发布…',
+            creatorErrorToast: '操作失败：{err}',
+            ghPreviewLabel: 'GitHub 仓库：★ {stars} · {desc}',
             inspectorLabel: '本地压缩包体检器（支持 .zip / .tar.gz，浏览器离线计算不上传）',
             inspectorIdle: '拖入或选择压缩包，可自动检查安全路径、识别技能/MCP 并生成 SHA-256。',
             inspectorOk: '体检通过：{files} 个文件 · 识别 {dialect} · 技能 {skills} / 连接器 {mcp} / 指令 {commands} / 专家 {agents} · SHA-256: {sha}',
@@ -2415,11 +2501,24 @@
             creatorTitle: 'Creator Hub (Archive Hosting)',
             creatorSub: 'Curated GitHub repos are read-only; uploading and updating hosted .zip archives requires signing in.',
             creatorRuleBanner: 'Ownership rule: Archive uploads require an authenticated account so only the original author can publish new versions.',
-            creatorLoginNeedTitle: 'Sign-in & storage pending on platform',
-            creatorLoginNeedDesc:
-              'Sandbox sign-in (ToolBay.auth) and hosted archive storage (ToolBay.blobs) are not enabled yet. Meanwhile, use the local inspector below to verify your .zip structure and SHA-256.',
+            creatorLoginNeedTitle: 'Sign in with ToolBay to publish',
+            creatorLoginNeedDesc: 'Sign in to upload .zip / .tar.gz plugin packages, ship new versions, and manage releases under your account.',
             creatorLoginBtn: 'Sign in with ToolBay',
+            creatorLogoutBtn: 'Sign out',
             creatorLoggedAs: 'Signed in as: {name}',
+            creatorMyPackages: 'Your Hosted Packages',
+            creatorNoPackages: 'You have not published any archive packages yet.',
+            creatorNewVerBtn: 'New Version',
+            creatorDeleteConfirm: 'Remove {pkg} v{ver}? This cannot be undone.',
+            creatorDeletedToast: 'Removed v{ver}',
+            creatorDescLabel: 'Short description (optional)',
+            creatorDescPh: 'What does this plugin help with?',
+            creatorInvalidPkg: 'Package ID must start with a-z/0-9 and use only a-z, 0-9, ., _, -.',
+            creatorNeedFile: 'Please choose a local .zip / .tar.gz file first.',
+            creatorUnsafeFile: 'Archive contains unsafe path traversal; cannot upload.',
+            creatorUploading: 'Uploading & publishing…',
+            creatorErrorToast: 'Action failed: {err}',
+            ghPreviewLabel: 'GitHub: ★ {stars} · {desc}',
             inspectorLabel: 'Local Archive Inspector (.zip / .tar.gz — checked privately in browser)',
             inspectorIdle: 'Pick a local archive to verify safe paths, count skills/MCPs, and compute SHA-256.',
             inspectorOk: 'Verified: {files} files · {dialect} · {skills} skills / {mcp} MCP / {commands} commands / {agents} agents · SHA-256: {sha}',
@@ -2515,11 +2614,24 @@
             creatorTitle: '作成者ハブ（アーカイブ管理）',
             creatorSub: '外部 GitHub リポジトリは読み取り専用です。.zip のアップロードと更新にはログインが必要です。',
             creatorRuleBanner: '所有権保護：作成者のなりすましを防ぐため、アーカイブ公開はログイン必須です。',
-            creatorLoginNeedTitle: 'ログイン・保管機能は準備中',
-            creatorLoginNeedDesc:
-              'プラットフォーム側のログイン連携（ToolBay.auth）とバイナリ保管（ToolBay.blobs）が有効になり次第ご利用いただけます。ローカル事前検証ツールは今すぐ使えます。',
+            creatorLoginNeedTitle: 'ToolBay アカウントでログイン',
+            creatorLoginNeedDesc: 'ログインすると .zip / .tar.gz プラグインの公開や新バージョンの管理が行えます。',
             creatorLoginBtn: 'ToolBay でログイン',
+            creatorLogoutBtn: 'ログアウト',
             creatorLoggedAs: 'ログイン中: {name}',
+            creatorMyPackages: '公開中のアーカイブ一覧',
+            creatorNoPackages: 'まだ公開済みのアーカイブはありません。',
+            creatorNewVerBtn: '新バージョン',
+            creatorDeleteConfirm: '{pkg} v{ver} を削除しますか？（元に戻せません）',
+            creatorDeletedToast: 'v{ver} を削除しました',
+            creatorDescLabel: '簡単な説明（任意）',
+            creatorDescPh: 'どんな作業に役立つか',
+            creatorInvalidPkg: 'パッケージ ID は半角英数字と . _ - のみ使用できます。',
+            creatorNeedFile: '先にローカルの .zip / .tar.gz を選択してください。',
+            creatorUnsafeFile: '不正なパスが含まれているためアップロードできません。',
+            creatorUploading: 'アップロード中…',
+            creatorErrorToast: 'エラー: {err}',
+            ghPreviewLabel: 'GitHub: ★ {stars} · {desc}',
             inspectorLabel: 'ローカル .zip / .tar.gz 事前チェック（ブラウザ内で完結）',
             inspectorIdle: 'アーカイブを選択すると安全なパス検証、機能数集計、SHA-256 計算を行います。',
             inspectorOk: '検証済み: {files} ファイル · {dialect} · Skills {skills} / MCP {mcp} · SHA-256: {sha}',
@@ -2863,6 +2975,9 @@
           })
         }
 
+        var curatedEntries = entries.slice()
+        var hostedEntries = []
+
         var state = {
           locale: detectLocale(),
           theme: readStorage('dsh_market_theme', 'auto'),
@@ -2876,7 +2991,10 @@
           modalTab: 'recommend',
           creatorUser: null,
           creatorAuthChecked: false,
-          creatorDraft: { file: null, inspection: null, inspectError: '' }
+          creatorUploading: false,
+          hostedPackages: [],
+          recPreview: '',
+          creatorDraft: { file: null, inspection: null, inspectError: '', packageId: '', version: '1.0.0', description: '', changelog: '' }
         }
 
         var loggedMisses = {}
@@ -3021,6 +3139,24 @@
             return { entry: entry, haystack: buildSearchHaystack(entry) }
           })
         }
+        function syncMergedEntries() {
+          var byId = {}
+          var merged = []
+          curatedEntries.forEach(function (e) {
+            byId[e.id] = true
+            merged.push(e)
+          })
+          hostedEntries.forEach(function (e) {
+            if (!byId[e.id]) {
+              byId[e.id] = true
+              merged.push(e)
+            }
+          })
+          entries = merged
+          rebuildSearchIndex()
+          renderApp()
+          if (state.selectedId) renderDetailModal()
+        }
         rebuildSearchIndex()
 
         function loadLiveCatalogFromKv() {
@@ -3029,13 +3165,72 @@
               Promise.resolve(window.ToolBay.kv.get('catalog'))
                 .then(function (remote) {
                   if (!remote || !Array.isArray(remote.entries) || remote.entries.length === 0) return
-                  entries = remote.entries
-                  rebuildSearchIndex()
-                  renderApp()
-                  if (state.selectedId) renderDetailModal()
+                  curatedEntries = remote.entries
+                  syncMergedEntries()
                 })
                 .catch(function () {
                   // keep bundled fallback
+                })
+            }
+          } catch (_err) {
+            // ignore offline
+          }
+        }
+
+        function mapHostedPackageToEntry(pkg) {
+          if (!pkg || !pkg.package_id || !Array.isArray(pkg.versions) || pkg.versions.length === 0) return null
+          var latestRel =
+            pkg.versions.find(function (v) {
+              return v.version === pkg.latest
+            }) || pkg.versions[0]
+          if (!latestRel || !latestRel.url) return null
+          var desc = String(pkg.description || latestRel.changelog || pkg.package_id).trim()
+          return {
+            id: pkg.package_id,
+            name: pkg.package_id,
+            author: pkg.owner_name || 'community',
+            sourceKind: 'archive',
+            version: pkg.latest || latestRel.version,
+            repoUrl: latestRel.url,
+            sourceUrl: latestRel.url,
+            sha256: latestRel.sha256 || '',
+            dialect: 'archive',
+            dialects: ['archive'],
+            pluginSelector: pkg.package_id,
+            categories: ['coding'],
+            tags: ['hosted', 'archive'],
+            capabilities: { skills: 1, commands: 0, agents: 0, mcp: 0, lsp: 0, hooks: 0 },
+            updatedAt: String(pkg.updated || latestRel.released_at || '').slice(0, 10),
+            featured: false,
+            firstParty: false,
+            versions: pkg.versions.map(function (v) {
+              return {
+                version: v.version,
+                archiveUrl: v.url,
+                sha256: v.sha256 || '',
+                releasedAt: String(v.released_at || '').slice(0, 10),
+                changelog: v.changelog || ''
+              }
+            }),
+            summary: { zh: desc, en: desc, ja: desc },
+            description: { zh: desc, en: desc, ja: desc },
+            highlights: { zh: [], en: [] }
+          }
+        }
+
+        function loadHostedBlobs() {
+          try {
+            if (typeof window !== 'undefined' && window.ToolBay && window.ToolBay.blobs && typeof window.ToolBay.blobs.list === 'function') {
+              Promise.resolve(window.ToolBay.blobs.list())
+                .then(function (list) {
+                  if (!Array.isArray(list)) return
+                  state.hostedPackages = list
+                  hostedEntries = list.map(mapHostedPackageToEntry).filter(Boolean)
+                  syncMergedEntries()
+                  if (state.modalOpen && state.modalTab === 'creator') renderActionModal()
+                })
+                .catch(function () {
+                  // ignore offline / unsupported
                 })
             }
           } catch (_err) {
@@ -3833,6 +4028,9 @@
               '</label><input id="rec-url" class="form-input" type="url" placeholder="' +
               esc(t('recUrlPh')) +
               '" /></div>' +
+              '<div id="rec-gh-preview">' +
+              (state.recPreview ? '<div class="gh-preview">' + esc(state.recPreview) + '</div>' : '') +
+              '</div>' +
               '<div class="form-group"><label for="rec-reason">' +
               esc(t('recReasonLabel')) +
               '</label><textarea id="rec-reason" class="form-textarea" placeholder="' +
@@ -3851,34 +4049,101 @@
           } else if (tab === 'creator') {
             var hasAuth = typeof window !== 'undefined' && window.ToolBay && window.ToolBay.auth && typeof window.ToolBay.auth.getUser === 'function'
             var hasBlobs = typeof window !== 'undefined' && window.ToolBay && window.ToolBay.blobs && typeof window.ToolBay.blobs.upload === 'function'
+            var cd = state.creatorDraft
             var gateBlock = ''
             if (hasAuth && hasBlobs && state.creatorUser) {
+              var myPkgs = (state.hostedPackages || []).filter(function (p) {
+                return p && p.owner_id === state.creatorUser.id
+              })
+              var myPkgsHtml =
+                '<div class="modal-section"><h3>' +
+                esc(t('creatorMyPackages')) +
+                '</h3>' +
+                (myPkgs.length === 0
+                  ? '<p class="modal-sub">' + esc(t('creatorNoPackages')) + '</p>'
+                  : '<div class="my-pkg-list">' +
+                    myPkgs
+                      .map(function (p) {
+                        var verTags = (p.versions || [])
+                          .map(function (v) {
+                            return (
+                              '<span class="ver-tag"><span>v' +
+                              esc(v.version) +
+                              '</span><button type="button" class="ver-del-btn" data-pkg="' +
+                              esc(p.package_id) +
+                              '" data-ver="' +
+                              esc(v.version) +
+                              '" title="' +
+                              esc(t('close')) +
+                              '">×</button></span>'
+                            )
+                          })
+                          .join('')
+                        return (
+                          '<div class="my-pkg-item"><div class="my-pkg-head"><strong>' +
+                          esc(p.package_id) +
+                          ' · v' +
+                          esc(p.latest) +
+                          '</strong><button type="button" class="btn btn-sm pick-pkg-btn" data-pkg="' +
+                          esc(p.package_id) +
+                          '">' +
+                          esc(t('creatorNewVerBtn')) +
+                          '</button></div><div class="my-pkg-versions">' +
+                          verTags +
+                          '</div></div>'
+                        )
+                      })
+                      .join('') +
+                    '</div>') +
+                '</div>'
+
               gateBlock =
+                '<div class="creator-bar"><span>' +
+                esc(t('creatorLoggedAs', { name: state.creatorUser.name || state.creatorUser.email || state.creatorUser.id })) +
+                '</span><button type="button" class="btn btn-sm" id="creator-logout-btn">' +
+                esc(t('creatorLogoutBtn')) +
+                '</button></div>' +
+                myPkgsHtml +
                 '<form id="creator-upload-form" class="modal-section">' +
-                '<div class="notice-box">' +
-                esc(t('creatorLoggedAs', { name: state.creatorUser.name || state.creatorUser.id || 'user' })) +
-                '</div>' +
                 '<div class="form-grid-2">' +
                 '<div class="form-group"><label for="cr-pkg">' +
                 esc(t('creatorPkgIdLabel')) +
-                '</label><input id="cr-pkg" class="form-input" type="text" placeholder="my-skills-pack" /></div>' +
+                '</label><input id="cr-pkg" class="form-input" type="text" value="' +
+                esc(cd.packageId || '') +
+                '" placeholder="my-skills-pack" /></div>' +
                 '<div class="form-group"><label for="cr-ver">' +
                 esc(t('creatorVersionLabel')) +
-                '</label><input id="cr-ver" class="form-input" type="text" value="1.0.0" /></div></div>' +
+                '</label><input id="cr-ver" class="form-input" type="text" value="' +
+                esc(cd.version || '1.0.0') +
+                '" placeholder="1.0.0" /></div></div>' +
+                '<div class="form-group"><label for="cr-desc">' +
+                esc(t('creatorDescLabel')) +
+                '</label><input id="cr-desc" class="form-input" type="text" value="' +
+                esc(cd.description || '') +
+                '" placeholder="' +
+                esc(t('creatorDescPh')) +
+                '" /></div>' +
                 '<div class="form-group"><label for="cr-log">' +
                 esc(t('creatorChangelogLabel')) +
-                '</label><input id="cr-log" class="form-input" type="text" /></div>' +
+                '</label><input id="cr-log" class="form-input" type="text" value="' +
+                esc(cd.changelog || '') +
+                '" /></div>' +
                 '<div class="modal-foot"><button type="button" class="btn" id="modal-cancel-btn">' +
                 esc(t('close')) +
-                '</button><button type="submit" class="btn btn-primary">' +
-                esc(t('creatorPublishBtn')) +
+                '</button><button type="submit" class="btn btn-primary"' +
+                (state.creatorUploading ? ' disabled' : '') +
+                '>' +
+                esc(state.creatorUploading ? t('creatorUploading') : t('creatorPublishBtn')) +
                 '</button></div></form>'
             } else if (hasAuth && hasBlobs && !state.creatorUser) {
               gateBlock =
                 '<div class="notice-box warn">' +
                 '<strong>' +
-                esc(t('creatorRuleBanner')) +
+                esc(t('creatorLoginNeedTitle')) +
                 '</strong>' +
+                '<span>' +
+                esc(t('creatorLoginNeedDesc')) +
+                '</span>' +
                 '<div><button type="button" class="btn btn-primary" id="creator-login-btn">' +
                 esc(t('creatorLoginBtn')) +
                 '</button></div></div>'
@@ -3937,6 +4202,37 @@
           if (cancelBtn) cancelBtn.addEventListener('click', closeModal)
 
           if (tab === 'recommend') {
+            var recUrlInput = document.getElementById('rec-url')
+            var recTimer = null
+            if (recUrlInput && typeof window !== 'undefined' && window.ToolBay && window.ToolBay.proxy && typeof window.ToolBay.proxy.githubRepo === 'function') {
+              recUrlInput.addEventListener('input', function () {
+                if (recTimer) clearTimeout(recTimer)
+                var rawVal = recUrlInput.value.trim()
+                var m = /^https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/?$/i.exec(rawVal)
+                if (!m) {
+                  state.recPreview = ''
+                  var pvEmpty = document.getElementById('rec-gh-preview')
+                  if (pvEmpty) pvEmpty.innerHTML = ''
+                  return
+                }
+                recTimer = setTimeout(function () {
+                  Promise.resolve(window.ToolBay.proxy.githubRepo(m[1], m[2]))
+                    .then(function (repoMeta) {
+                      if (!repoMeta || !repoMeta.full_name) return
+                      state.recPreview = t('ghPreviewLabel', {
+                        stars: Number(repoMeta.stargazers_count) || 0,
+                        desc: String(repoMeta.description || repoMeta.full_name).slice(0, 90)
+                      })
+                      var pvEl = document.getElementById('rec-gh-preview')
+                      if (pvEl) pvEl.innerHTML = '<div class="gh-preview">' + esc(state.recPreview) + '</div>'
+                    })
+                    .catch(function () {
+                      // ignore proxy miss/offline
+                    })
+                }, 350)
+              })
+            }
+
             document.getElementById('rec-form').addEventListener('submit', function (ev) {
               ev.preventDefault()
               var validUrl = validateHttpsUrl(document.getElementById('rec-url').value)
@@ -3996,12 +4292,60 @@
             var loginBtn = document.getElementById('creator-login-btn')
             if (loginBtn && window.ToolBay && window.ToolBay.auth && typeof window.ToolBay.auth.login === 'function') {
               loginBtn.addEventListener('click', function () {
-                Promise.resolve(window.ToolBay.auth.login()).then(function () {
-                  state.creatorAuthChecked = false
-                  openModal('creator')
-                })
+                Promise.resolve(window.ToolBay.auth.login())
+                  .then(function (u) {
+                    state.creatorUser = u || null
+                    state.creatorAuthChecked = true
+                    loadHostedBlobs()
+                    renderActionModal()
+                  })
+                  .catch(function (err) {
+                    showToast(t('creatorErrorToast', { err: err && err.message ? err.message : String(err) }))
+                  })
               })
             }
+
+            var logoutBtn = document.getElementById('creator-logout-btn')
+            if (logoutBtn && window.ToolBay && window.ToolBay.auth && typeof window.ToolBay.auth.logout === 'function') {
+              logoutBtn.addEventListener('click', function () {
+                Promise.resolve(window.ToolBay.auth.logout())
+                  .then(function () {
+                    state.creatorUser = null
+                    renderActionModal()
+                  })
+                  .catch(function (err) {
+                    showToast(t('creatorErrorToast', { err: err && err.message ? err.message : String(err) }))
+                  })
+              })
+            }
+
+            modal.querySelectorAll('.pick-pkg-btn').forEach(function (btn) {
+              btn.addEventListener('click', function () {
+                var pkg = btn.getAttribute('data-pkg') || ''
+                state.creatorDraft.packageId = pkg
+                var pkgInput = document.getElementById('cr-pkg')
+                if (pkgInput) pkgInput.value = pkg
+                var verInput = document.getElementById('cr-ver')
+                if (verInput) verInput.focus()
+              })
+            })
+
+            modal.querySelectorAll('.ver-del-btn').forEach(function (btn) {
+              btn.addEventListener('click', function () {
+                var pkg = btn.getAttribute('data-pkg') || ''
+                var ver = btn.getAttribute('data-ver') || ''
+                if (!pkg || !ver) return
+                if (!window.confirm(t('creatorDeleteConfirm', { pkg: pkg, ver: ver }))) return
+                Promise.resolve(window.ToolBay.blobs.remove(pkg, ver))
+                  .then(function () {
+                    showToast(t('creatorDeletedToast', { ver: ver }))
+                    loadHostedBlobs()
+                  })
+                  .catch(function (err) {
+                    showToast(t('creatorErrorToast', { err: err && err.message ? err.message : String(err) }))
+                  })
+              })
+            })
 
             var fileEl = document.getElementById('creator-zip-file')
             if (fileEl) {
@@ -4010,6 +4354,16 @@
                 if (!picked) return
                 state.creatorDraft.file = picked
                 state.creatorDraft.inspectError = ''
+                if (!state.creatorDraft.packageId) {
+                  state.creatorDraft.packageId = picked.name
+                    .replace(/\.(zip|tar\.gz|tgz|tar)$/i, '')
+                    .toLowerCase()
+                    .replace(/[^a-z0-9._-]+/g, '-')
+                    .replace(/^-+|-+$/g, '')
+                    .slice(0, 64)
+                  var pkgEl = document.getElementById('cr-pkg')
+                  if (pkgEl && !pkgEl.value.trim()) pkgEl.value = state.creatorDraft.packageId
+                }
                 inspectArchiveFile(picked)
                   .then(function (res) {
                     state.creatorDraft.inspection = res
@@ -4026,31 +4380,70 @@
               })
             }
 
+            ;[
+              ['cr-pkg', 'packageId'],
+              ['cr-ver', 'version'],
+              ['cr-desc', 'description'],
+              ['cr-log', 'changelog']
+            ].forEach(function (pair) {
+              var el = document.getElementById(pair[0])
+              if (el) {
+                el.addEventListener('input', function () {
+                  state.creatorDraft[pair[1]] = el.value
+                })
+              }
+            })
+
             var upForm = document.getElementById('creator-upload-form')
             if (upForm) {
               upForm.addEventListener('submit', function (ev) {
                 ev.preventDefault()
+                if (state.creatorUploading) return
                 var pkgId = (document.getElementById('cr-pkg').value || '').trim().toLowerCase()
                 var ver = validateVersionStr(document.getElementById('cr-ver').value)
+                var desc = (document.getElementById('cr-desc').value || '').trim()
                 var log = (document.getElementById('cr-log').value || '').trim()
-                if (!pkgId || !ver || !state.creatorDraft.file) return
-                Promise.resolve(window.ToolBay.blobs.upload(state.creatorDraft.file, { packageId: pkgId, version: ver, changelog: log }))
-                  .then(function (rel) {
-                    return window.ToolBay.table('submissions').add({
-                      submissionType: 'archive_release',
-                      sourceKind: 'archive',
-                      packageId: pkgId,
-                      version: ver,
-                      archiveUrl: rel.url,
-                      sha256: rel.sha256 || (state.creatorDraft.inspection && state.creatorDraft.inspection.sha256) || '',
-                      changelog: log,
-                      status: 'pending',
-                      submittedAt: new Date().toISOString()
-                    })
+                if (!/^[a-z0-9][a-z0-9._-]{0,63}$/.test(pkgId)) {
+                  showToast(t('creatorInvalidPkg'))
+                  return
+                }
+                if (!ver) {
+                  showToast(t('creatorVersionLabel'))
+                  return
+                }
+                if (!state.creatorDraft.file) {
+                  showToast(t('creatorNeedFile'))
+                  return
+                }
+                if (state.creatorDraft.inspection && state.creatorDraft.inspection.unsafePath) {
+                  showToast(t('creatorUnsafeFile'))
+                  return
+                }
+                state.creatorUploading = true
+                renderActionModal()
+                Promise.resolve(
+                  window.ToolBay.blobs.upload(state.creatorDraft.file, {
+                    packageId: pkgId,
+                    version: ver,
+                    changelog: log,
+                    description: desc
                   })
+                )
                   .then(function () {
+                    safeTrack('publish_blob', { pkg: pkgId, ver: ver })
+                    state.creatorDraft.file = null
+                    state.creatorDraft.inspection = null
+                    state.creatorDraft.changelog = ''
                     showToast(t('creatorPublishSuccess', { version: ver }))
-                    closeModal()
+                    loadHostedBlobs()
+                    renderActionModal()
+                  })
+                  .catch(function (err) {
+                    showToast(t('creatorErrorToast', { err: err && err.message ? err.message : String(err) }))
+                  })
+                  .finally(function () {
+                    state.creatorUploading = false
+                    if (state.modalOpen && state.modalTab === 'creator') renderActionModal()
                   })
               })
             }
@@ -4093,6 +4486,7 @@
 
         renderApp()
         loadLiveCatalogFromKv()
+        loadHostedBlobs()
       })()
     </script>
   </body>

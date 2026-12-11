@@ -937,6 +937,78 @@ a:hover {
   color: var(--danger-text);
 }
 
+.creator-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  font-size: 0.875rem;
+}
+
+.my-pkg-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.my-pkg-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.my-pkg-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.875rem;
+}
+
+.my-pkg-versions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ver-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+
+.ver-del-btn {
+  border: none;
+  background: transparent;
+  padding: 0 2px;
+  color: var(--danger-text);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+}
+
+.gh-preview {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: 0.8125rem;
+}
+
 .modal-foot {
   display: flex;
   justify-content: flex-end;

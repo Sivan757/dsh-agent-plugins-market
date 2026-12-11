@@ -62,6 +62,7 @@ function verifyHtml() {
   assert(html.includes('<svg'), 'dist/index.html must include inline SVG icon system')
   assert(html.includes("table('submissions')"), 'dist/index.html must integrate ToolBay submissions table')
   assert(html.includes('loadLiveCatalogFromKv') && html.includes("kv.get('catalog')"), 'dist/index.html must hydrate catalog from ToolBay read-only KV')
+  assert(html.includes('blobs.list') && html.includes('proxy.githubRepo'), 'dist/index.html must wire ToolBay v0.6.0 blobs and GitHub proxy')
   assert(/<h1[^>]*>/.test(html) && html.includes('name="description"'), 'dist/index.html must include semantic <h1> and meta description for ToolBay SEO')
   assert(html.includes('ja: {') || html.includes('ja:{'), 'dist/index.html must include Japanese (ja) UI locale')
 
