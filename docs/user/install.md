@@ -7,7 +7,7 @@ English | [简体中文](install.zh.md) | [README](../../README.md)
 ## Host requirements
 
 - Node.js 24.22.3 (or a 26.13.1+ release), a DSH Web profile and the host skill service (`ctx.skills`). Git sources require Git.
-- The current package declares the DSH host packages it needs in one support window, `>=0.2.3-alpha.4 <0.3.0-0`. The window starts at the host version this repository builds and tests against, so the claim has evidence behind it; individual features still need the services listed below.
+- The current package declares the DSH host packages it needs in one support window, `>=0.3.0-alpha.1 <0.4.0-0`. The window starts at the host version this repository builds and tests against, so the claim has evidence behind it; individual features still need the services listed below.
 - Slash commands require the host command service. Agent delegation requires agents, tools, LLM, subagents, persistence, session query and the system-prompt service. `subagent_role` returns a durable child by default (omitted/true); false waits for a foreground report. A child created this way is a Team member whenever the host has collaboration on, because the host derives Team membership from the subagent tree.
 - MCP uses the built-in bridge by default. Host-client compatibility mode additionally needs `@deepseek-ai/dsh-mcp-client`. Session-scoped hooks use the published hook protocol and require the host shell and session-projection services.
 - LSP support installs and mounts its own `@deepseek-ai/dsh-lsp`, `dsh-lsp-stdio` and `dsh-tool-lsp` packages as soon as an enabled plugin declares LSP servers, so no profile step is needed. The LSP server executables themselves must be available on the machine.
