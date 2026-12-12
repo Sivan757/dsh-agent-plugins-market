@@ -3,11 +3,6 @@ node_modules/
 # matched source under a nested `src/lib/`, which skipped it silently.
 /lib/
 /client/
-docs-site/dist/
-docs-site/node_modules/
-docs-site/.vitepress/cache/
-# generated from docs/user by docs-site/scripts/copy-guide.mjs before each build
-docs-site/guide/
 pnpm-lock.yaml
 *.tgz
 # release-please maintains this file in its own format
@@ -31,8 +26,5 @@ plugins/
 # archived Agent Notes are frozen historical snapshots; reformatting one would
 # edit a sealed artifact
 .agents/notes/archived/
-
-# search-engine verification: must stay byte-for-byte as issued
-docs-site/public/googlede2463be9a1dd823.html
 
 .pnpm-store/

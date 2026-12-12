@@ -6,7 +6,7 @@
 
 release-please 内嵌在 `.github/workflows/npm-publish.yml`（无独立 workflow 文件），负责开 Release PR、打 tag、创建 GitHub Release；同一 workflow 的第二个 job 负责发布 npm（OIDC trusted publishing）。
 
-- 触发：push 到 main（`paths-ignore` 排除 `.github/**`、`docs/**`、`docs-site/**`、`CHANGELOG.md`、`.release-please-*`、README 等，纯文档/CI 提交不触发）+ `workflow_dispatch`
+- 触发：push 到 main（`paths-ignore` 排除 `.github/**`、`docs/**`、`CHANGELOG.md`、`.release-please-*`、README 等，纯文档/CI 提交不触发）+ `workflow_dispatch`
 - Release PR：head 固定为 `release-please--branches--main--components--dsh-agent-plugins-market`，base 为 main
 - GitHub Release 正文由 release-please 从 CHANGELOG 自动生成，无需人工撰写
 
@@ -48,7 +48,7 @@ release-please 内嵌在 `.github/workflows/npm-publish.yml`（无独立 workflo
 4. **核对 Release PR**：`chore(main): release dsh-agent-plugins-market X.Y.Z`；核对 package.json version、CHANGELOG 小节、`.release-please-manifest.json` 三处一致且版本符合预期，quality / CodeQL 为绿。注意 bot 分支上的 run 可能停在 `action_required`，需 `gh api repos/<owner>/<repo>/actions/runs/<id>/approve --method POST` 批准。
 5. **合并 Release PR**：人工合并（唯一必做的人工步骤）。
 6. **确认自动发布**：合并后的 main push 再次运行 npm-publish.yml，自动完成打 tag `dsh-agent-plugins-market-vX.Y.Z`、创建 GitHub Release、npm 发布（远端会再跑一遍 `check:refactor` + `test`）。
-7. **发后动作**（可选）：手动在自动正文后追加 Highlights / 升级说明；公告投放 README / docs-site / 社区渠道；`npm view dsh-agent-plugins-market dist-tags` 抽查并安装 `@latest` 冒烟。
+7. **发后动作**（可选）：手动在自动正文后追加 Highlights / 升级说明；公告投放 README / 在线扩展市场 / 社区渠道；`npm view dsh-agent-plugins-market dist-tags` 抽查并安装 `@latest` 冒烟。
 
 ## 经验教训
 

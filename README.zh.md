@@ -10,7 +10,7 @@
 
 如果这个 DSH 插件对你有用，欢迎在 [GitHub](https://github.com/Sivan757/dsh-agent-plugins-market) 点一个 ⭐。
 
-[English](README.md) | 简体中文 | [在线文档](https://sivan757.github.io/dsh-agent-plugins-market/) | [npm](https://www.npmjs.com/package/dsh-agent-plugins-market)
+[English](README.md) | 简体中文 | [在线扩展市场](https://agent-plugins-market.app.toolbay.kapukapu.cn/) | [使用指南](https://github.com/Sivan757/dsh-agent-plugins-market/blob/main/docs/user/install.zh.md) | [npm](https://www.npmjs.com/package/dsh-agent-plugins-market)
 
 [![npm version](https://img.shields.io/npm/v/dsh-agent-plugins-market)](https://www.npmjs.com/package/dsh-agent-plugins-market) [![License](https://img.shields.io/github/license/Sivan757/dsh-agent-plugins-market)](https://github.com/Sivan757/dsh-agent-plugins-market/blob/main/LICENSE)
 
@@ -38,7 +38,7 @@
 4. 扩展市场里已经列出一个第一方来源。点**刷新**即可拉取其中的扩展。想补充更多内容时再添加来源，例如 `https://github.com/anthropics/claude-plugins-official`。
 5. 打开扩展查看内容，确认后安装并保持启用。技能会出现在**技能**页签和聊天中的 `/` 菜单里；如果扩展提供连接器，先在**连接器**页签处理凭据提示，再使用它的工具。
 
-命令行替代方式：`dsh plugin --profile <name> add dsh-agent-plugins-market`。环境要求、profile 配置与其他安装方式见[安装指南](https://sivan757.github.io/dsh-agent-plugins-market/docs/zh/install/#其他安装方式)。
+命令行替代方式：`dsh plugin --profile <name> add dsh-agent-plugins-market`。环境要求、profile 配置与其他安装方式见[安装指南](https://github.com/Sivan757/dsh-agent-plugins-market/blob/main/docs/user/install.zh.md#其他安装方式)。
 
 ## 热门仓库
 
@@ -63,7 +63,7 @@
 - **来源与下载。** 添加 Git 仓库、本地目录或压缩包，也可以收编你自己克隆的检出目录并随时刷新。镜像线路可选全球或中国大陆；需要时还可以每 6 小时自动刷新全部来源。
 - **运行时注入。** 启用扩展后，技能进入技能目录与斜杠菜单，快捷指令成为 `/名称`，专家进入子代理目录，连接器工具以 `mcp__*` 前缀出现，钩子挂到宿主生命周期事件，语言引擎接入 `lsp` 工具；语言引擎装上 DSH 插件即完成配置。
 - **一个工作区。** 九个页签覆盖扩展市场、注入会话的系统提示词、塑造每次回答的输出风格、你自己创作的内容与正在运行的服务，都支持搜索、筛选和卡片或列表视图。
-- **按会话取用的扩展预设。** 把一组扩展、技能、专家、快捷指令与连接器存成预设，在输入框旁切换。会话只带预设选中的能力，全局开关保持不变。详见[会话扩展预设](https://sivan757.github.io/dsh-agent-plugins-market/docs/zh/settings/#会话扩展预设)。
+- **按会话取用的扩展预设。** 把一组扩展、技能、专家、快捷指令与连接器存成预设，在输入框旁切换。会话只带预设选中的能力，全局开关保持不变。详见[会话扩展预设](https://github.com/Sivan757/dsh-agent-plugins-market/blob/main/docs/user/settings.zh.md#会话扩展预设)。
 
 ### 进阶能力
 
@@ -106,11 +106,11 @@
 
 会话启动与资源面板读取包含已安装扩展的来源。托管来源跨重启复用发现索引。本地与收编来源在读取时按需复查已安装扩展的目录。打开扩展市场时，才按需发现其他已配置来源。编辑何时可见，见[发现与刷新](docs/user/sources.zh.md#发现与刷新)。
 
-你自己创作的内容都放在 `~/.agents/` 下：技能、快捷指令和专家是 Markdown 文件，钩子放在 `hooks.json`，工作区里新增的连接器与语言引擎分别保存在 `mcp.json` 与 `lsp.json`。[系统提示词指南](https://sivan757.github.io/dsh-agent-plugins-market/docs/zh/instructions/)说明宿主注入的 AGENTS.md 链条与编辑它的页面，[输出风格指南](https://sivan757.github.io/dsh-agent-plugins-market/docs/zh/output-styles/)说明塑造每次回答的那段文本。项目原生资源继续保留在项目中。路径与优先级见[存储与发现](https://sivan757.github.io/dsh-agent-plugins-market/docs/zh/resources/#存储与发现)。
+你自己创作的内容都放在 `~/.agents/` 下：技能、快捷指令和专家是 Markdown 文件，钩子放在 `hooks.json`，工作区里新增的连接器与语言引擎分别保存在 `mcp.json` 与 `lsp.json`。[系统提示词指南](https://github.com/Sivan757/dsh-agent-plugins-market/blob/main/docs/user/instructions.zh.md)说明宿主注入的 AGENTS.md 链条与编辑它的页面，[输出风格指南](https://github.com/Sivan757/dsh-agent-plugins-market/blob/main/docs/user/output-styles.zh.md)说明塑造每次回答的那段文本。项目原生资源继续保留在项目中。路径与优先级见[存储与发现](https://github.com/Sivan757/dsh-agent-plugins-market/blob/main/docs/user/resources.zh.md#存储与发现)。
 
 ## 兼容性
 
-本 DSH 插件读取十种布局方言，映射六类运行时能力。逐布局的支持情况与清单优先级见[兼容的插件市场](https://sivan757.github.io/dsh-agent-plugins-market/compatible-plugins/)。证据是[布局审计](https://github.com/Sivan757/dsh-agent-plugins-market/blob/main/docs/user/layout-coverage.zh.md)与[兼容性报告](https://github.com/Sivan757/dsh-agent-plugins-market/blob/main/docs/reference/compat-report.md)。
+本 DSH 插件读取十种布局方言，映射六类运行时能力。逐布局的支持情况、清单优先级与抽样验证见[布局支持覆盖](https://github.com/Sivan757/dsh-agent-plugins-market/blob/main/docs/user/layout-coverage.zh.md)与[兼容性报告](https://github.com/Sivan757/dsh-agent-plugins-market/blob/main/docs/reference/compat-report.md)。
 
 能读取某种布局，不等于它的每个行为都与原平台一致。无效声明会被诊断并跳过，不会只挂载一半。
 
@@ -132,16 +132,17 @@
 
 只有你在确认框中勾选**同时删除托管的市场目录**时才会。位于 `.sources/` 之外的本地目录来源永远不会被删除。
 
-更多问题见[常见问题](https://sivan757.github.io/dsh-agent-plugins-market/faq/)。
+更多问题见 [GitHub Discussions](https://github.com/Sivan757/dsh-agent-plugins-market/discussions)。
 
 ## 文档
 
-- [安装指南](https://sivan757.github.io/dsh-agent-plugins-market/install/)：从环境要求到第一个扩展，逐步说明。
-- [使用指南](https://sivan757.github.io/dsh-agent-plugins-market/docs/)：按任务分页，从安装到工作区行为。
-- [兼容的插件市场](https://sivan757.github.io/dsh-agent-plugins-market/compatible-plugins/)：布局、优先级与抽样验证。
+- [在线扩展市场](https://agent-plugins-market.app.toolbay.kapukapu.cn/)：浏览精选扩展，支持一键导入 DSH。
+- [安装指南](https://github.com/Sivan757/dsh-agent-plugins-market/blob/main/docs/user/install.zh.md)：从环境要求到第一个扩展，逐步说明。
+- [使用指南](https://github.com/Sivan757/dsh-agent-plugins-market/tree/main/docs/user)：按任务分页，从安装到工作区行为。
+- [布局支持覆盖](https://github.com/Sivan757/dsh-agent-plugins-market/blob/main/docs/user/layout-coverage.zh.md)：布局、优先级与抽样验证。
 - [扩展规范](https://github.com/Sivan757/dsh-agent-plugins-market/blob/main/packages/market-catalog/schemas/README.md)：各布局的参考 schema，以及 [`com.deepseek.harness`](https://github.com/Sivan757/dsh-agent-plugins-market/blob/main/packages/market-catalog/schemas/com.deepseek.harness/spec.md) 扩展命名空间。
 - [贡献指南](https://github.com/Sivan757/dsh-agent-plugins-market/blob/main/.github/CONTRIBUTING.md) · [安全策略](https://github.com/Sivan757/dsh-agent-plugins-market/blob/main/.github/SECURITY.md) · [更新日志](https://github.com/Sivan757/dsh-agent-plugins-market/blob/main/CHANGELOG.md) · [MIT 许可](https://github.com/Sivan757/dsh-agent-plugins-market/blob/main/LICENSE)。
-- [专家与存储](https://sivan757.github.io/dsh-agent-plugins-market/docs/zh/agent-roles/) · [发布流程](https://github.com/Sivan757/dsh-agent-plugins-market/blob/main/docs/developer/release/release-process.md)。
+- [专家与存储](https://github.com/Sivan757/dsh-agent-plugins-market/blob/main/docs/user/agent-roles.zh.md) · [发布流程](https://github.com/Sivan757/dsh-agent-plugins-market/blob/main/docs/developer/release/release-process.md)。
 
 ## 反馈
 

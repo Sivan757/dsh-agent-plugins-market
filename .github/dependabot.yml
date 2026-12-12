@@ -1,9 +1,7 @@
 version: 2
 updates:
-  # One npm entry covers the whole pnpm workspace, docs-site included. A second
-  # entry for `/docs-site` split each bump in two — the manifest in one PR and
-  # the shared lockfile in another — so neither PR installed under
-  # `--frozen-lockfile`.
+  # One npm entry covers the whole pnpm workspace so manifest and lockfile bumps
+  # land in one PR.
   - package-ecosystem: npm
     directory: '/'
     # Updates ride the dev branch, so they merge with the next release batch

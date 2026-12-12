@@ -10,7 +10,7 @@ Paste a repository URL and install its plugins in place. The DSH plugin reads ea
 
 If this plugin is useful to you, a ⭐ on [GitHub](https://github.com/Sivan757/dsh-agent-plugins-market) is appreciated.
 
-English | [简体中文](README.zh.md) | [Documentation](https://sivan757.github.io/dsh-agent-plugins-market/) | [npm](https://www.npmjs.com/package/dsh-agent-plugins-market)
+English | [简体中文](README.zh.md) | [Online Marketplace](https://agent-plugins-market.app.toolbay.kapukapu.cn/) | [User Guide](https://github.com/Sivan757/dsh-agent-plugins-market/blob/main/docs/user/install.md) | [npm](https://www.npmjs.com/package/dsh-agent-plugins-market)
 
 [![npm version](https://img.shields.io/npm/v/dsh-agent-plugins-market)](https://www.npmjs.com/package/dsh-agent-plugins-market) [![License](https://img.shields.io/github/license/Sivan757/dsh-agent-plugins-market)](https://github.com/Sivan757/dsh-agent-plugins-market/blob/main/LICENSE)
 
@@ -38,7 +38,7 @@ The demo uses the first-party source and [claude-plugins-official](https://githu
 4. The Marketplace already lists one first-party source. Press **Refresh** to fetch its plugins. To bring in more, add a source such as `https://github.com/anthropics/claude-plugins-official`.
 5. Open a plugin, review its contents, then install it and keep it enabled. Skills appear in the **Skills** tab and in the `/` menu. Answer any credential notice on the **MCP** tab before you use that plugin's tools.
 
-Terminal alternative: `dsh plugin --profile <name> add dsh-agent-plugins-market`. Requirements, profile configuration and other install options live in the [install guide](https://sivan757.github.io/dsh-agent-plugins-market/docs/install/#installation-options).
+Terminal alternative: `dsh plugin --profile <name> add dsh-agent-plugins-market`. Requirements, profile configuration and other install options live in the [install guide](https://github.com/Sivan757/dsh-agent-plugins-market/blob/main/docs/user/install.md#installation-options).
 
 ## Popular repositories
 
@@ -63,7 +63,7 @@ The counts are from 2026-11-18 and change as each repository does. The Marketpla
 - **Sources and downloads.** Add a Git repository, a local directory or an archive, adopt a checkout you cloned yourself, and refresh on demand. Pick a global or China mainland mirror, and refresh every source on a 6-hour timer if you want.
 - **Runtime injection.** Enabled plugins add skills to the catalog and slash menu, commands as `/name`, agents to the subagent catalog, MCP tools as `mcp__*`, hooks to lifecycle events, and LSP servers to the `lsp` tool. Installing the DSH plugin is the whole LSP setup.
 - **One workspace.** Nine tabs cover the Marketplace, the system prompt injected into a session, the output style that shapes each answer, the resources you author, and the services that run. Every tab has search, filters and a grid or list view.
-- **Presets, chosen per session.** Save a set of plugins, skills, agents, commands, and MCP/LSP servers as a preset, and switch it beside the composer. The session carries only what the preset selects, and the global switches stay as they are. See [Session extension presets](https://sivan757.github.io/dsh-agent-plugins-market/docs/settings/#session-extension-presets).
+- **Presets, chosen per session.** Save a set of plugins, skills, agents, commands, and MCP/LSP servers as a preset, and switch it beside the composer. The session carries only what the preset selects, and the global switches stay as they are. See [Session extension presets](https://github.com/Sivan757/dsh-agent-plugins-market/blob/main/docs/user/settings.md#session-extension-presets).
 
 ### Advanced
 
@@ -106,11 +106,11 @@ A **source** is where content comes from. A **plugin** is an installable unit di
 
 Session startup and resource panels read sources with installed plugins. Managed sources reuse discovery indexes across restarts. Local and adopted sources recheck installed plugin directories on demand. Opening Marketplace discovers other configured sources as needed. See [discovery and refresh](docs/user/sources.md#discovery-and-refresh) for when edits become visible.
 
-Your own content lives under `~/.agents/`: skills, commands and agents as Markdown, hooks in `hooks.json`, and the MCP and LSP servers you add in `mcp.json` and `lsp.json`. The [system prompt guide](https://sivan757.github.io/dsh-agent-plugins-market/docs/instructions/) explains the AGENTS.md chain the host injects and the page that edits it, and the [output styles guide](https://sivan757.github.io/dsh-agent-plugins-market/docs/output-styles/) explains the block that shapes each answer. Project-native resources stay in the project. See [storage and discovery](https://sivan757.github.io/dsh-agent-plugins-market/docs/resources/#storage-and-discovery).
+Your own content lives under `~/.agents/`: skills, commands and agents as Markdown, hooks in `hooks.json`, and the MCP and LSP servers you add in `mcp.json` and `lsp.json`. The [system prompt guide](https://github.com/Sivan757/dsh-agent-plugins-market/blob/main/docs/user/instructions.md) explains the AGENTS.md chain the host injects and the page that edits it, and the [output styles guide](https://github.com/Sivan757/dsh-agent-plugins-market/blob/main/docs/user/output-styles.md) explains the block that shapes each answer. Project-native resources stay in the project. See [storage and discovery](https://github.com/Sivan757/dsh-agent-plugins-market/blob/main/docs/user/resources.md#storage-and-discovery).
 
 ## Compatibility
 
-The DSH plugin reads ten layout dialects and maps six runtime surfaces. Per-layout support and the manifest priority order are on the [compatible plugins page](https://sivan757.github.io/dsh-agent-plugins-market/compatible-plugins/). Evidence: the [layout audit](https://github.com/Sivan757/dsh-agent-plugins-market/blob/main/docs/user/layout-coverage.md) and the [compatibility report](https://github.com/Sivan757/dsh-agent-plugins-market/blob/main/docs/reference/compat-report.md).
+The DSH plugin reads ten layout dialects and maps six runtime surfaces. Per-layout support and the manifest priority order are in [layout coverage](https://github.com/Sivan757/dsh-agent-plugins-market/blob/main/docs/user/layout-coverage.md) and the [compatibility report](https://github.com/Sivan757/dsh-agent-plugins-market/blob/main/docs/reference/compat-report.md).
 
 Reading a layout does not guarantee every behavior of its original platform. Invalid declarations are diagnosed and skipped, never half-mounted.
 
@@ -132,16 +132,17 @@ Only with **Background source updates** on. It refreshes every configured source
 
 Only when you tick **also delete the managed market directory** in the confirmation. A local-directory source outside `.sources/` is never deleted.
 
-More questions: [FAQ](https://sivan757.github.io/dsh-agent-plugins-market/faq/).
+More questions: [GitHub Discussions](https://github.com/Sivan757/dsh-agent-plugins-market/discussions).
 
 ## Documentation
 
-- [Install guide](https://sivan757.github.io/dsh-agent-plugins-market/install/): prerequisites and the first plugin, step by step.
-- [User guide](https://sivan757.github.io/dsh-agent-plugins-market/docs/): one page per task, from installation to the workspace.
-- [Compatible plugins](https://sivan757.github.io/dsh-agent-plugins-market/compatible-plugins/): layouts, precedence and verified samples.
+- [Online Marketplace](https://agent-plugins-market.app.toolbay.kapukapu.cn/): browse curated plugins and import into DSH in one click.
+- [Install guide](https://github.com/Sivan757/dsh-agent-plugins-market/blob/main/docs/user/install.md): prerequisites and the first plugin, step by step.
+- [User guide](https://github.com/Sivan757/dsh-agent-plugins-market/tree/main/docs/user): one page per task, from installation to the workspace.
+- [Layout coverage](https://github.com/Sivan757/dsh-agent-plugins-market/blob/main/docs/user/layout-coverage.md): supported layouts, precedence and verified samples.
 - [Plugin specifications](https://github.com/Sivan757/dsh-agent-plugins-market/blob/main/packages/market-catalog/schemas/README.md): per-dialect reference schemas and the [`com.deepseek.harness`](https://github.com/Sivan757/dsh-agent-plugins-market/blob/main/packages/market-catalog/schemas/com.deepseek.harness/spec.md) namespace.
 - [Contributing](https://github.com/Sivan757/dsh-agent-plugins-market/blob/main/.github/CONTRIBUTING.md) · [Security](https://github.com/Sivan757/dsh-agent-plugins-market/blob/main/.github/SECURITY.md) · [Changelog](https://github.com/Sivan757/dsh-agent-plugins-market/blob/main/CHANGELOG.md) · [License](https://github.com/Sivan757/dsh-agent-plugins-market/blob/main/LICENSE).
-- [Agents & storage](https://sivan757.github.io/dsh-agent-plugins-market/docs/agent-roles/) · [Release process](https://github.com/Sivan757/dsh-agent-plugins-market/blob/main/docs/developer/release/release-process.md).
+- [Agents & storage](https://github.com/Sivan757/dsh-agent-plugins-market/blob/main/docs/user/agent-roles.md) · [Release process](https://github.com/Sivan757/dsh-agent-plugins-market/blob/main/docs/developer/release/release-process.md).
 
 ## Feedback
 

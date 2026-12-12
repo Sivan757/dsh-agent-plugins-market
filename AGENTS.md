@@ -22,5 +22,5 @@ DeepSeek Harness plugin that installs Claude Code / Codex / Cursor / Kimi plugin
 
 - Build & full gates: `pnpm run build && pnpm run check:refactor && pnpm run check:bundle`
 - Web UI changes: also run `pnpm run test`
-- Docs / site changes: also run `pnpm --dir docs-site run check:guide && pnpm --dir docs-site run build && pnpm --dir docs-site run check:links`
+- Docs changes: `pnpm run check:doc-links && pnpm run check:hygiene`
 - Dependency / host import changes: also run `pnpm run check:host-alignment`

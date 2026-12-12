@@ -67,7 +67,7 @@ pnpm install --frozen-lockfile
 - `packages/` — the eight private workspace packages behind that one published artifact, mapped in [AGENTS.md](../AGENTS.md) / 唯一发布产物背后的八个私有工作区包，对应关系见 [AGENTS.md](../AGENTS.md)
 - `e2e/` — Playwright Web UI suite and discovery fixtures / Playwright Web UI 测试与发现 fixture
 - `docs/` — user guides, reference ledgers, and architecture decisions / 用户指南、参考账本与架构决策
-- `docs-site/` — VitePress documentation website / VitePress 文档网站
+- `apps/online-market/` — ToolBay online plugin marketplace / ToolBay 在线扩展市场
 - `.github/` — issue forms, pull request templates, ownership, and automation / issue 表单、PR 模板、代码所有者与自动化
 
 The dependency-boundary graph in [.dependency-cruiser.cjs](../.dependency-cruiser.cjs) and [AGENTS.md](../AGENTS.md) enforce package layout and module boundaries.
@@ -178,6 +178,6 @@ Do not report vulnerabilities in a public issue. Use [SECURITY.md](SECURITY.md) 
 
 ## Questions / 问题
 
-For a usage question, first check the [README](../README.md), [Chinese README](../README.zh.md), and the [documentation site](https://sivan757.github.io/dsh-agent-plugins-market/). If the answer is not covered, open the appropriate issue form with a minimal reproducible example.
+For a usage question, first check the [README](../README.md), [Chinese README](../README.zh.md), and the [user guide](../docs/user/install.md). If the answer is not covered, open the appropriate issue form with a minimal reproducible example.
 
-使用问题请先查看 [README](../README.md)、[中文 README](../README.zh.md) 和[文档站](https://sivan757.github.io/dsh-agent-plugins-market/)。如果仍未解决，请使用对应 issue 表单，并提供最小可复现示例。
+使用问题请先查看 [README](../README.md)、[中文 README](../README.zh.md) 和[使用指南](../docs/user/install.zh.md)。如果仍未解决，请使用对应 issue 表单，并提供最小可复现示例。

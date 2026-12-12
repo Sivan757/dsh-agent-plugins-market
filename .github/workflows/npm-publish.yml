@@ -14,7 +14,6 @@ on:
     paths-ignore:
       - '.github/**'
       - 'docs/**'
-      - 'docs-site/**'
       - 'CHANGELOG.md'
       - '.release-please-*'
       - 'README.md'

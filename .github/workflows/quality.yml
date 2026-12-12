@@ -47,34 +47,6 @@ jobs:
       - name: Check the client bundle budget
         run: pnpm run check:bundle
 
-  docs-site:
-    name: Docs site
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v7
-      - name: Set up pnpm
-        uses: pnpm/action-setup@v6
-      - name: Set up Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: 24.22.3
-          cache: pnpm
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-      # These steps are the only verification the site gets. They live here as
-      # well as in docs-pages.yml because that workflow runs on push to main
-      # only: a broken site change would otherwise pass review and fail after
-      # merge. VitePress fails its own build on a dead internal link, so
-      # check:guide proves the copy is fresh and check:links proves the
-      # READMEs' deep links and fragments resolve in the emitted output.
-      - name: Check the guide is complete and bilingual
-        run: pnpm --dir docs-site run check:guide
-      - name: Build the site
-        run: pnpm --dir docs-site run build
-      - name: Check every link in the built site
-        run: pnpm --dir docs-site run check:links
-
   dependency-review:
     name: Dependency review
     if: github.event_name == 'pull_request'
