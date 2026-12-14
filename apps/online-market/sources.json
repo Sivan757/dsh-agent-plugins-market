@@ -1,6 +1,72 @@
 {
   "schemaVersion": "1.0.0",
   "generatedFrom": "Curated DSH first-party plugins + verified Agent Plugins / Skills / MCP repositories",
+  "stacks": [
+    {
+      "id": "fullstack-standard",
+      "name": {
+        "zh": "全栈研发标配",
+        "en": "Full-Stack Standard"
+      },
+      "tagline": {
+        "zh": "工程提效工具 + TDD 工程纪律 + 实时 API 文档与浏览器自测",
+        "en": "Core engineering toolkit, TDD workflows, live docs, and browser E2E"
+      },
+      "badge": {
+        "zh": "全栈主力",
+        "en": "Popular"
+      },
+      "pluginIds": ["toolkit", "engineering", "obra-superpowers", "upstash-context7", "microsoft-playwright-mcp"]
+    },
+    {
+      "id": "frontend-craft",
+      "name": {
+        "zh": "前端设计与体验",
+        "en": "Frontend & Design Craft"
+      },
+      "tagline": {
+        "zh": "React/Next.js 规范 + Tailwind UI 指南 + Playwright 视觉自检",
+        "en": "React/Next.js patterns, Tailwind UI craft, and browser verification"
+      },
+      "badge": {
+        "zh": "前端推荐",
+        "en": "Frontend"
+      },
+      "pluginIds": ["engineering", "vercel-labs-agent-skills", "saadeghi-daisyui", "microsoft-playwright-mcp", "upstash-context7"]
+    },
+    {
+      "id": "security-review",
+      "name": {
+        "zh": "代码审查与质量审计",
+        "en": "Code Review & Security Audit"
+      },
+      "tagline": {
+        "zh": "双专家审查 + 安全漏洞排查 + 仓库上下文打包分析",
+        "en": "Dual-agent code review, security auditing, and codebase analysis"
+      },
+      "badge": {
+        "zh": "安全审计",
+        "en": "Security"
+      },
+      "pluginIds": ["toolkit", "trailofbits-skills", "mattpocock-skills", "yamadashy-repomix"]
+    },
+    {
+      "id": "team-baseline",
+      "name": {
+        "zh": "团队保底规范包",
+        "en": "Team Baseline Pack"
+      },
+      "tagline": {
+        "zh": "零脚本纯技能基线：研发工作流 + 文档处理 + 上下文工程",
+        "en": "Zero-script prompt-only baseline: core workflows, docs, and context"
+      },
+      "badge": {
+        "zh": "保底首选",
+        "en": "Baseline"
+      },
+      "pluginIds": ["toolkit", "plugin-dev", "anthropics-skills", "muratcankoylan-context-engineering"]
+    }
+  ],
   "entries": [
     {
       "id": "plugin-dev",

@@ -5,10 +5,14 @@
  * Checks:
  *   1. dist/index.html exists, is < 2 MiB, contains zero external script/stylesheet URLs,
  *      contains no manual /_sdk/toolbay.js tag, parses embedded catalog JSON, and parses
- *      all inline JS cleanly via node:vm.Script.
- *   2. dist/catalog.json has >= 30 entries, valid HTTPS URLs, non-empty bilingual fields,
- *      zero banned terminology ("套件" / /\bsuite\b/i), and live first-party plugins
- *      (plugin-dev, toolkit, engineering) with real component counts matching plugins/.
+ *      the single inline JS script cleanly via node:vm.Script.
+ *   2. Validates Market 2.0 features: bilingual zh/en locales, curated stacks strip,
+ *      contextTokens / riskTier / distribution badges & filters, Stack Recommender,
+ *      Visual Team Policy Generator (EnterprisePolicyDocument v1.0.0), dsh://agent-plugins/policy,
+ *      dsh-market:import & dsh-market:policy embed bridges, and ToolBay v0.6.0 SDK wiring.
+ *   3. dist/catalog.json has >= 30 entries, >= 3 curated stacks, valid HTTPS URLs,
+ *      non-empty bilingual fields, Market 2.0 metadata, zero banned terminology
+ *      ("套件" / /\bsuites?\b/i), and live first-party plugins matching plugins/.
  */
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
@@ -24,7 +28,7 @@ const CATALOG_PATH = join(DIST_DIR, 'catalog.json')
 
 const MAX_HTML_BYTES = 2 * 1024 * 1024
 const BANNED_ZH_RE = /套件/
-const BANNED_EN_RE = /\bsuite\b/i
+const BANNED_EN_RE = /\bsuites?\b/i
 
 function assert(cond, msg) {
   if (!cond) {
@@ -56,23 +60,38 @@ function verifyHtml() {
   assert(!/(?:unpkg\.com|jsdelivr\.net|cdnjs\.cloudflare\.com|fonts\.googleapis\.com)/i.test(html), 'dist/index.html must not reference external CDN domains')
   assert(html.includes('dsh://agent-plugins/import'), 'dist/index.html must include dsh://agent-plugins/import schema links')
   assert(html.includes('#/agent-plugins/import'), 'dist/index.html must include #/agent-plugins/import deep links')
+  assert(html.includes('dsh://agent-plugins/policy'), 'dist/index.html must include dsh://agent-plugins/policy deep links')
   assert(!html.includes('href="dsh://'), 'dist/index.html must not rely on unrouted dsh:// anchor links')
   assert(html.includes('inspectArchiveFile'), 'dist/index.html must include browser ZIP/archive inspector')
-  assert(html.includes('dsh-market:import'), 'dist/index.html must include DSH embed postMessage bridge')
+  assert(html.includes('dsh-market:import'), 'dist/index.html must include DSH embed import postMessage bridge')
+  assert(html.includes('dsh-market:policy'), 'dist/index.html must include DSH embed policy postMessage bridge')
+
+  for (const contractKey of ['managedSources', 'managedPresets', 'enforcedSurfaces', 'allowUserSources', 'allowExternalHooks', 'allowExternalStdioMcp', 'allowHttpArchives']) {
+    assert(html.includes(contractKey), `dist/index.html must include EnterprisePolicyDocument field "${contractKey}"`)
+  }
+
+  for (const uiFeature of ['renderStacksSection', 'renderRecommenderModalBody', 'renderPolicyModalBody', 'pill-prompt-only', 'pill-archive-only']) {
+    assert(html.includes(uiFeature), `dist/index.html must include Market 2.0 feature "${uiFeature}"`)
+  }
+
   assert(html.includes('<svg'), 'dist/index.html must include inline SVG icon system')
   assert(html.includes("table('submissions')"), 'dist/index.html must integrate ToolBay submissions table')
   assert(html.includes('loadLiveCatalogFromKv') && html.includes("kv.get('catalog')"), 'dist/index.html must hydrate catalog from ToolBay read-only KV')
-  assert(html.includes('blobs.list') && html.includes('proxy.githubRepo'), 'dist/index.html must wire ToolBay v0.6.0 blobs and GitHub proxy')
+  assert(
+    html.includes('blobs.list') && html.includes('proxy.githubRepo') && html.includes('auth.getUser'),
+    'dist/index.html must wire ToolBay v0.6.0 auth, blobs, and GitHub proxy'
+  )
   assert(/<h1[^>]*>/.test(html) && html.includes('name="description"'), 'dist/index.html must include semantic <h1> and meta description for ToolBay SEO')
-  assert(html.includes('ja: {') || html.includes('ja:{'), 'dist/index.html must include Japanese (ja) UI locale')
+  assert((html.includes('zh: {') || html.includes('zh:{')) && (html.includes('en: {') || html.includes('en:{')), 'dist/index.html must include bilingual zh/en UI locales')
 
   assert(!BANNED_ZH_RE.test(html), 'dist/index.html contains banned Chinese term "套件"')
-  assert(!BANNED_EN_RE.test(html), 'dist/index.html contains banned English term "suite"')
+  assert(!BANNED_EN_RE.test(html), 'dist/index.html contains banned English term "suite(s)"')
 
   const dataMatch = html.match(/<script\s+id=["']catalog-data["'][^>]*>([\s\S]*?)<\/script>/i)
   assert(Boolean(dataMatch), 'dist/index.html is missing <script id="catalog-data">')
   const embeddedCatalog = JSON.parse(dataMatch[1].trim())
   assert(Array.isArray(embeddedCatalog.entries) && embeddedCatalog.entries.length >= 30, 'Embedded catalog JSON must have >= 30 entries')
+  assert(Array.isArray(embeddedCatalog.stacks) && embeddedCatalog.stacks.length >= 3, 'Embedded catalog JSON must have >= 3 curated stacks')
 
   let jsCount = 0
   for (const m of html.matchAll(/<script(?:\s+[^>]*)?>([\s\S]*?)<\/script>/gi)) {
@@ -82,7 +101,7 @@ function verifyHtml() {
     new vm.Script(code, { filename: 'dist/index.html#inline-script' })
     jsCount += 1
   }
-  assert(jsCount >= 1, 'dist/index.html must contain at least one inline JS script')
+  assert(jsCount === 1, `dist/index.html must contain exactly 1 inline JS script, got ${jsCount}`)
   return { htmlBytes: size, inlineScripts: jsCount }
 }
 
@@ -92,7 +111,7 @@ function verifyCatalog() {
   const size = Buffer.byteLength(raw, 'utf8')
 
   assert(!BANNED_ZH_RE.test(raw), 'dist/catalog.json contains banned Chinese term "套件"')
-  assert(!BANNED_EN_RE.test(raw), 'dist/catalog.json contains banned English term "suite"')
+  assert(!BANNED_EN_RE.test(raw), 'dist/catalog.json contains banned English term "suite(s)"')
 
   const catalog = JSON.parse(raw)
   assert(Array.isArray(catalog.entries), 'dist/catalog.json entries must be an array')
@@ -119,6 +138,10 @@ function verifyCatalog() {
     assert(typeof entry.description?.zh === 'string' && entry.description.zh.trim() !== '', `${entry.id}: empty description.zh`)
     assert(typeof entry.description?.en === 'string' && entry.description.en.trim() !== '', `${entry.id}: empty description.en`)
 
+    assert(typeof entry.contextTokens === 'number' && entry.contextTokens > 0, `${entry.id}: invalid contextTokens`)
+    assert(['prompt-only', 'remote-mcp', 'local-code'].includes(entry.riskTier), `${entry.id}: invalid riskTier "${entry.riskTier}"`)
+    assert(['git', 'archive'].includes(entry.distribution), `${entry.id}: invalid distribution "${entry.distribution}"`)
+
     if (entry.sha256 !== undefined) {
       assert(typeof entry.sha256 === 'string' && /^[0-9a-f]{64}$/i.test(entry.sha256), `${entry.id}: invalid sha256 digest`)
     }
@@ -134,6 +157,20 @@ function verifyCatalog() {
     }
   }
 
+  assert(Array.isArray(catalog.stacks) && catalog.stacks.length >= 3, 'dist/catalog.json must include >= 3 curated stacks')
+  for (const stack of catalog.stacks) {
+    assert(typeof stack.id === 'string' && stack.id.trim() !== '', 'Stack missing id')
+    assert(typeof stack.name?.zh === 'string' && stack.name.zh.trim() !== '', `${stack.id}: empty name.zh`)
+    assert(typeof stack.name?.en === 'string' && stack.name.en.trim() !== '', `${stack.id}: empty name.en`)
+    assert(typeof stack.tagline?.zh === 'string' && stack.tagline.zh.trim() !== '', `${stack.id}: empty tagline.zh`)
+    assert(typeof stack.tagline?.en === 'string' && stack.tagline.en.trim() !== '', `${stack.id}: empty tagline.en`)
+    assert(Array.isArray(stack.pluginIds) && stack.pluginIds.length > 0, `${stack.id}: empty pluginIds`)
+    for (const pid of stack.pluginIds) {
+      assert(ids.has(pid), `${stack.id}: unknown pluginId "${pid}"`)
+    }
+    assert(typeof stack.totalTokens === 'number' && stack.totalTokens > 0, `${stack.id}: invalid totalTokens`)
+  }
+
   for (const fpId of ['plugin-dev', 'toolkit', 'engineering']) {
     const entry = catalog.entries.find(e => e.id === fpId)
     assert(Boolean(entry), `Missing first-party plugin: ${fpId}`)
@@ -144,11 +181,11 @@ function verifyCatalog() {
     assert(entry.capabilities.agents === disk.agents && disk.agents > 0, `${fpId} agents count mismatch: catalog=${entry.capabilities.agents}, disk=${disk.agents}`)
   }
 
-  return { catalogBytes: size, totalEntries: catalog.entries.length }
+  return { catalogBytes: size, totalEntries: catalog.entries.length, totalStacks: catalog.stacks.length }
 }
 
 const htmlInfo = verifyHtml()
 const catalogInfo = verifyCatalog()
 console.log(
-  `verify.mjs passed: ${catalogInfo.totalEntries} entries | dist/index.html=${htmlInfo.htmlBytes} bytes (${htmlInfo.inlineScripts} inline script) | dist/catalog.json=${catalogInfo.catalogBytes} bytes`
+  `verify.mjs passed: ${catalogInfo.totalEntries} entries, ${catalogInfo.totalStacks} stacks | dist/index.html=${htmlInfo.htmlBytes} bytes (${htmlInfo.inlineScripts} inline script) | dist/catalog.json=${catalogInfo.catalogBytes} bytes`
 )

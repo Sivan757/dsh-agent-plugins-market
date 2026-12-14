@@ -22,9 +22,20 @@ const SOURCES_PATH = join(APP_DIR, 'sources.json')
 const SRC_DIR = join(APP_DIR, 'src')
 const DIST_DIR = join(APP_DIR, 'dist')
 
+function readTextIfExists(filePath) {
+  if (!existsSync(filePath)) return ''
+  return readFileSync(filePath, 'utf8')
+}
+
 function readJsonIfExists(filePath) {
   if (!existsSync(filePath)) return null
   return JSON.parse(readFileSync(filePath, 'utf8'))
+}
+
+function extractFrontmatterChars(markdown, fallbackLimit = 400) {
+  if (!markdown) return 0
+  const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(markdown)
+  return m ? m[1].length : Math.min(markdown.length, fallbackLimit)
 }
 
 function listMarkdownNames(dirPath) {
@@ -35,12 +46,40 @@ function listMarkdownNames(dirPath) {
     .sort()
 }
 
+function computeRiskTier(capabilities) {
+  const caps = capabilities ?? {}
+  if ((Number(caps.hooks) || 0) > 0 || (Number(caps.lsp) || 0) > 0) return 'local-code'
+  if ((Number(caps.mcp) || 0) > 0) return 'remote-mcp'
+  return 'prompt-only'
+}
+
+function computeDistribution(entry) {
+  if (entry.archiveUrl || entry.sourceKind === 'archive') return 'archive'
+  if (Array.isArray(entry.versions) && entry.versions.some(v => v && v.archiveUrl)) return 'archive'
+  return 'git'
+}
+
+function estimateExternalContextTokens(entry) {
+  const caps = entry.capabilities ?? {}
+  const summaryChars = String(entry.name || '').length + String(entry.summary?.zh || '').length + String(entry.summary?.en || '').length
+  const capTokens =
+    (Number(caps.skills) || 0) * 90 +
+    (Number(caps.commands) || 0) * 65 +
+    (Number(caps.agents) || 0) * 110 +
+    (Number(caps.mcp) || 0) * 240 +
+    (Number(caps.lsp) || 0) * 120 +
+    (Number(caps.hooks) || 0) * 55
+  return Math.max(120, Math.ceil(summaryChars / 4) + capTokens)
+}
+
 function scanFirstPartyPlugin(pluginDirName) {
   const pluginRoot = join(PLUGINS_DIR, pluginDirName)
-  const manifest = readJsonIfExists(join(pluginRoot, 'plugin.json'))
-  if (!manifest) {
+  const manifestPath = join(pluginRoot, 'plugin.json')
+  const manifestRaw = readTextIfExists(manifestPath)
+  if (!manifestRaw) {
     throw new Error(`Missing plugin.json for first-party plugin "${pluginDirName}" at ${pluginRoot}`)
   }
+  const manifest = JSON.parse(manifestRaw)
 
   // Skills: skills/<name>/SKILL.md
   const skillsDir = join(pluginRoot, 'skills')
@@ -51,24 +90,46 @@ function scanFirstPartyPlugin(pluginDirName) {
         .sort()
     : []
 
+  let metadataChars = manifestRaw.length
+  for (const skillName of skills) {
+    const skillMd = readTextIfExists(join(skillsDir, skillName, 'SKILL.md'))
+    metadataChars += extractFrontmatterChars(skillMd, 400)
+  }
+
   // DeepSeek Harness extension surfaces under com.deepseek.harness/
   const nsDir = join(pluginRoot, 'com.deepseek.harness')
   const commands = listMarkdownNames(join(nsDir, 'commands'))
+  for (const cmd of commands) {
+    const cmdMd = readTextIfExists(join(nsDir, 'commands', `${cmd}.md`))
+    metadataChars += extractFrontmatterChars(cmdMd, 240) + cmd.length
+  }
+
   const agents = listMarkdownNames(join(nsDir, 'agents'))
+  for (const agent of agents) {
+    const agentMd = readTextIfExists(join(nsDir, 'agents', `${agent}.md`))
+    metadataChars += extractFrontmatterChars(agentMd, 240) + agent.length
+  }
 
-  const hooksJson = readJsonIfExists(join(nsDir, 'hooks', 'hooks.json')) ?? readJsonIfExists(join(nsDir, 'hooks.json'))
+  const hooksRaw = readTextIfExists(join(nsDir, 'hooks', 'hooks.json')) || readTextIfExists(join(nsDir, 'hooks.json'))
+  const hooksJson = hooksRaw ? JSON.parse(hooksRaw) : null
   const hookEvents = hooksJson && typeof hooksJson === 'object' ? Object.keys(hooksJson.hooks ?? hooksJson) : []
+  metadataChars += hooksRaw.length
 
-  const lspJson = readJsonIfExists(join(nsDir, 'lsp.json')) ?? readJsonIfExists(join(pluginRoot, 'lsp.json'))
+  const lspRaw = readTextIfExists(join(nsDir, 'lsp.json')) || readTextIfExists(join(pluginRoot, 'lsp.json'))
+  const lspJson = lspRaw ? JSON.parse(lspRaw) : null
   const lspNames = lspJson && typeof lspJson === 'object' ? Object.keys(lspJson.lspServers ?? lspJson) : []
+  metadataChars += lspRaw.length
 
-  const mcpJson = readJsonIfExists(join(pluginRoot, 'mcp.json')) ?? readJsonIfExists(join(pluginRoot, '.mcp.json'))
+  const mcpRaw = readTextIfExists(join(pluginRoot, 'mcp.json')) || readTextIfExists(join(pluginRoot, '.mcp.json'))
+  const mcpJson = mcpRaw ? JSON.parse(mcpRaw) : null
   const mcpNames = mcpJson && typeof mcpJson === 'object' ? Object.keys(mcpJson.mcpServers ?? {}) : []
+  metadataChars += mcpRaw.length
 
   return {
     version: manifest.version ?? '0.1.0',
     license: manifest.license ?? 'MIT',
     keywords: Array.isArray(manifest.keywords) ? manifest.keywords : [],
+    contextTokens: Math.max(120, Math.ceil(metadataChars / 4)),
     capabilities: {
       skills: skills.length,
       commands: commands.length,
@@ -95,7 +156,14 @@ function build() {
   }
 
   const enrichedEntries = sources.entries.map(entry => {
-    if (!entry.firstParty) return entry
+    if (!entry.firstParty) {
+      return {
+        ...entry,
+        contextTokens: typeof entry.contextTokens === 'number' ? entry.contextTokens : estimateExternalContextTokens(entry),
+        riskTier: computeRiskTier(entry.capabilities),
+        distribution: computeDistribution(entry)
+      }
+    }
     const scanned = scanFirstPartyPlugin(entry.id)
     return {
       ...entry,
@@ -103,7 +171,21 @@ function build() {
       license: scanned.license,
       capabilities: scanned.capabilities,
       components: scanned.components,
+      contextTokens: scanned.contextTokens,
+      riskTier: computeRiskTier(scanned.capabilities),
+      distribution: computeDistribution(entry),
       tags: [...new Set([...(entry.tags ?? []), ...scanned.keywords])]
+    }
+  })
+
+  const entryMap = new Map(enrichedEntries.map(e => [e.id, e]))
+  const stacks = (Array.isArray(sources.stacks) ? sources.stacks : []).map(stack => {
+    const validPluginIds = (Array.isArray(stack.pluginIds) ? stack.pluginIds : []).filter(id => entryMap.has(id))
+    const totalTokens = validPluginIds.reduce((sum, id) => sum + (entryMap.get(id)?.contextTokens ?? 0), 0)
+    return {
+      ...stack,
+      pluginIds: validPluginIds,
+      totalTokens
     }
   })
 
@@ -111,6 +193,7 @@ function build() {
     schemaVersion: sources.schemaVersion ?? '1.0.0',
     generatedAt: new Date().toISOString().slice(0, 10),
     totalEntries: enrichedEntries.length,
+    stacks,
     entries: enrichedEntries
   }
 

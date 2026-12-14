@@ -1,7 +1,77 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-11",
+  "generatedAt": "2026-12-12",
   "totalEntries": 37,
+  "stacks": [
+    {
+      "id": "fullstack-standard",
+      "name": {
+        "zh": "全栈研发标配",
+        "en": "Full-Stack Standard"
+      },
+      "tagline": {
+        "zh": "工程提效工具 + TDD 工程纪律 + 实时 API 文档与浏览器自测",
+        "en": "Core engineering toolkit, TDD workflows, live docs, and browser E2E"
+      },
+      "badge": {
+        "zh": "全栈主力",
+        "en": "Popular"
+      },
+      "pluginIds": ["toolkit", "engineering", "obra-superpowers", "upstash-context7", "microsoft-playwright-mcp"],
+      "totalTokens": 5069
+    },
+    {
+      "id": "frontend-craft",
+      "name": {
+        "zh": "前端设计与体验",
+        "en": "Frontend & Design Craft"
+      },
+      "tagline": {
+        "zh": "React/Next.js 规范 + Tailwind UI 指南 + Playwright 视觉自检",
+        "en": "React/Next.js patterns, Tailwind UI craft, and browser verification"
+      },
+      "badge": {
+        "zh": "前端推荐",
+        "en": "Frontend"
+      },
+      "pluginIds": ["engineering", "vercel-labs-agent-skills", "saadeghi-daisyui", "microsoft-playwright-mcp", "upstash-context7"],
+      "totalTokens": 3611
+    },
+    {
+      "id": "security-review",
+      "name": {
+        "zh": "代码审查与质量审计",
+        "en": "Code Review & Security Audit"
+      },
+      "tagline": {
+        "zh": "双专家审查 + 安全漏洞排查 + 仓库上下文打包分析",
+        "en": "Dual-agent code review, security auditing, and codebase analysis"
+      },
+      "badge": {
+        "zh": "安全审计",
+        "en": "Security"
+      },
+      "pluginIds": ["toolkit", "trailofbits-skills", "mattpocock-skills", "yamadashy-repomix"],
+      "totalTokens": 7030
+    },
+    {
+      "id": "team-baseline",
+      "name": {
+        "zh": "团队保底规范包",
+        "en": "Team Baseline Pack"
+      },
+      "tagline": {
+        "zh": "零脚本纯技能基线：研发工作流 + 文档处理 + 上下文工程",
+        "en": "Zero-script prompt-only baseline: core workflows, docs, and context"
+      },
+      "badge": {
+        "zh": "保底首选",
+        "en": "Baseline"
+      },
+      "pluginIds": ["toolkit", "plugin-dev", "anthropics-skills", "muratcankoylan-context-engineering"],
+      "totalTokens": 6174
+    }
+  ],
   "entries": [
     {
       "id": "plugin-dev",
@@ -50,7 +120,10 @@
         "mcp": [],
         "lsp": [],
         "hooks": []
-      }
+      },
+      "contextTokens": 2071,
+      "riskTier": "prompt-only",
+      "distribution": "git"
     },
     {
       "id": "toolkit",
@@ -99,7 +172,10 @@
         "mcp": [],
         "lsp": [],
         "hooks": []
-      }
+      },
+      "contextTokens": 1102,
+      "riskTier": "prompt-only",
+      "distribution": "git"
     },
     {
       "id": "engineering",
@@ -173,7 +249,10 @@
         "mcp": [],
         "lsp": [],
         "hooks": []
-      }
+      },
+      "contextTokens": 1922,
+      "riskTier": "prompt-only",
+      "distribution": "git"
     },
     {
       "id": "claude-plugins-official",
@@ -212,7 +291,10 @@
           "Add directly as a DSH Source and install individual plugins on demand"
         ]
       },
-      "tags": ["official", "anthropic", "marketplace", "lsp", "mcp", "claude-code"]
+      "tags": ["official", "anthropic", "marketplace", "lsp", "mcp", "claude-code"],
+      "contextTokens": 14548,
+      "riskTier": "local-code",
+      "distribution": "git"
     },
     {
       "id": "obra-superpowers",
@@ -251,7 +333,10 @@
           "Includes session startup hook for consistent workflow injection"
         ]
       },
-      "tags": ["superpowers", "tdd", "planning", "debugging", "kimi", "codex", "cursor"]
+      "tags": ["superpowers", "tdd", "planning", "debugging", "kimi", "codex", "cursor"],
+      "contextTokens": 1462,
+      "riskTier": "local-code",
+      "distribution": "git"
     },
     {
       "id": "mattpocock-skills",
@@ -290,7 +375,10 @@
           "Pure Markdown skill collection with granular toggle support"
         ]
       },
-      "tags": ["typescript", "skills", "tdd", "prd", "mattpocock", "skill-collection"]
+      "tags": ["typescript", "skills", "tdd", "prd", "mattpocock", "skill-collection"],
+      "contextTokens": 3566,
+      "riskTier": "prompt-only",
+      "distribution": "git"
     },
     {
       "id": "juliusbrussee-caveman",
@@ -325,7 +413,10 @@
         "zh": ["22 个技能 + 1 个快捷指令 + 3 位专家 + 4 个钩子", "显著减少上下文与回复 Token 开销", "与 DSH 输出风格与钩子桥接机制天然契合"],
         "en": ["22 skills, 1 command, 3 agents, and 4 lifecycle hooks", "Cuts response verbosity and token overhead", "Maps cleanly onto DSH hooks and surface adapters"]
       },
-      "tags": ["token-efficiency", "concise", "hooks", "agents", "caveman"]
+      "tags": ["token-efficiency", "concise", "hooks", "agents", "caveman"],
+      "contextTokens": 2645,
+      "riskTier": "local-code",
+      "distribution": "git"
     },
     {
       "id": "anthropics-skills",
@@ -364,7 +455,10 @@
           "Canonical reference for SKILL.md structure and triggering"
         ]
       },
-      "tags": ["official", "anthropic", "documents", "design", "skills"]
+      "tags": ["official", "anthropic", "documents", "design", "skills"],
+      "contextTokens": 1765,
+      "riskTier": "prompt-only",
+      "distribution": "git"
     },
     {
       "id": "everyinc-compound-engineering",
@@ -403,7 +497,10 @@
           "Verified in DSH layout compatibility benchmarks"
         ]
       },
-      "tags": ["compound-engineering", "cursor", "claude-code", "review", "planning"]
+      "tags": ["compound-engineering", "cursor", "claude-code", "review", "planning"],
+      "contextTokens": 5633,
+      "riskTier": "prompt-only",
+      "distribution": "git"
     },
     {
       "id": "muratcankoylan-context-engineering",
@@ -442,7 +539,10 @@
           "Zero external dependencies; works across all sessions"
         ]
       },
-      "tags": ["context-engineering", "universal", "memory", "architecture", "skills"]
+      "tags": ["context-engineering", "universal", "memory", "architecture", "skills"],
+      "contextTokens": 1236,
+      "riskTier": "prompt-only",
+      "distribution": "git"
     },
     {
       "id": "saadeghi-daisyui",
@@ -477,7 +577,10 @@
         "zh": ["通过 DSH agent-plugins v1.0.0 Schema 严格校验", "同时涵盖 Codex 与 Cursor 兼容声明", "减少前端组件类名与主题 Token 幻觉"],
         "en": ["Validated against vendored agent-plugins v1.0.0 schema", "Also ships Codex and Cursor manifest layouts", "Prevents Tailwind/daisyUI class name hallucinations"]
       },
-      "tags": ["daisyui", "tailwind", "frontend", "design", "agent-plugins", "codex"]
+      "tags": ["daisyui", "tailwind", "frontend", "design", "agent-plugins", "codex"],
+      "contextTokens": 149,
+      "riskTier": "prompt-only",
+      "distribution": "git"
     },
     {
       "id": "zenstory-oh-story",
@@ -512,7 +615,10 @@
         "zh": ["ZCode 布局方言兼容参考仓库", "内置 13 个叙事结构与设定管理技能", "支持进程钩子与自定义指令目录"],
         "en": ["Verified reference sample for ZCode layout dialect", "13 structured story and world-building skills", "Demonstrates custom commands and process hooks"]
       },
-      "tags": ["zcode", "story", "writing", "hooks", "claude-code"]
+      "tags": ["zcode", "story", "writing", "hooks", "claude-code"],
+      "contextTokens": 1591,
+      "riskTier": "local-code",
+      "distribution": "git"
     },
     {
       "id": "dietrichgebert-ponytail",
@@ -547,7 +653,10 @@
         "zh": ["支持 Qoder CLI 与 GitHub Copilot 钩子映射", "包含 6 个可复用工作流技能与 3 个钩子", "通过 DSH 多布局优先级解析验证"],
         "en": ["Exercises Qoder CLI and GitHub Copilot hook mappings", "Ships 6 skills and 3 lifecycle hooks", "Verified via DSH multi-dialect precedence resolution"]
       },
-      "tags": ["qoder", "github-copilot", "hooks", "multi-dialect"]
+      "tags": ["qoder", "github-copilot", "hooks", "multi-dialect"],
+      "contextTokens": 761,
+      "riskTier": "local-code",
+      "distribution": "git"
     },
     {
       "id": "headroomlabs-headroom",
@@ -582,7 +691,10 @@
         "zh": ["GitHub Copilot 插件市场布局代表仓库", "提供 2 个上下文压缩与会话管理钩子", "在 DSH 兼容性报告中实测解析成功"],
         "en": ["Reference sample for GitHub Copilot `.github/plugin/` layout", "Provides 2 automated context-management hooks", "Verified in DSH compatibility report"]
       },
-      "tags": ["github-copilot", "hooks", "context", "optimization"]
+      "tags": ["github-copilot", "hooks", "context", "optimization"],
+      "contextTokens": 164,
+      "riskTier": "local-code",
+      "distribution": "git"
     },
     {
       "id": "cursor-plugins",
@@ -617,7 +729,10 @@
         "zh": ["Cursor 官方插件生态标准市场仓库", "完整涵盖技能、专家、钩子与连接器声明", "免转换直接在 DSH 中安装启用"],
         "en": ["Official Cursor plugin ecosystem marketplace", "Covers skills, agents, hooks, and MCP declarations", "Installed in place by DSH without conversion"]
       },
-      "tags": ["cursor", "official", "marketplace", "mcp", "hooks"]
+      "tags": ["cursor", "official", "marketplace", "mcp", "hooks"],
+      "contextTokens": 6098,
+      "riskTier": "local-code",
+      "distribution": "git"
     },
     {
       "id": "vercel-plugin",
@@ -656,7 +771,10 @@
           "Automated checks for deprecated packages and Next.js patterns"
         ]
       },
-      "tags": ["vercel", "nextjs", "deployment", "frontend", "official"]
+      "tags": ["vercel", "nextjs", "deployment", "frontend", "official"],
+      "contextTokens": 2011,
+      "riskTier": "local-code",
+      "distribution": "git"
     },
     {
       "id": "vercel-labs-agent-skills",
@@ -691,7 +809,10 @@
         "zh": ["包含 vercel-react-best-practices 等高口碑技能", "紧跟 Next.js 最新 App Router 与缓存语义", "纯技能仓库，零配置秒级导入"],
         "en": ["Features vercel-react-best-practices and Next.js skills", "Up-to-date App Router and caching guidance", "Zero-config skill collection import"]
       },
-      "tags": ["react", "nextjs", "vercel", "frontend", "skills"]
+      "tags": ["react", "nextjs", "vercel", "frontend", "skills"],
+      "contextTokens": 957,
+      "riskTier": "prompt-only",
+      "distribution": "git"
     },
     {
       "id": "trailofbits-skills",
@@ -726,7 +847,10 @@
         "zh": ["涵盖漏洞挖掘、威胁建模与安全编码检查", "适合作为代码上线前的安全审查预设组合", "由知名安全公司 Trail of Bits 官方维护"],
         "en": ["Covers vulnerability discovery, threat modeling, and auditing", "Ideal for security-review session presets", "Maintained by security research firm Trail of Bits"]
       },
-      "tags": ["security", "audit", "smart-contracts", "static-analysis", "trailofbits"]
+      "tags": ["security", "audit", "smart-contracts", "static-analysis", "trailofbits"],
+      "contextTokens": 1894,
+      "riskTier": "prompt-only",
+      "distribution": "git"
     },
     {
       "id": "wshobson-agents",
@@ -765,7 +889,10 @@
           "Multi-harness compatibility across major coding agents"
         ]
       },
-      "tags": ["agents", "multi-agent", "devops", "fullstack", "marketplace"]
+      "tags": ["agents", "multi-agent", "devops", "fullstack", "marketplace"],
+      "contextTokens": 12688,
+      "riskTier": "prompt-only",
+      "distribution": "git"
     },
     {
       "id": "affaan-m-everything-claude-code",
@@ -804,7 +931,10 @@
           "Improves multi-session memory and engineering consistency"
         ]
       },
-      "tags": ["ecc", "hooks", "memory", "security", "workflow"]
+      "tags": ["ecc", "hooks", "memory", "security", "workflow"],
+      "contextTokens": 6552,
+      "riskTier": "local-code",
+      "distribution": "git"
     },
     {
       "id": "davila7-claude-code-templates",
@@ -839,7 +969,10 @@
         "zh": ["覆盖 6 大运行时表面的海量模块化模板", "包含常见栈的钩子、快捷指令与专家配置", "适合作为扩展开发的灵感与参考库"],
         "en": ["Hundreds of modular templates across core surfaces", "Ready-made hooks, commands, and agents by tech stack", "Great reference library for custom plugin authors"]
       },
-      "tags": ["templates", "registry", "agents", "commands", "hooks"]
+      "tags": ["templates", "registry", "agents", "commands", "hooks"],
+      "contextTokens": 13979,
+      "riskTier": "local-code",
+      "distribution": "git"
     },
     {
       "id": "composiohq-agent-skills",
@@ -878,7 +1011,10 @@
           "Supports managed authentication and permission scoping"
         ]
       },
-      "tags": ["composio", "saas", "mcp", "automation", "integrations"]
+      "tags": ["composio", "saas", "mcp", "automation", "integrations"],
+      "contextTokens": 2546,
+      "riskTier": "remote-mcp",
+      "distribution": "git"
     },
     {
       "id": "k-dense-scientific-skills",
@@ -917,7 +1053,10 @@
           "Import as a DSH Source and enable skills per research task"
         ]
       },
-      "tags": ["science", "bioinformatics", "research", "data-science", "skills"]
+      "tags": ["science", "bioinformatics", "research", "data-science", "skills"],
+      "contextTokens": 5454,
+      "riskTier": "prompt-only",
+      "distribution": "git"
     },
     {
       "id": "voltagent-awesome-agent-skills",
@@ -952,7 +1091,10 @@
         "zh": ["聚合多支一线工程团队的实战技能", "遵循标准 SKILL.md 结构，跨工具通用", "适合搭配 DSH 扩展预设做场景切换"],
         "en": ["Aggregates real-world skills from multiple engineering teams", "Follows portable SKILL.md conventions across tools", "Pairs well with DSH session presets"]
       },
-      "tags": ["awesome", "collection", "skills", "engineering"]
+      "tags": ["awesome", "collection", "skills", "engineering"],
+      "contextTokens": 2753,
+      "riskTier": "prompt-only",
+      "distribution": "git"
     },
     {
       "id": "behisecc-awesome-claude-skills",
@@ -991,7 +1133,10 @@
           "Great starter source for teams adopting Agent Skills"
         ]
       },
-      "tags": ["awesome", "claude-skills", "reasoning", "docs"]
+      "tags": ["awesome", "claude-skills", "reasoning", "docs"],
+      "contextTokens": 2468,
+      "riskTier": "prompt-only",
+      "distribution": "git"
     },
     {
       "id": "hesreallyhim-awesome-claude-code",
@@ -1026,7 +1171,10 @@
         "zh": ["全面收录技能、专家、快捷指令与钩子资源", "社区活跃度高，持续收录新兴生态工具", "适合一站式发掘垂直研发工作流"],
         "en": ["Curates skills, subagents, commands, and hooks", "Actively maintained community discovery hub", "Great starting point for specialized workflows"]
       },
-      "tags": ["awesome", "claude-code", "directory", "hooks", "commands"]
+      "tags": ["awesome", "claude-code", "directory", "hooks", "commands"],
+      "contextTokens": 5150,
+      "riskTier": "local-code",
+      "distribution": "git"
     },
     {
       "id": "danielmiessler-marketplace",
@@ -1061,7 +1209,10 @@
         "zh": ["涵盖安全、运维与质量测试等高频场景", "采用标准 Claude Code 市场清单组织", "支持在 DSH 中按子扩展按需安装"],
         "en": ["Focused on security, DevOps, and quality testing", "Structured with standard Claude Code marketplace manifest", "Selectively installable inside DSH"]
       },
-      "tags": ["danielmiessler", "security", "devops", "marketplace"]
+      "tags": ["danielmiessler", "security", "devops", "marketplace"],
+      "contextTokens": 3262,
+      "riskTier": "local-code",
+      "distribution": "git"
     },
     {
       "id": "anthropics-claude-code",
@@ -1096,7 +1247,10 @@
         "zh": ["官方源码与插件格式权威参考", "内置开箱即用的示例扩展与钩子脚本", "可直接作为来源扫描其中的示例扩展"],
         "en": ["Official reference for Claude Code plugin conventions", "Includes bundled example plugins and hook scripts", "Scannable directly as a DSH source"]
       },
-      "tags": ["anthropic", "official", "claude-code", "reference"]
+      "tags": ["anthropic", "official", "claude-code", "reference"],
+      "contextTokens": 1766,
+      "riskTier": "local-code",
+      "distribution": "git"
     },
     {
       "id": "modelcontextprotocol-servers",
@@ -1135,7 +1289,10 @@
           "Per-tool toggling & timeout control in DSH Connectors"
         ]
       },
-      "tags": ["mcp", "official", "filesystem", "git", "memory", "fetch"]
+      "tags": ["mcp", "official", "filesystem", "git", "memory", "fetch"],
+      "contextTokens": 1737,
+      "riskTier": "remote-mcp",
+      "distribution": "git"
     },
     {
       "id": "grafana-mcp-grafana",
@@ -1170,7 +1327,10 @@
         "zh": ["在 plugin.json 中内联声明 Grafana 连接器", "支持仪表盘检索、指标查询、日志排查与告警分析", "DSH 兼容性报告 Claude Code 布局已实测通过"],
         "en": ["Declares Grafana MCP server inline in plugin.json", "Supports dashboards, Prometheus, Loki, and alerts", "Integrated and verified in DSH compatibility report"]
       },
-      "tags": ["grafana", "observability", "prometheus", "loki", "mcp", "claude-code"]
+      "tags": ["grafana", "observability", "prometheus", "loki", "mcp", "claude-code"],
+      "contextTokens": 295,
+      "riskTier": "remote-mcp",
+      "distribution": "git"
     },
     {
       "id": "microsoft-playwright-mcp",
@@ -1209,7 +1369,10 @@
           "Mounts effortlessly via `@playwright/mcp@latest`"
         ]
       },
-      "tags": ["playwright", "microsoft", "browser", "e2e", "testing", "mcp"]
+      "tags": ["playwright", "microsoft", "browser", "e2e", "testing", "mcp"],
+      "contextTokens": 293,
+      "riskTier": "remote-mcp",
+      "distribution": "git"
     },
     {
       "id": "upstash-context7",
@@ -1244,7 +1407,10 @@
         "zh": ["精准匹配指定框架与依赖版本的官方文档", "显著减少 API 幻觉与废弃用法生成", "高频必备编码辅助连接器"],
         "en": ["Version-accurate library documentation lookup", "Prevents deprecated API usage and hallucinations", "Essential everyday coding companion MCP"]
       },
-      "tags": ["context7", "upstash", "documentation", "mcp", "libraries"]
+      "tags": ["context7", "upstash", "documentation", "mcp", "libraries"],
+      "contextTokens": 290,
+      "riskTier": "remote-mcp",
+      "distribution": "git"
     },
     {
       "id": "cloudflare-mcp-server",
@@ -1283,7 +1449,10 @@
           "Includes observability log inspection and docs lookup"
         ]
       },
-      "tags": ["cloudflare", "workers", "oauth", "devops", "mcp"]
+      "tags": ["cloudflare", "workers", "oauth", "devops", "mcp"],
+      "contextTokens": 291,
+      "riskTier": "remote-mcp",
+      "distribution": "git"
     },
     {
       "id": "supabase-mcp",
@@ -1318,7 +1487,10 @@
         "zh": ["直接检查 Postgres 表结构与执行只读/迁移 SQL", "支持 Edge Functions 管理与项目日志读取", "兼顾远程 OAuth 与本地开发模式"],
         "en": ["Inspect Postgres schemas and run migrations safely", "Manage Edge Functions and project logs", "Supports hosted OAuth and local CLI workflows"]
       },
-      "tags": ["supabase", "postgres", "database", "sql", "mcp"]
+      "tags": ["supabase", "postgres", "database", "sql", "mcp"],
+      "contextTokens": 291,
+      "riskTier": "remote-mcp",
+      "distribution": "git"
     },
     {
       "id": "makenotion-notion-mcp",
@@ -1353,7 +1525,10 @@
         "zh": ["支持 Notion 页面检索、块读写与数据库查询", "适合研发需求同步与文档自动归档", "官方维护并支持标准连接器协议"],
         "en": ["Search pages, read blocks, and query Notion databases", "Bridges PRDs and engineering tasks directly in chat", "Officially maintained by Notion"]
       },
-      "tags": ["notion", "docs", "wiki", "knowledge-base", "mcp"]
+      "tags": ["notion", "docs", "wiki", "knowledge-base", "mcp"],
+      "contextTokens": 290,
+      "riskTier": "remote-mcp",
+      "distribution": "git"
     },
     {
       "id": "yamadashy-repomix",
@@ -1388,7 +1563,10 @@
         "zh": ["自动过滤忽略文件并统计各文件 Token 占用", "支持本地与远程 GitHub 仓库打包读取", "非常适合大型代码库跨模块架构分析"],
         "en": ["Respects .gitignore with per-file token metrics", "Packs both local directories and remote GitHub repos", "Great for cross-module architecture reviews"]
       },
-      "tags": ["repomix", "context", "codebase", "mcp"]
+      "tags": ["repomix", "context", "codebase", "mcp"],
+      "contextTokens": 468,
+      "riskTier": "remote-mcp",
+      "distribution": "git"
     },
     {
       "id": "punkpeye-awesome-mcp-servers",
@@ -1427,7 +1605,10 @@
           "Go-to community index for discovering specialized MCPs"
         ]
       },
-      "tags": ["awesome", "mcp", "directory", "connectors", "collection"]
+      "tags": ["awesome", "mcp", "directory", "connectors", "collection"],
+      "contextTokens": 2934,
+      "riskTier": "remote-mcp",
+      "distribution": "git"
     }
   ]
 }
