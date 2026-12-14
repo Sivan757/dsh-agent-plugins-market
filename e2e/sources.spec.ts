@@ -46,7 +46,7 @@ test('the source editor adds a local source, lists its suite, then removes it', 
 
 test('the source editor closes on Cancel without registering a source', async ({ market }) => {
   const chips = market.workspace.getByRole('button', { name: /^e2e-fixture/ })
-  const before = await chips.count()
+  await expect(chips).toHaveCount(1)
   await market.workspace.getByRole('button', { name: 'Add source' }).click()
   const editor = market.page.getByRole('dialog', { name: 'Add source' })
   await expect(editor).toBeVisible()
@@ -54,5 +54,5 @@ test('the source editor closes on Cancel without registering a source', async ({
   // the footer action is the one this test presses.
   await editor.getByRole('button', { name: 'Cancel' }).last().click()
   await expect(editor).toBeHidden()
-  await expect(chips).toHaveCount(before)
+  await expect(chips).toHaveCount(1)
 })

@@ -37,10 +37,14 @@ async function dismissHostPrompts(page: Page): Promise<void> {
       const title = await dialog.getAttribute('aria-label')
       throw new Error(`host dialog "${title ?? 'unknown'}" has no close control; the suite cannot reach the shell`)
     }
-    await control.click()
+    try {
+      await control.click({ timeout: 5_000 })
+    } catch {
+      // Transient host prompt closed or re-rendered while clicking; re-check visible dialogs.
+    }
     await page.waitForTimeout(400)
   }
-  throw new Error('the host kept a prompt dialog open after five close attempts')
+  throw new Error('the host kept a prompt dialog open after 12 close attempts')
 }
 
 /**

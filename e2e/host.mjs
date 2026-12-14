@@ -150,12 +150,25 @@ async function clearTarget() {
 }
 
 /**
+ * Provide an explicit Documents directory for first-use workspace creation so
+ * headless Linux CI runners without a desktop user-dirs entry still initialize a
+ * default workspace and session.
+ */
+async function ensureWorkspacePatch() {
+  const documentsDirectory = join(HOME, 'documents')
+  await mkdir(documentsDirectory, { recursive: true })
+  const patchPath = join(HOME, 'e2e-workspace.patch.yml')
+  await writeFile(patchPath, `- id: workspace-controller\n  config:\n    documentsDirectory: ${JSON.stringify(documentsDirectory)}\n`)
+  return patchPath
+}
+
+/**
  * Boot the host and resolve with its authenticated URL once it prints one.
  * @returns a promise that settles at the first `dsh web: <url>` line.
  */
-function boot(entry) {
+function boot(entry, workspacePatch) {
   const profileDirectory = join(HOME, 'profiles', PROFILE)
-  const child = spawn(NODE, [entry, '--profile', PROFILE, '--no-open', '--port', String(PORT)], {
+  const child = spawn(NODE, [entry, '--profile', PROFILE, '--patch', workspacePatch, '--no-open', '--port', String(PORT)], {
     cwd: profileDirectory,
     // Fix the process locale: the host resolves the language it serves text in
     // from it, and the suite's browser context is en-US. Without this the UI
@@ -224,7 +237,8 @@ try {
   await resetPluginState()
   await mkdir(CACHE, { recursive: true })
   await clearTarget()
-  host = boot(entry)
+  const workspacePatch = await ensureWorkspacePatch()
+  host = boot(entry, workspacePatch)
   const url = await host.url
   await writeFile(TARGET, `${JSON.stringify({ url, port: PORT, home: HOME, profileDirectory: join(HOME, 'profiles', PROFILE), pid: host.child.pid }, null, 2)}\n`)
   // The runner keeps this process alive through its web-server contract; the

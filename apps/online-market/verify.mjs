@@ -48,13 +48,44 @@ function countDiskFirstParty(id) {
   return { skills, commands, agents }
 }
 
+/** Extract `<script>` elements by index scanning so static checks never trip on HTML-tag regexes. */
+function extractScriptTags(html) {
+  const lower = html.toLowerCase()
+  const scripts = []
+  let cursor = 0
+  while (cursor < lower.length) {
+    const open = lower.indexOf('<script', cursor)
+    if (open === -1) break
+    const afterName = lower[open + 7]
+    if (afterName !== '>' && !/\s/.test(afterName ?? '')) {
+      cursor = open + 7
+      continue
+    }
+    const openEnd = html.indexOf('>', open + 7)
+    if (openEnd === -1) break
+    const closeStart = lower.indexOf('</script', openEnd + 1)
+    if (closeStart === -1) break
+    const closeEnd = html.indexOf('>', closeStart + 8)
+    if (closeEnd === -1) break
+    scripts.push({
+      attrs: html.slice(open + 7, openEnd),
+      body: html.slice(openEnd + 1, closeStart)
+    })
+    cursor = closeEnd + 1
+  }
+  return scripts
+}
+
 function verifyHtml() {
   assert(existsSync(HTML_PATH), `Missing ${HTML_PATH}`)
   const size = statSync(HTML_PATH).size
   assert(size > 0 && size < MAX_HTML_BYTES, `dist/index.html size ${size} must be between 1 and ${MAX_HTML_BYTES} bytes`)
 
   const html = readFileSync(HTML_PATH, 'utf8')
-  assert(!/<script[^>]+src\s*=/i.test(html), 'dist/index.html must not include any external <script src=...>')
+  const scripts = extractScriptTags(html)
+  for (const tag of scripts) {
+    assert(!/\bsrc\s*=/i.test(tag.attrs), 'dist/index.html must not include any external <script src=...>')
+  }
   assert(!/<link[^>]+rel\s*=\s*["']?stylesheet["']?[^>]+href\s*=/i.test(html), 'dist/index.html must not include any external stylesheet <link>')
   assert(!html.includes('/_sdk/toolbay.js'), 'dist/index.html must not manually include /_sdk/toolbay.js')
   assert(!/(?:unpkg\.com|jsdelivr\.net|cdnjs\.cloudflare\.com|fonts\.googleapis\.com)/i.test(html), 'dist/index.html must not reference external CDN domains')
@@ -87,18 +118,16 @@ function verifyHtml() {
   assert(!BANNED_ZH_RE.test(html), 'dist/index.html contains banned Chinese term "套件"')
   assert(!BANNED_EN_RE.test(html), 'dist/index.html contains banned English term "suite(s)"')
 
-  const dataMatch = html.match(/<script\s+id=["']catalog-data["'][^>]*>([\s\S]*?)<\/script>/i)
-  assert(Boolean(dataMatch), 'dist/index.html is missing <script id="catalog-data">')
-  const embeddedCatalog = JSON.parse(dataMatch[1].trim())
+  const dataScript = scripts.find(tag => /\bid\s*=\s*["']catalog-data["']/i.test(tag.attrs))
+  assert(Boolean(dataScript), 'dist/index.html is missing <script id="catalog-data">')
+  const embeddedCatalog = JSON.parse(dataScript.body.trim())
   assert(Array.isArray(embeddedCatalog.entries) && embeddedCatalog.entries.length >= 30, 'Embedded catalog JSON must have >= 30 entries')
   assert(Array.isArray(embeddedCatalog.stacks) && embeddedCatalog.stacks.length >= 3, 'Embedded catalog JSON must have >= 3 curated stacks')
 
   let jsCount = 0
-  for (const m of html.matchAll(/<script(?:\s+[^>]*)?>([\s\S]*?)<\/script>/gi)) {
-    const attrs = m[0].slice(0, m[0].indexOf('>'))
-    if (/type\s*=\s*["']application\/json["']/i.test(attrs)) continue
-    const code = m[1]
-    new vm.Script(code, { filename: 'dist/index.html#inline-script' })
+  for (const tag of scripts) {
+    if (/type\s*=\s*["']application\/json["']/i.test(tag.attrs)) continue
+    new vm.Script(tag.body, { filename: 'dist/index.html#inline-script' })
     jsCount += 1
   }
   assert(jsCount === 1, `dist/index.html must contain exactly 1 inline JS script, got ${jsCount}`)

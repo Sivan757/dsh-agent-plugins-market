@@ -15,11 +15,19 @@ test('the composer preset entry suggests a preset from the installed suite', asy
     await market.workspace.getByRole('button', { name: 'Refresh all' }).click()
     await expect(market.cards.first()).toBeVisible()
     await page.waitForTimeout(1000)
-    await market.cards.filter({ hasText: 'demo-suite' }).getByRole('button', { name: 'Install', exact: true }).click()
-    await page.getByRole('dialog', { name: 'Confirm install' }).getByRole('button', { name: 'Install', exact: true }).click()
-    await page.waitForTimeout(1200)
-    await page.getByRole('button', { name: 'Close', exact: true }).first().click()
-    await page.waitForTimeout(500)
+    const card = market.cards.filter({ hasText: 'demo-suite' })
+    await expect(card).toHaveCount(1)
+    if ((await card.getAttribute('data-resource-state')) !== 'active') {
+      await card.getByRole('button', { name: 'Install', exact: true }).click()
+      const confirm = page.getByRole('dialog', { name: 'Confirm install' })
+      await expect(confirm).toBeVisible()
+      await confirm.getByRole('button', { name: 'Install', exact: true }).click()
+      await expect(confirm).toBeHidden()
+      await expect(card).toHaveAttribute('data-resource-state', 'active')
+    }
+    const settings = page.getByRole('dialog', { name: 'Settings' })
+    await settings.getByRole('button', { name: 'Close', exact: true }).first().click()
+    await expect(settings).toBeHidden()
   })
 
   await test.step('the composer carries the preset entry', async () => {
