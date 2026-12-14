@@ -31,6 +31,7 @@ export function createSharedMcpMount(ctx: Context, dataRoot: string): SharedMcpM
     setOverridesProvider: provider => registry.setOverridesProvider(provider),
     setBackendProvider: provider => registry.setBackendProvider(provider),
     setToolNamesProvider: provider => registry.setToolNamesProvider(provider),
+    setPolicyFilter: filter => registry.setPolicyFilter(filter),
     setEntryFilter: filter => registry.setEntryFilter(filter),
     usesCredential: ref => registry.usesCredential(ref),
     forceRemount: (suiteId, serverKey) => registry.forceRemount(suiteId, serverKey),

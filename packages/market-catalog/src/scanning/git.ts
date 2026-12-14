@@ -98,6 +98,13 @@ export async function gitSync(dir: string, branch: string | undefined, options: 
   await runGit({ args: [...config, '-C', dir, 'reset', '--hard', 'FETCH_HEAD'], options, operation: 'reset' })
 }
 
+/** Fetch and hard-reset a managed checkout to an exact pinned commit SHA. */
+export async function gitCheckoutCommit(dir: string, commit: string, options: GitOptions = {}): Promise<void> {
+  const config = configArgs(options)
+  await runGit({ args: [...config, '-C', dir, 'fetch', '--depth', '1', 'origin', commit], options, operation: 'fetch' })
+  await runGit({ args: [...config, '-C', dir, 'reset', '--hard', 'FETCH_HEAD'], options, operation: 'reset' })
+}
+
 /** Read the checked-out HEAD commit. */
 export async function gitHead(dir: string, timeoutMs: number = 30_000): Promise<string> {
   try {

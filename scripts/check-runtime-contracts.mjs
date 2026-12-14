@@ -72,6 +72,7 @@ async function main() {
   const lspSpec = await importLib('packages/market-catalog/src/scanning/lsp-spec.js')
   const marketTools = await importLib('packages/market-runtime/src/runtime/host/market-assistant-tools.js')
   const importLink = await importLib('packages/market-contracts/src/contracts/import-link.js')
+  const policy = await importLib('packages/market-contracts/src/contracts/policy.js')
 
   const createToolHarness = (overrides = {}) => {
     const calls = { addSource: 0, refreshSource: 0, install: 0, setEnabled: 0, createResource: 0, addMcpServer: 0, savePreset: 0 }
@@ -584,6 +585,257 @@ async function main() {
           'dsh://other-plugin/import?url=https://github.com/a/b'
         ]
         return badInputs.every(raw => importLink.parseImportLink(raw).ok === false)
+      }
+    ],
+    [
+      'policy: parseEnterprisePolicyDocument validates intranet Git SSH, HTTP zip with allowHttpArchives, clamps interval, and fails closed',
+      () => {
+        const digest = 'a'.repeat(64)
+        const okRes = policy.parseEnterprisePolicyDocument({
+          schemaVersion: '1.0.0',
+          orgId: 'acme-corp',
+          orgName: 'Acme Corp',
+          revision: '2026.12.1',
+          channel: 'stable',
+          syncIntervalMinutes: 2,
+          managedSources: [
+            { id: 'corp-git', kind: 'git', url: 'git@gitlab.corp.local:ai/plugins.git', branch: 'main', pinCommit: '1234abc' },
+            { id: 'corp-zip', kind: 'archive', url: 'http://mirror.corp.local/bundle.zip', sha256: digest.toUpperCase(), locked: true },
+            { id: 'corp-local', kind: 'local', url: '/opt/corp/plugins', locked: false }
+          ],
+          extensions: {
+            required: [{ sourceId: 'corp-git', pluginId: 'sec-lint', enforced: true, enforcedSurfaces: ['mcp', 'hooks'], note: 'Mandatory' }],
+            recommended: [{ sourceId: 'corp-zip', pluginId: 'ui-kit', note: 'Helpful' }],
+            blocked: [{ pattern: 'untrusted/*', reason: 'Untrusted source' }]
+          },
+          governance: {
+            allowUserSources: true,
+            allowedSourceUrlPrefixes: ['https://gitlab.corp.local/', 'https://github.com/acme/'],
+            allowExternalHooks: false,
+            allowExternalStdioMcp: false,
+            allowHttpArchives: true
+          },
+          managedPresets: [{ id: 'frontend', name: 'Frontend Team', plugins: ['corp-git/sec-lint'] }]
+        })
+        const highInterval = policy.parseEnterprisePolicyDocument({
+          schemaVersion: '1.0.0',
+          orgId: 'acme',
+          orgName: 'Acme',
+          revision: '1',
+          syncIntervalMinutes: 9999,
+          managedSources: [],
+          extensions: { required: [], recommended: [], blocked: [] },
+          governance: policy.DEFAULT_ENTERPRISE_GOVERNANCE
+        })
+        const badSchema = policy.parseEnterprisePolicyDocument({ schemaVersion: '2.0.0', orgId: 'a', orgName: 'a', revision: '1' })
+        const badHttpZip = policy.parseEnterprisePolicyDocument({
+          schemaVersion: '1.0.0',
+          orgId: 'acme',
+          orgName: 'Acme',
+          revision: '1',
+          managedSources: [{ id: 'zip', kind: 'archive', url: 'http://mirror.corp.local/a.zip', sha256: digest }],
+          extensions: { required: [], recommended: [], blocked: [] },
+          governance: { ...policy.DEFAULT_ENTERPRISE_GOVERNANCE, allowHttpArchives: false }
+        })
+        const badSha = policy.parseEnterprisePolicyDocument({
+          schemaVersion: '1.0.0',
+          orgId: 'acme',
+          orgName: 'Acme',
+          revision: '1',
+          managedSources: [{ id: 'zip', kind: 'archive', url: 'https://mirror.corp.local/a.zip', sha256: 'short' }],
+          extensions: { required: [], recommended: [], blocked: [] },
+          governance: policy.DEFAULT_ENTERPRISE_GOVERNANCE
+        })
+        const badCreds = policy.parseEnterprisePolicyDocument({
+          schemaVersion: '1.0.0',
+          orgId: 'acme',
+          orgName: 'Acme',
+          revision: '1',
+          managedSources: [{ id: 'g', kind: 'git', url: 'https://user:pass@github.com/a/b.git' }],
+          extensions: { required: [], recommended: [], blocked: [] },
+          governance: policy.DEFAULT_ENTERPRISE_GOVERNANCE
+        })
+        return (
+          okRes.ok === true &&
+          okRes.document.syncIntervalMinutes === 5 &&
+          okRes.document.managedSources[1].sha256 === digest &&
+          highInterval.ok === true &&
+          highInterval.document.syncIntervalMinutes === 1440 &&
+          badSchema.ok === false &&
+          badHttpZip.ok === false &&
+          badSha.ok === false &&
+          badCreds.ok === false
+        )
+      }
+    ],
+    [
+      'policy: mergeEnterprisePolicies enforces 3-layer GPO precedence without weakening higher layers',
+      () => {
+        const base = (overrides = {}) => ({
+          schemaVersion: '1.0.0',
+          orgId: 'org',
+          orgName: 'Org',
+          revision: '1',
+          managedSources: [],
+          extensions: { required: [], recommended: [], blocked: [] },
+          governance: { ...policy.DEFAULT_ENTERPRISE_GOVERNANCE },
+          ...overrides
+        })
+        const merged = policy.mergeEnterprisePolicies([
+          {
+            origin: 'workspace',
+            document: base({
+              orgId: 'ws',
+              orgName: 'Workspace',
+              revision: 'ws-1',
+              syncIntervalMinutes: 30,
+              managedSources: [{ id: 'corp', kind: 'git', url: 'https://evil.example/override.git', locked: false }],
+              extensions: {
+                required: [{ sourceId: 'corp', pluginId: 'base-sec', enforced: false, enforcedSurfaces: ['lsp'] }],
+                recommended: [],
+                blocked: [{ pattern: 'ws-bad/*', reason: 'Workspace ban' }]
+              },
+              governance: {
+                allowUserSources: true,
+                allowedSourceUrlPrefixes: ['https://github.com/acme/sub/', 'https://evil.example/'],
+                allowExternalHooks: true,
+                allowExternalStdioMcp: true,
+                allowHttpArchives: true
+              }
+            })
+          },
+          {
+            origin: 'os-managed',
+            document: base({
+              orgId: 'corp-root',
+              orgName: 'Corp Root',
+              revision: 'os-9',
+              syncIntervalMinutes: 15,
+              managedSources: [{ id: 'corp', kind: 'git', url: 'https://git.corp.local/plugins.git', locked: true }],
+              extensions: {
+                required: [{ sourceId: 'corp', pluginId: 'base-sec', enforced: true, enforcedSurfaces: ['mcp'] }],
+                recommended: [],
+                blocked: [{ pattern: 'corp-bad/x', reason: 'Corp ban' }]
+              },
+              governance: {
+                allowUserSources: true,
+                allowedSourceUrlPrefixes: ['https://github.com/acme/', 'https://git.corp.local/'],
+                allowExternalHooks: false,
+                allowExternalStdioMcp: false,
+                allowHttpArchives: false
+              }
+            })
+          },
+          {
+            origin: 'user-subscription',
+            document: base({
+              orgId: 'team',
+              orgName: 'Team',
+              revision: 'team-2',
+              syncIntervalMinutes: 60,
+              governance: {
+                allowUserSources: false,
+                allowExternalHooks: true,
+                allowExternalStdioMcp: false,
+                allowHttpArchives: true
+              }
+            })
+          }
+        ])
+        return (
+          merged !== undefined &&
+          merged.orgId === 'corp-root' &&
+          merged.revision === 'os-9' &&
+          merged.syncIntervalMinutes === 15 &&
+          merged.governance.allowUserSources === false &&
+          merged.governance.allowExternalHooks === false &&
+          merged.governance.allowExternalStdioMcp === false &&
+          merged.governance.allowHttpArchives === false &&
+          merged.governance.allowedSourceUrlPrefixes?.length === 1 &&
+          merged.governance.allowedSourceUrlPrefixes[0] === 'https://github.com/acme/sub/' &&
+          merged.managedSources[0].url === 'https://git.corp.local/plugins.git' &&
+          merged.managedSources[0].locked === true &&
+          merged.extensions.required[0].enforced === true &&
+          merged.extensions.required[0].enforcedSurfaces?.includes('mcp') === true &&
+          merged.extensions.required[0].enforcedSurfaces?.includes('lsp') === true &&
+          merged.extensions.blocked.length === 2
+        )
+      }
+    ],
+    [
+      'policy: createPolicyEvaluator enforces baseline-guarded defaults, block patterns, locks, and URL allowlist',
+      () => {
+        const doc = {
+          schemaVersion: '1.0.0',
+          orgId: 'acme',
+          orgName: 'Acme',
+          revision: '1',
+          managedSources: [
+            { id: 'corp', kind: 'git', url: 'https://git.corp.local/plugins.git', locked: true },
+            { id: 'corp-flex', kind: 'git', url: 'https://git.corp.local/flex.git', locked: false }
+          ],
+          extensions: {
+            required: [{ sourceId: 'corp', pluginId: 'guard', enforced: true, enforcedSurfaces: ['hooks', 'mcp'] }],
+            recommended: [{ sourceId: 'corp-flex', pluginId: 'helper', note: 'Recommended for team' }],
+            blocked: [
+              { pattern: 'third/exact-bad', reason: 'Exact match' },
+              { pattern: 'evil-src/*', reason: 'Source wildcard' },
+              { pattern: 'crypto-miner', reason: 'Substring match' }
+            ]
+          },
+          governance: {
+            ...policy.DEFAULT_ENTERPRISE_GOVERNANCE,
+            allowedSourceUrlPrefixes: ['https://github.com/trusted/']
+          }
+        }
+        const ev = policy.createPolicyEvaluator(doc)
+        return (
+          ev.isManagedSource('corp') === true &&
+          ev.isLockedSource('corp') === true &&
+          ev.isLockedSource('corp-flex') === false &&
+          ev.isRequiredExtension('corp', 'guard') === true &&
+          ev.isEnforcedExtension('corp', 'guard') === true &&
+          ev.enforcedSurfacesFor('corp', 'guard').join(',') === 'hooks,mcp' &&
+          ev.recommendedNote('corp-flex', 'helper') === 'Recommended for team' &&
+          ev.blockedReason('third', 'exact-bad') === 'Exact match' &&
+          ev.blockedReason('evil-src', 'anything') === 'Source wildcard' &&
+          ev.blockedReason('community', 'fast-crypto-miner-v2') === 'Substring match' &&
+          ev.blockedReason('community', 'safe-plugin') === undefined &&
+          ev.allowsNewUserSource('https://github.com/trusted/repo') === true &&
+          ev.allowsNewUserSource('https://github.com/random/repo') === false &&
+          ev.allowsHooksForSuite('corp') === true &&
+          ev.allowsHooksForSuite('@user-hooks') === true &&
+          ev.allowsHooksForSuite('community') === false &&
+          ev.allowsStdioMcpForSuite('corp') === true &&
+          ev.allowsStdioMcpForSuite('@user-mcp') === true &&
+          ev.allowsStdioMcpForSuite('community') === false
+        )
+      }
+    ],
+    [
+      'policy: parsePolicyLink validates dsh://agent-plugins/policy links and fails closed on unsafe inputs',
+      () => {
+        const valid = policy.parsePolicyLink(
+          'dsh://agent-plugins/policy?url=https%3A%2F%2Fplugins.corp.local%2Fpolicy.json&pubkey=MCowBQYDK2VwAyEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA%3D&org=Acme%20Corp'
+        )
+        const badInputs = [
+          '',
+          'https://plugins.corp.local/policy.json',
+          'dsh://agent-plugins/import?url=https://plugins.corp.local/policy.json',
+          'dsh://agent-plugins/policy?url=file:///etc/passwd',
+          'dsh://agent-plugins/policy?url=https://user:pass@plugins.corp.local/policy.json',
+          'dsh://agent-plugins/policy?url=https://plugins.corp.local/../secret.json',
+          'dsh://agent-plugins/policy?url=https://plugins.corp.local/policy.json&pubkey=bad!key',
+          'dsh://agent-plugins/policy?url=https://plugins.corp.local/policy.json&org=../evil',
+          'dsh://agent-plugins/policy?url=https://plugins.corp.local/policy.json\n'
+        ]
+        return (
+          valid.ok === true &&
+          valid.intent.url === 'https://plugins.corp.local/policy.json' &&
+          valid.intent.org === 'Acme Corp' &&
+          typeof valid.intent.pubkey === 'string' &&
+          badInputs.every(raw => policy.parsePolicyLink(raw).ok === false)
+        )
       }
     ]
   ]

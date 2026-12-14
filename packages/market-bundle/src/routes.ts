@@ -11,6 +11,7 @@ import { queryOf, readJsonBody, sendJson } from './route-http.js'
 import { isAbsolute } from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { MARKET_ROUTES, userPanelRoute, type UserPanelKind } from '../../market-contracts/src/contracts/market.js'
+import type { EnterprisePolicyBindInput } from '../../market-contracts/src/contracts/policy.js'
 import { expandHome } from '../../market-catalog/src/index.js'
 import { sanitizeOverridePatch } from '../../market-mcp/src/index.js'
 import { routeFailurePayload, type RouteLogger } from './route-errors.js'
@@ -284,6 +285,30 @@ export function mountSuiteRoutes(
 
   get(MARKET_ROUTES.config, async (_request, response) => {
     sendJson(response, 200, { sources: manager.sources })
+  })
+
+  get(MARKET_ROUTES.policyStatus, async (_request, response) => {
+    sendJson(response, 200, await manager.policyStatus())
+  })
+
+  post(MARKET_ROUTES.policyBind, async body => {
+    const input: EnterprisePolicyBindInput = {}
+    if (body['url'] !== undefined) input.url = textField(body['url'], 'policy url').trim()
+    if (body['filePath'] !== undefined) input.filePath = textField(body['filePath'], 'policy filePath').trim()
+    if (body['inlinePolicy'] !== undefined) input.inlinePolicy = body['inlinePolicy']
+    if (body['pubkey'] !== undefined) input.pubkey = textField(body['pubkey'], 'policy pubkey').trim()
+    const policy = await manager.policyBind(input)
+    return { policy }
+  })
+
+  post(MARKET_ROUTES.policyUnbind, async () => {
+    const policy = await manager.policyUnbind()
+    return { policy }
+  })
+
+  post(MARKET_ROUTES.policySync, async () => {
+    const policy = await manager.policySync()
+    return { policy }
   })
 
   get(MARKET_ROUTES.suite, async (request, response) => {

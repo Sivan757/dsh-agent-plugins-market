@@ -1,7 +1,7 @@
 /** 1-click URL schema import confirmation modal (`dsh://`, `#/agent-plugins/import`, or `https://`). */
 import { Fragment, createElement as h, useEffect, useState, type ReactNode } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
-import { parseImportLink, type MarketImportIntent } from '../../../../market-contracts/src/index.js'
+import { parseImportLink, parsePolicyLink, type MarketImportIntent, type PolicyLinkIntent } from '../../../../market-contracts/src/index.js'
 import type { Translate } from '../../i18n.js'
 import { FormDialog } from '../../ui/DetailModal.js'
 import formCss from '../../ui/form.module.css'
@@ -13,6 +13,7 @@ export interface ImportLinkModalProps {
   busy: boolean
   onClose: () => void
   onConfirm: (intent: MarketImportIntent) => Promise<boolean>
+  onPolicyLink?: (intent: PolicyLinkIntent) => void
 }
 
 export function ImportLinkModal(props: ImportLinkModalProps): ReactNode {
@@ -23,6 +24,8 @@ export function ImportLinkModal(props: ImportLinkModalProps): ReactNode {
     setRaw(props.initialValue ?? props.initialIntent?.url ?? '')
   }, [props.initialValue, props.initialIntent])
 
+  const isPolicyLink = raw.trim().toLowerCase().startsWith('dsh://agent-plugins/policy')
+  const parsedPolicy = isPolicyLink && props.onPolicyLink !== undefined ? parsePolicyLink(raw) : undefined
   const parsed = raw.trim() === '' && props.initialIntent !== undefined ? ({ ok: true, intent: props.initialIntent } as const) : parseImportLink(raw)
 
   return h(FormDialog, {
@@ -35,19 +38,32 @@ export function ImportLinkModal(props: ImportLinkModalProps): ReactNode {
     closeLabel: t('cancel'),
     actions: [
       h(Button, { key: 'cancel', variant: 'outline', disabled: busy, onClick: props.onClose }, t('cancel')),
-      h(
-        Button,
-        {
-          key: 'confirm',
-          variant: 'primary',
-          disabled: busy || !parsed.ok,
-          onClick: () => {
-            if (!parsed.ok) return
-            void props.onConfirm(parsed.intent)
-          }
-        },
-        t('importLinkConfirm')
-      )
+      parsedPolicy !== undefined
+        ? h(
+            Button,
+            {
+              key: 'confirm',
+              variant: 'primary',
+              disabled: busy || !parsedPolicy.ok,
+              onClick: () => {
+                if (parsedPolicy.ok) props.onPolicyLink?.(parsedPolicy.intent)
+              }
+            },
+            t('policyConfirmLink')
+          )
+        : h(
+            Button,
+            {
+              key: 'confirm',
+              variant: 'primary',
+              disabled: busy || !parsed.ok,
+              onClick: () => {
+                if (!parsed.ok) return
+                void props.onConfirm(parsed.intent)
+              }
+            },
+            t('importLinkConfirm')
+          )
     ],
     children: h(
       Fragment,
@@ -63,38 +79,52 @@ export function ImportLinkModal(props: ImportLinkModalProps): ReactNode {
           onChange: (event: { target: HTMLInputElement }) => setRaw(event.target.value)
         })
       ),
-      parsed.ok
-        ? h(
-            'div',
-            { className: formCss.form },
-            h('div', { className: formCss.field }, h('span', null, t('importLinkSourceUrl')), h('div', { className: formCss.readonly }, parsed.intent.url)),
-            h(
+      parsedPolicy !== undefined
+        ? parsedPolicy.ok
+          ? h(
               'div',
-              { className: formCss.formGrid },
+              { className: formCss.form },
+              h('div', { className: formCss.field }, h('span', null, t('policyUrlLabel')), h('div', { className: formCss.readonly }, parsedPolicy.intent.url)),
+              parsedPolicy.intent.org === undefined
+                ? null
+                : h('div', { className: formCss.field }, h('span', null, t('policyOrgLabel')), h('div', { className: formCss.readonly }, parsedPolicy.intent.org)),
+              parsedPolicy.intent.pubkey === undefined
+                ? null
+                : h('div', { className: formCss.field }, h('span', null, t('policyPubkeyLabel')), h('div', { className: formCss.readonly }, parsedPolicy.intent.pubkey))
+            )
+          : h('div', { className: formCss.fieldError, role: 'alert' }, `${t('importLinkInvalid')}: ${parsedPolicy.error}`)
+        : parsed.ok
+          ? h(
+              'div',
+              { className: formCss.form },
+              h('div', { className: formCss.field }, h('span', null, t('importLinkSourceUrl')), h('div', { className: formCss.readonly }, parsed.intent.url)),
               h(
                 'div',
-                { className: formCss.field },
-                h('span', null, t('importLinkKind')),
-                h('div', { className: formCss.readonly }, parsed.intent.kind === 'archive' ? t('editorKindArchive') : t('editorKindGit'))
+                { className: formCss.formGrid },
+                h(
+                  'div',
+                  { className: formCss.field },
+                  h('span', null, t('importLinkKind')),
+                  h('div', { className: formCss.readonly }, parsed.intent.kind === 'archive' ? t('editorKindArchive') : t('editorKindGit'))
+                ),
+                parsed.intent.branch === undefined
+                  ? null
+                  : h('div', { className: formCss.field }, h('span', null, t('branchPh')), h('div', { className: formCss.readonly }, parsed.intent.branch)),
+                parsed.intent.plugin === undefined
+                  ? null
+                  : h('div', { className: formCss.field }, h('span', null, t('importLinkTargetPlugin')), h('div', { className: formCss.readonly }, parsed.intent.plugin)),
+                parsed.intent.version === undefined
+                  ? null
+                  : h('div', { className: formCss.field }, h('span', null, t('importLinkVersion')), h('div', { className: formCss.readonly }, parsed.intent.version))
               ),
-              parsed.intent.branch === undefined
+              parsed.intent.sha256 === undefined
                 ? null
-                : h('div', { className: formCss.field }, h('span', null, t('branchPh')), h('div', { className: formCss.readonly }, parsed.intent.branch)),
-              parsed.intent.plugin === undefined
-                ? null
-                : h('div', { className: formCss.field }, h('span', null, t('importLinkTargetPlugin')), h('div', { className: formCss.readonly }, parsed.intent.plugin)),
-              parsed.intent.version === undefined
-                ? null
-                : h('div', { className: formCss.field }, h('span', null, t('importLinkVersion')), h('div', { className: formCss.readonly }, parsed.intent.version))
-            ),
-            parsed.intent.sha256 === undefined
-              ? null
-              : h('div', { className: formCss.field }, h('span', null, t('importLinkSha256')), h('div', { className: formCss.readonly }, parsed.intent.sha256)),
-            h('div', { className: formCss.hint }, t('importLinkSecurityNote'))
-          )
-        : raw.trim() === ''
-          ? h('div', { className: formCss.hint }, t('importLinkEmptyHint'))
-          : h('div', { className: formCss.fieldError, role: 'alert' }, `${t('importLinkInvalid')}: ${parsed.error}`)
+                : h('div', { className: formCss.field }, h('span', null, t('importLinkSha256')), h('div', { className: formCss.readonly }, parsed.intent.sha256)),
+              h('div', { className: formCss.hint }, t('importLinkSecurityNote'))
+            )
+          : raw.trim() === ''
+            ? h('div', { className: formCss.hint }, t('importLinkEmptyHint'))
+            : h('div', { className: formCss.fieldError, role: 'alert' }, `${t('importLinkInvalid')}: ${parsed.error}`)
     )
   })
 }

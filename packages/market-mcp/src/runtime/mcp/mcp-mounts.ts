@@ -15,6 +15,7 @@ import * as mcpBridge from './bridge/bridge.js'
 import { bridgeToolRegistrations } from './bridge/tool-ownership.js'
 import type { ExtensionMcpTool } from '../../../../market-runtime/src/index.js'
 import type { McpBackend } from '../../../../market-contracts/src/contracts/mcp.js'
+import type { RuntimePolicyFilter } from '../../../../market-contracts/src/contracts/policy.js'
 import type { McpSuiteOverrides } from '../../application/mcp/mcp-overrides.js'
 import { toMcpMounts, type McpMountRequest } from '../../application/mcp/mcp-config.js'
 import { mcpCredentialResolver } from './mcp-credentials.js'
@@ -53,6 +54,8 @@ export class McpMountRegistry {
   private backendProvider: () => Promise<McpBackend> = async () => 'builtin'
   /** Per-workspace entry filter; an absent provider mounts everything wanted. */
   private entryFilter: (() => { allows(face: 'mcp', entryId: string): boolean }) | undefined
+  /** Enterprise policy filter governing blocked suites and external stdio MCP servers. */
+  private policyFilterProvider: (() => RuntimePolicyFilter | undefined) | undefined
   /** Serialize mount and unmount passes so a disable cannot race an in-flight spawn. */
   private readonly passes = new SerialPassQueue()
   /** Delayed re-attempts for mounts that are not live yet. */
@@ -103,6 +106,11 @@ export class McpMountRegistry {
    */
   setEntryFilter(filter: () => { allows(face: 'mcp', entryId: string): boolean }): void {
     this.entryFilter = filter
+  }
+
+  /** Install an enterprise policy filter governing blocked suites and external stdio MCP servers. */
+  setPolicyFilter(filter: RuntimePolicyFilter | (() => RuntimePolicyFilter | undefined) | undefined): void {
+    this.policyFilterProvider = typeof filter === 'function' ? filter : filter === undefined ? undefined : () => filter
   }
 
   /** Whether the last catalog snapshot uses one credential reference. */
@@ -160,16 +168,30 @@ export class McpMountRegistry {
     const resolver = mcpCredentialResolver(this.ctx)
     const wanted = new Map<string, { suite: Suite; serverKey: string; request: McpMountRequest }>()
     const diagnostics: McpMountDiagnostic[] = []
+    const policy = this.policyFilterProvider?.()
     this.credentialRefs.clear()
     for (const suite of active) {
-      const suiteOverrides = overrides.get(qualifiedSuiteId(suite.sourceId, suite.id))
+      const suiteKey = qualifiedSuiteId(suite.sourceId, suite.id)
+      const blocked = policy?.blockedReason(suite.sourceId, suite.id)
+      if (blocked !== undefined) {
+        for (const serverKey of Object.keys(suite.mcp?.servers ?? {})) {
+          diagnostics.push({
+            suiteId: suiteKey,
+            serverKey,
+            reason: `Blocked by enterprise policy: ${blocked}`,
+            code: 'policy-blocked'
+          })
+        }
+        continue
+      }
+      const suiteOverrides = overrides.get(suiteKey)
       const { mounts, failures, credentialRefs } = await toMcpMounts(suite, this.pluginDataRoot, suiteOverrides, resolver)
       // The references ride the same effective view the mounts are built from,
       // so the credentials panel cannot show one the mounts never use.
       for (const ref of credentialRefs) this.credentialRefs.add(ref)
       for (const failure of failures) {
         diagnostics.push({
-          suiteId: qualifiedSuiteId(suite.sourceId, suite.id),
+          suiteId: suiteKey,
           serverKey: failure.serverKey,
           reason: failure.reason,
           ...(failure.code === undefined ? {} : { code: failure.code }),
@@ -180,6 +202,15 @@ export class McpMountRegistry {
         // The per-workspace resource filter answers before the row becomes
         // wanted, so a filtered server unmounts through the ordinary pass.
         if (this.entryFilter?.().allows('mcp', `mcp:${mount.config.serverName}`) === false) continue
+        if (mount.config.transport === 'stdio' && policy !== undefined && !policy.allowsStdioMcpForSuite(suite.sourceId)) {
+          diagnostics.push({
+            suiteId: mount.suiteId,
+            serverKey: mount.serverKey,
+            reason: 'Blocked by enterprise policy: external stdio MCP servers are disabled (allowExternalStdioMcp=false)',
+            code: 'policy-blocked'
+          })
+          continue
+        }
         // One derived serverName per suite/server, whatever the dimension: the
         // host keeps an agent's registrations in that agent's own scope and lets
         // them shadow globals, so suffixing a per-session id would only fork the

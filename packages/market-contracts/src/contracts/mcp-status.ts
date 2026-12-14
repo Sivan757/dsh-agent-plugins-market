@@ -81,6 +81,8 @@ export type McpStatusCode =
   | 'mount-failed'
   | 'foreign-mount'
   | 'duplicate-mount'
+  /** Blocked by active enterprise policy (blocklist or external stdio MCP restriction). */
+  | 'policy-blocked'
   /** Tools are still registered although the surface that declared them is gone. */
   | 'orphaned-tools'
   /** Switched off through an override record, and still mounted because the active session selection demands it. */

@@ -10,7 +10,7 @@
 import { mkdir, readdir, rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import { archiveInstall } from '../scanning/archive.js'
-import { gitClone, gitCurrentBranch, gitHead, gitRemoteUrl, gitRemove, gitSetRemoteUrl, gitSync } from '../scanning/git.js'
+import { gitCheckoutCommit, gitClone, gitCurrentBranch, gitHead, gitRemoteUrl, gitRemove, gitSetRemoteUrl, gitSync } from '../scanning/git.js'
 import { repoName } from '../scanning/manifests.js'
 import { deriveSourceIdCandidates, expandHome, sanitizeId, sourceCheckoutDir, sourcesDir } from '../scanning/paths.js'
 import { isDirectory, pathExists } from '../scanning/fs-probes.js'
@@ -20,6 +20,7 @@ import { configuredSourceCheckout } from '../scanning/source-catalog.js'
 import { githubCloneUrl, resolveRegion, type EffectiveRegion } from './regions.js'
 import type { SourceOverview, UnmanagedSource } from '../../../market-contracts/src/contracts/market.js'
 import { resolveSourceKind, type SourceKind, type SourceRef } from '../../../market-contracts/src/model/types.js'
+import type { EnterprisePolicySource } from '../../../market-contracts/src/contracts/policy.js'
 import type { CatalogContext } from './catalog-context.js'
 import type { CatalogPorts, SourceInput, SourcePatch } from '../../../market-contracts/src/ports/ports.js'
 import type { CatalogSnapshot } from './snapshot-cache.js'
@@ -251,6 +252,51 @@ export class SourceStore {
     })
   }
 
+  /**
+   * Ensure a policy-declared managed source exists under its exact `spec.id`
+   * and refresh its checkout. Never renames the source id or duplicates it.
+   */
+  async ensureManagedSource(spec: EnterprisePolicySource): Promise<void> {
+    return this.context.enqueue(async () => {
+      const next: SourceRef = {
+        id: spec.id,
+        url: spec.kind === 'local' ? expandHome(spec.url) : spec.url,
+        ...(spec.branch === undefined ? {} : { branch: spec.branch }),
+        ...(spec.pinCommit === undefined ? {} : { pinCommit: spec.pinCommit }),
+        ...(spec.kind === 'local' ? { local: true as const } : { kind: spec.kind }),
+        ...(spec.kind === 'archive' && spec.sha256 !== undefined ? { sha256: spec.sha256 } : {})
+      }
+      const route = await this.downloadRoute()
+      await this.context.changeSources([spec.id], async () => {
+        const index = this.context.state.sources.findIndex(source => source.id === spec.id)
+        const existing = index === -1 ? undefined : this.context.state.sources[index]
+        if (existing === undefined) {
+          await this.context.commit({ ...this.context.state, sources: [...this.context.state.sources, next] })
+        } else {
+          const changed =
+            existing.url !== next.url ||
+            existing.branch !== next.branch ||
+            existing.pinCommit !== next.pinCommit ||
+            resolveSourceKind(existing) !== resolveSourceKind(next) ||
+            existing.sha256 !== next.sha256
+          if (changed) {
+            if (existing.url !== next.url && resolveSourceKind(existing) !== 'local' && existing.adopted !== true) {
+              await gitRemove(sourceCheckoutDir(this.context.userRoot, spec.id))
+            }
+            this.headCache.delete(spec.id)
+            await this.context.commit({
+              ...this.context.state,
+              sources: this.context.state.sources.map((source, i) => (i === index ? next : source))
+            })
+          }
+        }
+        await this.refreshCheckout(next, route)
+        await this.context.snapshots.refreshSources([next])
+      })
+      await this.context.notifyChanged()
+    })
+  }
+
   private async publishSource(source: SourceRef): Promise<SourceRef> {
     return this.context.changeSources([source.id], async () => {
       await this.context.commit({ ...this.context.state, sources: [...this.context.state.sources, source] })
@@ -296,7 +342,14 @@ export class SourceStore {
         // Origin reconciliation is best effort; the sync still reports its failure.
       }
     }
-    await gitSync(checkout, branch, this.context.git)
+    if (source.pinCommit !== undefined) {
+      const currentHead = await tryHead(checkout)
+      if (currentHead !== source.pinCommit) {
+        await gitCheckoutCommit(checkout, source.pinCommit, this.context.git)
+      }
+    } else {
+      await gitSync(checkout, branch, this.context.git)
+    }
     const head = await tryHead(checkout)
     if (head !== undefined) this.headCache.set(source.id, head)
   }
@@ -398,7 +451,7 @@ export class SourceStore {
         const { sha256 } = await archiveInstall(source.url, checkout, {
           ...(source.sha256 === undefined ? {} : { sha256: source.sha256 }),
           ...(this.context.git.timeoutMs === undefined ? {} : { timeoutMs: this.context.git.timeoutMs }),
-          ...(this.context.git.allowHttpArchives === true ? { allowHttp: true } : {})
+          ...(this.context.allowHttpArchives ? { allowHttp: true } : {})
         })
         return sha256
       }
@@ -406,6 +459,12 @@ export class SourceStore {
         // The region routes github.com clones through the China mirror prefix;
         // the proxied URL becomes `origin`, so refreshes follow the same route.
         await gitClone(githubCloneUrl(await this.downloadRoute(), source.url), source.branch, checkout, this.context.git)
+        if (source.pinCommit !== undefined) {
+          const clonedHead = await tryHead(checkout)
+          if (clonedHead !== source.pinCommit) {
+            await gitCheckoutCommit(checkout, source.pinCommit, this.context.git)
+          }
+        }
         return undefined
       } catch (error) {
         if (this.context.git.fallbackTarball !== true) throw error

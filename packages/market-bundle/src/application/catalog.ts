@@ -22,7 +22,16 @@ import type {
   UserPanelKind
 } from '../../../market-contracts/src/contracts/market.js'
 import type { McpStatusPayload } from '../../../market-mcp/src/index.js'
-import type { SourceRef, Suite, SuiteSurfaceKey } from '../../../market-contracts/src/model/types.js'
+import { isArchiveUrl, type InstalledEntry, type SourceRef, type Suite, type SuiteSurfaceKey } from '../../../market-contracts/src/model/types.js'
+import {
+  createPolicyEvaluator,
+  DEFAULT_ENTERPRISE_GOVERNANCE,
+  type EnterprisePolicyBindInput,
+  type EnterprisePolicyDocument,
+  type EnterprisePolicyOverview,
+  type EnterprisePolicySource,
+  type PolicyEvaluator
+} from '../../../market-contracts/src/contracts/policy.js'
 import type { McpBackend } from '../../../market-contracts/src/contracts/mcp.js'
 import { loadUserMcpSuite } from '../../../market-mcp/src/index.js'
 import type { McpMountDiagnostic } from '../../../market-contracts/src/contracts/mcp.js'
@@ -51,6 +60,14 @@ import type { MarketService } from '../../../market-contracts/src/ports/queries.
 import { readExtensionSuiteDeclarations } from '../../../market-runtime/src/index.js'
 import type { ExtensionSuiteCandidate } from '../../../market-runtime/src/index.js'
 
+export interface CatalogPolicyController {
+  current(): EnterprisePolicyDocument | undefined
+  overview(): EnterprisePolicyOverview
+  bind(input: EnterprisePolicyBindInput): Promise<EnterprisePolicyOverview>
+  unbind(): Promise<EnterprisePolicyOverview>
+  sync(): Promise<EnterprisePolicyOverview>
+}
+
 export class Catalog implements MarketService {
   private readonly context: CatalogContext
   private readonly ports: CatalogPorts
@@ -61,6 +78,7 @@ export class Catalog implements MarketService {
   private readonly lsp: LspService
   private readonly translation: TranslationService
   private readonly suiteQueries: SuiteQueries
+  private policyController: CatalogPolicyController | undefined
 
   constructor(options: CatalogOptions) {
     this.context = new CatalogContext(options)
@@ -90,8 +108,40 @@ export class Catalog implements MarketService {
       mcpDiagnostics: () => this.mcp.diagnostics,
       localePreference: () => this.ports.localePreference(),
       translateFields: (surface, id, fields, locale) => this.translateFields(surface, id, fields, locale),
-      translateDocument: (surface, id, text, locale, retry) => this.translateDocument(surface, id, text, locale, retry)
+      translateDocument: (surface, id, text, locale, retry) => this.translateDocument(surface, id, text, locale, retry),
+      policyEvaluator: () => this.policyEvaluator()
     })
+  }
+
+  /** Wire the enterprise policy controller after construction. */
+  setPolicyController(controller: CatalogPolicyController): void {
+    this.policyController = controller
+    this.applyPolicyGovernance(controller.current())
+  }
+
+  /** Sync dynamic catalog-level governance flags (e.g. `allowHttpArchives`). */
+  applyPolicyGovernance(policy: EnterprisePolicyDocument | undefined): void {
+    this.context.setPolicyAllowHttpArchives(policy?.governance.allowHttpArchives === true)
+  }
+
+  /** Evaluate rules against the active enterprise policy (permissive when none is active). */
+  policyEvaluator(): PolicyEvaluator {
+    return createPolicyEvaluator(this.policyController?.current())
+  }
+
+  /** All installed keys (`sourceId/suiteId`), used by policy reconciliation. */
+  installedKeys(): string[] {
+    return Object.keys(this.context.state.installed)
+  }
+
+  /** One installed entry, or undefined if not installed. */
+  installedEntry(sourceId: string, suiteId: string): InstalledEntry | undefined {
+    return this.context.installed(sourceId, suiteId)
+  }
+
+  /** Ensure a policy-declared managed source exists and is refreshed under its exact id. */
+  async ensureManagedSource(source: EnterprisePolicySource): Promise<void> {
+    await this.sourceStore.ensureManagedSource(source)
   }
 
   /** Latest MCP mount diagnostics (suiteId -> reasons), fed by host reconcile. */
@@ -287,13 +337,23 @@ export class Catalog implements MarketService {
   }
 
   private async projectOverview(snapshot: CatalogSnapshot, includeUnmanaged: boolean): Promise<OverviewPayload> {
-    const sourceRows: SourceOverview[] = await this.sourceStore.overviewRows(snapshot)
+    const ev = this.policyEvaluator()
+    const sourceRows: SourceOverview[] = (await this.sourceStore.overviewRows(snapshot)).map(row =>
+      ev.isManagedSource(row.id) ? { ...row, managed: true, locked: ev.isLockedSource(row.id) } : row
+    )
     const locale = this.ports.localePreference()
     let translationPending = 0
     const cards = snapshot.suites.map(suite => {
       const isInstalled = this.isInstalled(suite.sourceId, suite.id)
       const localized = this.translateFields('market', qualifiedSuiteId(suite.sourceId, suite.id), { name: suite.manifest.name, description: suite.manifest.description }, locale)
       translationPending += localized.pending
+      const blocked = ev.blockedReason(suite.sourceId, suite.id)
+      const required = ev.isRequiredExtension(suite.sourceId, suite.id)
+      const enforced = ev.isEnforcedExtension(suite.sourceId, suite.id)
+      const recommended = ev.isRecommendedExtension(suite.sourceId, suite.id)
+      const policyNote = blocked ?? (required ? ev.requiredNote(suite.sourceId, suite.id) : recommended ? ev.recommendedNote(suite.sourceId, suite.id) : undefined)
+      const policyBadge = blocked !== undefined ? ('blocked' as const) : required ? ('required' as const) : recommended ? ('recommended' as const) : undefined
+      const policyLocked = blocked !== undefined || enforced
       return {
         sourceId: suite.sourceId,
         suiteId: suite.id,
@@ -310,6 +370,9 @@ export class Catalog implements MarketService {
         layout: suite.manifest.layout,
         errors: suite.errors,
         mcpErrors: this.mcp.diagnostics.filter(diagnostic => diagnostic.suiteId === suite.id).map(diagnostic => `${diagnostic.serverKey}: ${diagnostic.reason}`),
+        ...(policyBadge === undefined ? {} : { policyBadge }),
+        ...(policyLocked ? { policyLocked: true } : {}),
+        ...(policyNote === undefined ? {} : { policyNote }),
         ...localized.fields
       }
     })
@@ -323,7 +386,8 @@ export class Catalog implements MarketService {
       },
       roots: { user: this.context.userRoot, data: this.context.dataRoot },
       unmanaged: includeUnmanaged ? await this.sourceStore.unmanaged() : [],
-      ...(translationPending === 0 ? {} : { translationPending })
+      ...(translationPending === 0 ? {} : { translationPending }),
+      ...(this.policyController === undefined ? {} : { policy: this.policyController.overview() })
     }
   }
 
@@ -401,11 +465,25 @@ export class Catalog implements MarketService {
 
   /** Add a source and acquire it immediately (clone, download, or in-place). */
   async addSource(input: SourceInput): Promise<SourceRef> {
+    const ev = this.policyEvaluator()
+    if (!ev.allowsNewUserSource(input.url)) {
+      throw new Error(
+        ev.allowUserSources ? 'Blocked by enterprise policy: source URL is outside allowedSourceUrlPrefixes.' : 'Blocked by enterprise policy: user-added sources are disabled.'
+      )
+    }
+    const isArchive = input.kind === 'archive' || (input.kind === undefined && isArchiveUrl(input.url))
+    if (isArchive && input.url.trim().toLowerCase().startsWith('http://') && !this.context.allowHttpArchives) {
+      throw new Error('Blocked by enterprise policy: plain http:// archive sources require allowHttpArchives.')
+    }
     return this.sourceStore.add(input)
   }
 
   /** Register one unmanaged `.sources/` checkout as a source without touching its files. */
   async adoptSource(id: string): Promise<SourceRef> {
+    const ev = this.policyEvaluator()
+    if (!ev.allowUserSources) {
+      throw new Error('Blocked by enterprise policy: user-added sources are disabled.')
+    }
     return this.sourceStore.adopt(id)
   }
 
@@ -416,11 +494,22 @@ export class Catalog implements MarketService {
 
   /** Update one source's URL, branch, kind, or archive digest. */
   async updateSource(sourceId: string, patch: SourcePatch): Promise<void> {
+    const ev = this.policyEvaluator()
+    if (ev.isLockedSource(sourceId)) {
+      throw new Error(`Source "${sourceId}" is locked by enterprise policy and cannot be modified.`)
+    }
+    if (patch.url !== undefined && !ev.allowsNewUserSource(patch.url)) {
+      throw new Error('Blocked by enterprise policy: source URL is not permitted.')
+    }
     await this.sourceStore.update(sourceId, patch)
   }
 
   /** Remove a source and its install entries; `deleteCheckout` also deletes the managed checkout. */
   async removeSource(sourceId: string, deleteCheckout = false): Promise<void> {
+    const ev = this.policyEvaluator()
+    if (ev.isLockedSource(sourceId)) {
+      throw new Error(`Source "${sourceId}" is locked by enterprise policy and cannot be removed.`)
+    }
     await this.sourceStore.remove(sourceId, deleteCheckout)
   }
 
@@ -436,22 +525,76 @@ export class Catalog implements MarketService {
 
   /** Install a suite from a source and enable it. */
   async install(sourceId: string, suiteId: string): Promise<void> {
+    const blocked = this.policyEvaluator().blockedReason(sourceId, suiteId)
+    if (blocked !== undefined) {
+      throw new Error(`Blocked by enterprise policy: ${blocked}`)
+    }
     await this.installs.install(sourceId, suiteId)
   }
 
   /** Uninstall a suite while retaining the source checkout. */
   async uninstall(sourceId: string, suiteId: string): Promise<void> {
+    const ev = this.policyEvaluator()
+    if (ev.isEnforcedExtension(sourceId, suiteId) && ev.blockedReason(sourceId, suiteId) === undefined) {
+      throw new Error(`Extension "${sourceId}/${suiteId}" is enforced by enterprise policy and cannot be uninstalled.`)
+    }
     await this.installs.uninstall(sourceId, suiteId)
   }
 
   /** Enable or disable an installed suite. */
   async setEnabled(sourceId: string, suiteId: string, enabled: boolean): Promise<void> {
+    const ev = this.policyEvaluator()
+    const blocked = ev.blockedReason(sourceId, suiteId)
+    if (enabled && blocked !== undefined) {
+      throw new Error(`Blocked by enterprise policy: ${blocked}`)
+    }
+    if (!enabled && ev.isEnforcedExtension(sourceId, suiteId) && blocked === undefined) {
+      throw new Error(`Extension "${sourceId}/${suiteId}" is enforced by enterprise policy and cannot be disabled.`)
+    }
     await this.installs.setEnabled(sourceId, suiteId, enabled)
   }
 
   /** Enable or disable one runtime surface of an installed suite. */
   async setSurface(sourceId: string, suiteId: string, surface: SuiteSurfaceKey, enabled: boolean): Promise<void> {
+    const ev = this.policyEvaluator()
+    if (!enabled && ev.isEnforcedExtension(sourceId, suiteId) && ev.blockedReason(sourceId, suiteId) === undefined) {
+      const enforcedSurfaces = ev.enforcedSurfacesFor(sourceId, suiteId)
+      if (enforcedSurfaces.includes(surface)) {
+        throw new Error(`Surface "${surface}" on "${sourceId}/${suiteId}" is enforced by enterprise policy and cannot be disabled.`)
+      }
+    }
     await this.installs.setSurface(sourceId, suiteId, surface, enabled)
+  }
+
+  // ---- Enterprise policy ----
+
+  async policyStatus(): Promise<EnterprisePolicyOverview> {
+    if (this.policyController !== undefined) return this.policyController.overview()
+    return {
+      active: false,
+      osManaged: false,
+      governance: { ...DEFAULT_ENTERPRISE_GOVERNANCE },
+      managedSourcesCount: 0,
+      requiredCount: 0,
+      recommendedCount: 0,
+      blockedCount: 0,
+      managedPresetsCount: 0
+    }
+  }
+
+  async policyBind(input: EnterprisePolicyBindInput): Promise<EnterprisePolicyOverview> {
+    if (this.policyController === undefined) throw new Error('enterprise policy controller is unavailable')
+    return this.policyController.bind(input)
+  }
+
+  async policyUnbind(): Promise<EnterprisePolicyOverview> {
+    if (this.policyController === undefined) throw new Error('enterprise policy controller is unavailable')
+    return this.policyController.unbind()
+  }
+
+  async policySync(): Promise<EnterprisePolicyOverview> {
+    if (this.policyController === undefined) throw new Error('enterprise policy controller is unavailable')
+    return this.policyController.sync()
   }
 
   // ---- MCP ----

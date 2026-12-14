@@ -13,7 +13,7 @@ import { SettingsSizedDetails } from '../ui/DetailModal.js'
 import { TabRail } from '../ui/TabRail.js'
 import { useTabLayout, type TabLayoutMessages } from './tab-layout-store.js'
 import { WORKSPACE_TAB_KEYS, visibleTabs, type TabLayoutWire, type WorkspaceTabKey } from '../../../market-contracts/src/contracts/tab-layout.js'
-import { parseImportLink, type MarketImportIntent } from '../../../market-contracts/src/index.js'
+import { parseImportLink, parsePolicyLink, type MarketImportIntent, type PolicyLinkIntent } from '../../../market-contracts/src/index.js'
 import { WORKSPACE_TAB_META } from './tab-meta.js'
 import type { Translate } from '../i18n.js'
 import type { ExtensionTranslate } from '../features/extension-presets/types.js'
@@ -78,14 +78,52 @@ export interface PluginWorkspaceProps {
 export function PluginWorkspace({ t, credentials, mode = 'settings', sessionId }: PluginWorkspaceProps): ReactNode {
   const [active, setActive] = useState<WorkspaceTab>('market')
   const [pendingImport, setPendingImport] = useState<{ seq: number; raw: string; intent: MarketImportIntent } | undefined>(undefined)
+  const [pendingPolicy, setPendingPolicy] = useState<{ seq: number; intent: PolicyLinkIntent } | undefined>(undefined)
   const importSeqRef = useRef(0)
 
   // Deep links: a `#/agent-plugins/<tab>` hash selects the tab, or
-  // `#/agent-plugins/import?url=...` / `?dsh_import=...` opens the 1-click import modal.
+  // `#/agent-plugins/import?url=...` / `?dsh_import=...` opens the 1-click import modal,
+  // or `#/agent-plugins/policy?url=...` / `?dsh_policy=...` opens the team policy modal.
   useEffect(() => {
     const applyLocation = (): void => {
       if (typeof window === 'undefined') return
       const { hash, search, pathname } = window.location
+
+      if (hash.startsWith('#/agent-plugins/policy?')) {
+        const parsed = parsePolicyLink(`dsh://agent-plugins/policy?${hash.slice('#/agent-plugins/policy?'.length)}`)
+        setActive('market')
+        if (parsed.ok) {
+          setPendingPolicy({ seq: ++importSeqRef.current, intent: parsed.intent })
+        }
+        try {
+          window.history.replaceState(null, '', pathname + search)
+        } catch {
+          /* Sandboxed contexts may refuse history writes; the tab still switches. */
+        }
+        return
+      }
+
+      if (new URLSearchParams(search).has('dsh_policy')) {
+        const sp = new URLSearchParams(search)
+        const params = new URLSearchParams({ url: sp.get('dsh_policy') ?? '' })
+        if (sp.get('pubkey')) params.set('pubkey', sp.get('pubkey')!)
+        if (sp.get('org')) params.set('org', sp.get('org')!)
+        const parsed = parsePolicyLink(`dsh://agent-plugins/policy?${params.toString()}`)
+        setActive('market')
+        if (parsed.ok) {
+          setPendingPolicy({ seq: ++importSeqRef.current, intent: parsed.intent })
+        }
+        try {
+          sp.delete('dsh_policy')
+          sp.delete('pubkey')
+          sp.delete('org')
+          const nextSearch = sp.size === 0 ? '' : `?${sp.toString()}`
+          window.history.replaceState(null, '', pathname + nextSearch + hash)
+        } catch {
+          /* Ignore history write errors in sandboxed contexts. */
+        }
+        return
+      }
 
       if (hash.startsWith('#/agent-plugins/import?') || hash.startsWith('#/agent-plugins/market?import=')) {
         const parsed = parseImportLink(hash)
@@ -261,7 +299,17 @@ export function PluginWorkspace({ t, credentials, mode = 'settings', sessionId }
       h(
         SettingsSizedDetails,
         null,
-        renderTab(active, t, credentials, mode, sessionId, pendingImport, () => setPendingImport(undefined))
+        renderTab(
+          active,
+          t,
+          credentials,
+          mode,
+          sessionId,
+          pendingImport,
+          () => setPendingImport(undefined),
+          pendingPolicy,
+          () => setPendingPolicy(undefined)
+        )
       )
     )
   )
@@ -288,11 +336,20 @@ function renderTab(
   mode: 'settings' | 'page',
   sessionId: string | undefined,
   pendingImport: { seq: number; raw: string; intent: MarketImportIntent } | undefined,
-  onConsumeImport: () => void
+  onConsumeImport: () => void,
+  pendingPolicy: { seq: number; intent: PolicyLinkIntent } | undefined,
+  onConsumePolicy: () => void
 ): ReactNode {
   switch (tab) {
     case 'market':
-      return h(MarketSection, { t, mode, ...(pendingImport === undefined ? {} : { pendingImport }), onConsumeImport })
+      return h(MarketSection, {
+        t,
+        mode,
+        ...(pendingImport === undefined ? {} : { pendingImport }),
+        onConsumeImport,
+        ...(pendingPolicy === undefined ? {} : { pendingPolicy }),
+        onConsumePolicy
+      })
     case 'instructions':
       return h(InstructionsPanel, { t, sessionId })
     case 'outputStyles':

@@ -36,14 +36,15 @@ import { inspectToolRegistry, toolsServiceOf } from '../../market-runtime/src/in
 import { createLlmTranslator } from '../../market-translation/src/index.js'
 import { createTranslationProviders } from '../../market-translation/src/index.js'
 import { migratePluginStorage } from '../../market-catalog/src/index.js'
-import { ExtensionPresetStore, mountAgentRoleTool, mountMarketAssistantTools, type MarketAssistantPorts } from '../../market-runtime/src/index.js'
+import { ExtensionPresetStore, PolicyReconciler, mountAgentRoleTool, mountMarketAssistantTools, type MarketAssistantPorts } from '../../market-runtime/src/index.js'
+import { createPolicyEvaluator } from '../../market-contracts/src/index.js'
 import { mountMcpHealthNotices, mountMcpHealthSection } from '../../market-runtime/src/index.js'
 import { readExtensionSuiteDeclarations } from '../../market-runtime/src/index.js'
 import type { ExtensionSuiteCandidate } from '../../market-runtime/src/index.js'
 import { loadUserMcpSuite } from '../../market-mcp/src/index.js'
 import { loadUserHooksSuite } from '../../market-runtime/src/index.js'
 import { createPanelResources } from '../../market-runtime/src/index.js'
-import { resolveAgentsRoot, resolveDataRoot, resolveUserRoot } from '../../market-catalog/src/index.js'
+import { PolicyLoader, resolveAgentsRoot, resolveDataRoot, resolveUserRoot } from '../../market-catalog/src/index.js'
 import { mountSuiteRoutes } from './routes.js'
 import { mountResourceRoutes } from './routes-resources.js'
 import { mountTabLayoutRoutes } from './routes-tab-layout.js'
@@ -250,8 +251,13 @@ export async function apply(
     'dsh-agent-plugins-market: host locale refresh'
   )
 
+  const policyLoader = new PolicyLoader({ dataRoot, cwd: process.cwd() })
+  await policyLoader.loadCached()
+  const policyFilter = () => createPolicyEvaluator(policyLoader.current().effectivePolicy)
+
   const runtime = new RuntimeReconciler(ctx, dataRoot, createRuntimeMounts(ctx, dataRoot), key => hostLocale.t(key))
-  const sessionExtensions = createSessionExtensions({ ctx, dataRoot, agentsRoot, runtime, hostLocale, inventoryRetry })
+  runtime.setPolicyFilter(policyFilter)
+  const sessionExtensions = createSessionExtensions({ ctx, dataRoot, agentsRoot, runtime, hostLocale, inventoryRetry, policyFilter })
 
   // MCP connection health. One fold of the supervisors' phase edges feeds two
   // surfaces: a prompt section naming the servers that cannot serve their tools,
@@ -491,6 +497,40 @@ export async function apply(
   settings.mount()
 
   const presetStore = new ExtensionPresetStore(dataRoot)
+  const policyReconciler = new PolicyReconciler(ctx, {
+    syncPolicy: async () => (await policyLoader.sync()).effectivePolicy,
+    currentPolicy: () => policyLoader.current().effectivePolicy,
+    onPolicyApplied: policy => catalog.applyPolicyGovernance(policy),
+    ensureManagedSource: source => catalog.ensureManagedSource(source),
+    readUserCatalog: () => catalog.readUserCatalog(),
+    installedKeys: () => catalog.installedKeys(),
+    installedEntry: (sourceId, suiteId) => catalog.installedEntry(sourceId, suiteId),
+    install: (sourceId, suiteId) => catalog.install(sourceId, suiteId),
+    setEnabled: (sourceId, suiteId, enabled) => catalog.setEnabled(sourceId, suiteId, enabled),
+    setSurface: (sourceId, suiteId, surface, enabled) => catalog.setSurface(sourceId, suiteId, surface, enabled),
+    upsertManagedPresets: presets => presetStore.upsertManagedPresets(presets)
+  })
+  catalog.setPolicyController({
+    current: () => policyLoader.current().effectivePolicy,
+    overview: () => policyLoader.overview(),
+    bind: async input => {
+      await policyLoader.bind(input)
+      await policyReconciler.reconcileLoaded()
+      void onChanged().catch(() => {})
+      return policyLoader.overview()
+    },
+    unbind: async () => {
+      await policyLoader.unbind()
+      await policyReconciler.reconcileLoaded()
+      void onChanged().catch(() => {})
+      return policyLoader.overview()
+    },
+    sync: async () => {
+      await policyReconciler.syncNow()
+      void onChanged().catch(() => {})
+      return policyLoader.overview()
+    }
+  })
   const assistantPorts: MarketAssistantPorts = {
     agentsRoot,
     defaultWorkspace: process.cwd(),
@@ -524,9 +564,11 @@ export async function apply(
 
   void Promise.resolve()
     .then(async () => {
+      await policyReconciler.syncNow()
       await scheduler.request()
     })
     .catch(() => {})
+  policyReconciler.start(policyLoader.current().effectivePolicy?.syncIntervalMinutes)
 
   // The global provider supplies defaults; agent-scoped providers enforce saved preset choices.
   ctx.skills.registerProvider(control => {
@@ -659,6 +701,7 @@ export async function apply(
       // Stopping the interval is synchronous; the promise joins a pass that was
       // already refreshing sources under the user root.
       const updateStopped = autoUpdate.dispose()
+      const policyStopped = policyReconciler.dispose()
       settings.dispose()
       // The runtime goes first so its own stop flag makes a queued reconcile
       // bail instead of making the scheduler join below wait for it.
@@ -668,6 +711,7 @@ export async function apply(
       await drain('translation cache disposal', () => catalog.dispose())
       await drain('reconcile disposal', () => scheduleStopped)
       await drain('source update disposal', () => updateStopped)
+      await drain('policy reconciler disposal', () => policyStopped)
     },
     'dsh-agent-plugins-market: lifecycle'
   )

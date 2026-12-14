@@ -10,6 +10,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import type { ExtensionHookRunInput, ExtensionHooksOverview, ExtensionResource, ExtensionSelection } from '../../market-contracts/src/contracts/extension-presets.js'
+import type { RuntimePolicyFilter } from '../../market-contracts/src/contracts/policy.js'
 import type { OutputStylesPayload } from '../../market-contracts/src/contracts/output-styles.js'
 import type { InstructionsPayload } from '../../market-contracts/src/contracts/instructions.js'
 import type { Suite } from '../../market-contracts/src/model/types.js'
@@ -61,6 +62,8 @@ interface SessionExtensionOptions {
   hostLocale: { t: HostTranslate }
   /** Resolved schedule for re-reading a session whose inventory read did not land. */
   inventoryRetry?: InventoryRetryPolicy
+  /** Enterprise policy filter applied to session-scoped MCP and hook mounts. */
+  policyFilter?: () => RuntimePolicyFilter | undefined
 }
 
 /**
@@ -159,7 +162,7 @@ export async function resolveHookDeclaration(catalog: HooksOverviewCatalog, suit
  * Create the stable readers before catalog initialization. Mount only after its sources are loaded.
  * Call mount once. Host injection owns start and disposal; construction registers nothing.
  */
-export function createSessionExtensions({ ctx, dataRoot, runtime, hostLocale, inventoryRetry }: SessionExtensionOptions): SessionExtensions {
+export function createSessionExtensions({ ctx, dataRoot, runtime, hostLocale, inventoryRetry, policyFilter }: SessionExtensionOptions): SessionExtensions {
   let extensionPresets: ExtensionRuntime | undefined
   let scopedContributors: ScopedExtensionContributors | undefined
   let selectedRoleSuites: ((agent: Agent) => Promise<Suite[]>) | undefined
@@ -216,7 +219,18 @@ export function createSessionExtensions({ ctx, dataRoot, runtime, hostLocale, in
         if (!chosen) return []
         const enabledIds = [...chosen.enabledIds]
         if (enabledIds.some(id => id.startsWith('mcp:plugin:@user-mcp/user-mcp/'))) enabledIds.push('market:@user-mcp/user-mcp')
-        return projectExtensionSuites(await readCandidates(agent), { ...chosen, enabledIds }).map(row => row.suite)
+        const projected = projectExtensionSuites(await readCandidates(agent), { ...chosen, enabledIds }).map(row => row.suite)
+        const policy = policyFilter?.()
+        if (policy === undefined) return projected
+        return projected.flatMap(suite => {
+          if (policy.blockedReason(suite.sourceId, suite.id) !== undefined) return []
+          if (!policy.allowsHooksForSuite(suite.sourceId) && suite.hooks !== undefined) {
+            const copy = { ...suite, activeSurfaces: { ...suite.activeSurfaces, hooks: false } }
+            delete copy.hooks
+            return [copy]
+          }
+          return [suite]
+        })
       }
       const extensionRuntime = new ExtensionRuntime(hostCtx, {
         dataRoot,
@@ -374,7 +388,11 @@ export function createSessionExtensions({ ctx, dataRoot, runtime, hostLocale, in
         }
       })
       const contributors = new ScopedExtensionContributors({
-        mcpMounts: createMcpMount,
+        mcpMounts: (mountCtx, root) => {
+          const port = createMcpMount(mountCtx, root)
+          if (policyFilter !== undefined) port.setPolicyFilter?.(policyFilter)
+          return port
+        },
         dataRoot,
         catalog,
         // Resolved lazily: the seam reader below is declared later in this scope,

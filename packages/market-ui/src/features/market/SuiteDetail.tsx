@@ -206,9 +206,17 @@ export function SuiteDetailModal({
                       { className: panelCss.heroLine },
                       h(Tag, { tone: detail.installed ? (detail.enabled ? 'success' : 'neutral') : 'neutral' }, statusLabel),
                       h(Tag, { tone: 'neutral' }, detail.dimension === 'user' ? t('panelSourceUser') : t('panelSourcePlugin')),
-                      detail.version === null ? null : h(Tag, { tone: 'quiet' }, `v${detail.version}`)
+                      detail.version === null ? null : h(Tag, { tone: 'quiet' }, `v${detail.version}`),
+                      detail.policyBadge === 'blocked'
+                        ? h(Tag, { tone: 'danger' }, t('policyBadgeBlocked'))
+                        : detail.policyBadge === 'required'
+                          ? h(Tag, { tone: 'info' }, t('policyBadgeRequired'))
+                          : detail.policyBadge === 'recommended'
+                            ? h(Tag, { tone: 'success' }, t('policyBadgeRecommended'))
+                            : null
                     ),
-                    h('p', { className: panelCss.heroMono }, detail.root)
+                    h('p', { className: panelCss.heroMono }, detail.root),
+                    detail.policyNote !== undefined || detail.policyLocked === true ? h('p', { className: css.warnLine }, detail.policyNote ?? t('policyLockedNote')) : null
                   )
                 ),
                 h(
@@ -340,9 +348,10 @@ function row(current: string | undefined, id: string, name: string, description:
 /** The dialog's one action for this suite's state; closing rides the chrome. */
 function footerAction(t: Translate, detail: SuiteDetail | undefined, actions: { onInstall?: (() => void) | undefined; onUninstall?: (() => void) | undefined }): ReactNode {
   if (detail !== undefined && !detail.installed && actions.onInstall !== undefined) {
-    return h(Button, { key: 'install', variant: 'primary', onClick: actions.onInstall }, t('install'))
+    const blocked = detail.policyBadge === 'blocked'
+    return h(Button, { key: 'install', variant: 'primary', disabled: blocked, onClick: actions.onInstall }, blocked ? t('policyBadgeBlocked') : t('install'))
   }
-  if (detail !== undefined && detail.installed && actions.onUninstall !== undefined) {
+  if (detail !== undefined && detail.installed && actions.onUninstall !== undefined && detail.policyLocked !== true) {
     return h(Button, { key: 'uninstall', variant: 'ghost', onClick: actions.onUninstall }, t('uninstall'))
   }
   return null

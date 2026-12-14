@@ -22,6 +22,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type * as HooksBridge from '@deepseek-ai/dsh-hooks-claude-code'
 import { SerialPassQueue, type MountPluginHandle, type PluginMountContext } from '../core/mount-lifecycle.js'
 import { qualifiedSuiteId } from '../../../../market-catalog/src/index.js'
+import type { RuntimePolicyFilter } from '../../../../market-contracts/src/contracts/policy.js'
 import type { Suite } from '../../../../market-contracts/src/model/types.js'
 
 export interface HooksMountDiagnostic {
@@ -34,8 +35,14 @@ export class HooksMountRegistry {
   private readonly fingerprints = new Map<string, string>()
   private readonly temporary = new Map<string, string>()
   private readonly passes = new SerialPassQueue()
+  private policyFilterProvider: (() => RuntimePolicyFilter | undefined) | undefined
 
   constructor(private readonly ctx: Context) {}
+
+  /** Install an enterprise policy filter governing blocked suites and external hooks. */
+  setPolicyFilter(filter: RuntimePolicyFilter | (() => RuntimePolicyFilter | undefined) | undefined): void {
+    this.policyFilterProvider = typeof filter === 'function' ? filter : filter === undefined ? undefined : () => filter
+  }
 
   /** Mount/unmount one bridge per suite to match the enabled suites exactly. */
   reconcile(enabledSuites: Suite[]): Promise<HooksMountDiagnostic[]> {
@@ -44,7 +51,33 @@ export class HooksMountRegistry {
 
   private async reconcileNow(enabledSuites: Suite[]): Promise<HooksMountDiagnostic[]> {
     const diagnostics: HooksMountDiagnostic[] = []
-    const active = enabledSuites.filter(suite => suite.activeSurfaces.hooks !== false && (suite.resources === undefined || suite.hooks !== undefined))
+    const policy = this.policyFilterProvider?.()
+    const candidates = enabledSuites.filter(suite => suite.activeSurfaces.hooks !== false && (suite.resources === undefined || suite.hooks !== undefined))
+    const active: Suite[] = []
+    const resolvedConfigs = new Map<string, { originalPath: string | undefined; content: string | undefined }>()
+    for (const suite of candidates) {
+      const key = qualifiedSuiteId(suite.sourceId, suite.id)
+      const originalPath = suite.hooks === undefined ? await hookConfigPath(suite.root) : undefined
+      const content =
+        suite.hooks === undefined
+          ? originalPath === undefined
+            ? undefined
+            : await readFile(originalPath, 'utf8').catch(() => undefined)
+          : JSON.stringify({ hooks: suite.hooks.events })
+      const blocked = policy?.blockedReason(suite.sourceId, suite.id)
+      if (blocked !== undefined) {
+        if (content !== undefined) diagnostics.push({ suiteId: key, reason: `Blocked by enterprise policy: ${blocked}` })
+        continue
+      }
+      if (policy !== undefined && !policy.allowsHooksForSuite(suite.sourceId)) {
+        if (content !== undefined) {
+          diagnostics.push({ suiteId: key, reason: 'Blocked by enterprise policy: external hooks are disabled (allowExternalHooks=false)' })
+        }
+        continue
+      }
+      active.push(suite)
+      resolvedConfigs.set(key, { originalPath, content })
+    }
     // Keys are the qualified suite id: bare ids are unique per source only.
     const wanted = new Set(active.map(suite => qualifiedSuiteId(suite.sourceId, suite.id)))
     for (const [suiteId, handle] of [...this.live]) {
@@ -54,13 +87,9 @@ export class HooksMountRegistry {
     }
     for (const suite of active) {
       const key = qualifiedSuiteId(suite.sourceId, suite.id)
-      const originalPath = suite.hooks === undefined ? await hookConfigPath(suite.root) : undefined
-      const content =
-        suite.hooks === undefined
-          ? originalPath === undefined
-            ? undefined
-            : await readFile(originalPath, 'utf8').catch(() => undefined)
-          : JSON.stringify({ hooks: suite.hooks.events })
+      const resolved = resolvedConfigs.get(key)
+      const originalPath = resolved?.originalPath
+      const content = resolved?.content
       const fingerprint =
         content === undefined
           ? undefined

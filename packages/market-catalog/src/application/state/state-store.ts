@@ -34,6 +34,7 @@ function normalizeState(record: Record<string, unknown>): SuiteState {
         const url = typeof source['url'] === 'string' ? source['url'] : ''
         if (id === '' || url === '') return []
         const branch = typeof source['branch'] === 'string' ? source['branch'] : undefined
+        const pinCommit = typeof source['pinCommit'] === 'string' && source['pinCommit'] !== '' ? source['pinCommit'] : undefined
         const local = source['local'] === true
         const kind = source['kind'] === 'git' || source['kind'] === 'local' || source['kind'] === 'archive' ? source['kind'] : undefined
         const sha256 = typeof source['sha256'] === 'string' && source['sha256'] !== '' ? source['sha256'] : undefined
@@ -43,6 +44,7 @@ function normalizeState(record: Record<string, unknown>): SuiteState {
             id,
             url,
             ...(branch === undefined ? {} : { branch }),
+            ...(pinCommit === undefined ? {} : { pinCommit }),
             ...(local ? { local: true } : {}),
             ...(kind === undefined ? {} : { kind }),
             ...(sha256 === undefined ? {} : { sha256 }),

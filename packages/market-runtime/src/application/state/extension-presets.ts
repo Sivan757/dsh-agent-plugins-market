@@ -2,8 +2,10 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readdir, readFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join, normalize } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import { withFileLock } from '@deepseek-ai/dsh-atomic-write'
 import { writeJsonDocument } from '../../../../market-catalog/src/index.js'
+import type { EnterprisePolicyPreset } from '../../../../market-contracts/src/contracts/policy.js'
 import {
   parseExtensionIds,
   parseExtensionName,
@@ -181,6 +183,52 @@ export class ExtensionPresetStore {
       this.requirePreset(library, id)
       library.presets = library.presets.filter(preset => preset.id !== id)
       if (library.defaultPresetId === id) library.defaultPresetId = null
+    })
+  }
+
+  /**
+   * Upsert policy-managed presets into the user-global preset library without
+   * overwriting user-created presets. Presets owned by enterprise policy are
+   * keyed with the `policy:` id prefix.
+   */
+  async upsertManagedPresets(managed: readonly EnterprisePolicyPreset[]): Promise<void> {
+    const path = userExtensionPresetLibraryPath(this.dataRoot)
+    const existingLib = await this.readUser()
+    const hasExistingManaged = existingLib.presets.some(preset => preset.id.startsWith('policy:'))
+    if (managed.length === 0 && !hasExistingManaged) return
+
+    await mkdir(dirname(path), { recursive: true, mode: 0o700 })
+    await withFileLock(path, async () => {
+      const library = await this.readUser()
+      const userPresets = library.presets.filter(preset => !preset.id.startsWith('policy:'))
+      const usedNames = new Set(userPresets.map(preset => preset.name))
+      const existingById = new Map(library.presets.filter(preset => preset.id.startsWith('policy:')).map(preset => [preset.id, preset]))
+
+      const nextManaged: ExtensionPreset[] = []
+      for (const item of managed) {
+        const id = `policy:${item.id}`.slice(0, 128)
+        let name = parseExtensionName(item.name)
+        if (usedNames.has(name)) {
+          name = parseExtensionName(`${name} (${item.id})`.slice(0, 80))
+        }
+        if (usedNames.has(name)) continue
+        usedNames.add(name)
+        const enabledIds = stripConfigurationParentIds(parseExtensionIds(item.plugins.map(ref => (ref.includes(':') ? ref : `market:${ref}`))))
+        const prev = existingById.get(id)
+        const rev = prev === undefined ? 1 : prev.name === name && isDeepStrictEqual(prev.enabledIds, enabledIds) ? prev.revision : prev.revision + 1
+        nextManaged.push({ id, name, revision: rev, enabledIds })
+      }
+
+      const nextPresets = [...userPresets, ...nextManaged]
+      if (isDeepStrictEqual(library.presets, nextPresets)) return
+
+      const defaultId = library.defaultPresetId !== null && nextPresets.some(preset => preset.id === library.defaultPresetId) ? library.defaultPresetId : null
+      const nextLibrary: ExtensionPresetLibrary = {
+        revision: library.revision + 1,
+        defaultPresetId: defaultId,
+        presets: nextPresets
+      }
+      await writeJsonDocument(path, { version: 1, scope: 'user', ...nextLibrary })
     })
   }
 

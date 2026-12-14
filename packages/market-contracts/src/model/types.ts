@@ -19,6 +19,8 @@ export interface SourceRef {
   url: string
   /** Optional branch to pin (git sources only). */
   branch?: string
+  /** Optional commit SHA to pin (git sources only). */
+  pinCommit?: string
   /** Read the source directory directly instead of cloning it (legacy flag; `kind: 'local'`). */
   local?: boolean
   /** Acquisition kind; inferred from the URL shape when omitted. */

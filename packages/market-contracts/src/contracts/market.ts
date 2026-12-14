@@ -1,5 +1,7 @@
 /** Browser-safe market wire records and route constants shared by host and client. */
 
+import type { EnterprisePolicyOverview } from './policy.js'
+
 /** Prefix for all Agent Plugins Market HTTP routes. */
 export const MARKET_API_PREFIX = '/api/agent-plugins/' as const
 
@@ -65,7 +67,11 @@ export const MARKET_ROUTES = {
   tabLayout: `${MARKET_API_PREFIX}tab-layout`,
   setTabLayout: `${MARKET_API_PREFIX}tab-layout/set`,
   /** Reorder the row without touching the stow list. The body carries `order`. */
-  setTabOrder: `${MARKET_API_PREFIX}tab-layout/order`
+  setTabOrder: `${MARKET_API_PREFIX}tab-layout/order`,
+  policyStatus: `${MARKET_API_PREFIX}policy`,
+  policyBind: `${MARKET_API_PREFIX}policy/bind`,
+  policyUnbind: `${MARKET_API_PREFIX}policy/unbind`,
+  policySync: `${MARKET_API_PREFIX}policy/sync`
 } as const
 
 /** One timeout's three layers: the user's value, the suite declaration, and the value in force. */
@@ -218,6 +224,10 @@ export interface SourceOverview {
   /** Scanner diagnostics for this source (dropped entries, fallbacks taken);
    *  absent when the scan completed with no notes. */
   scanNotes?: string[]
+  /** Whether this source is managed by an active enterprise policy. */
+  managed?: boolean
+  /** Whether this source is locked by an active enterprise policy against edits/removal. */
+  locked?: boolean
   suiteIds: string[]
 }
 
@@ -276,6 +286,9 @@ export interface SuiteOverviewCard {
   remoteUrl?: string
   errors: string[]
   mcpErrors?: string[]
+  policyBadge?: 'required' | 'recommended' | 'blocked'
+  policyLocked?: boolean
+  policyNote?: string
 }
 
 /** The market overview response. */
@@ -293,6 +306,8 @@ export interface OverviewPayload {
    * translated card replaces the original text without a manual refresh.
    */
   translationPending?: number
+  /** Active enterprise policy status summary, when policy support is mounted. */
+  policy?: EnterprisePolicyOverview
 }
 
 /** One skill's metadata inside a suite detail response. */
@@ -390,6 +405,9 @@ export interface SuiteDetail {
   lsp: LspSurfaceDetail
   errors: string[]
   mcpErrors: string[]
+  policyBadge?: 'required' | 'recommended' | 'blocked'
+  policyLocked?: boolean
+  policyNote?: string
 }
 
 /** One document's full authored text, served by the suite document route. */

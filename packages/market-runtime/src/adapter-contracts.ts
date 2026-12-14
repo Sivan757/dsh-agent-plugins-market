@@ -12,6 +12,7 @@
  */
 import type { Context } from '@deepseek-ai/cordis'
 import type { McpBackend, McpMountDiagnostic } from '../../market-contracts/src/contracts/mcp.js'
+import type { RuntimePolicyFilter } from '../../market-contracts/src/contracts/policy.js'
 import type { LspMountDiagnostic } from '../../market-contracts/src/contracts/lsp.js'
 import type { LspCallObservation } from '../../market-contracts/src/contracts/lsp-status.js'
 import type { LspMountStatusSource } from '../../market-contracts/src/ports/ports.js'
@@ -31,6 +32,7 @@ export interface McpMountPort {
   setOverridesProvider(provider: () => Promise<Map<string, McpOverridesPort>>): void
   setBackendProvider(provider: () => Promise<McpBackend>): void
   setToolNamesProvider(provider: () => string[]): void
+  setPolicyFilter?(filter: RuntimePolicyFilter | (() => RuntimePolicyFilter | undefined) | undefined): void
   reconcile(enabledSuites: Suite[]): Promise<McpMountDiagnostic[]>
   disposeAll(): Promise<void>
   toolOwnership(): ExtensionMcpTool[]

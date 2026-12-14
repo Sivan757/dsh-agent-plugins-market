@@ -101,6 +101,7 @@ export interface LspMountStatusSource {
 export interface SourceInput {
   url: string
   branch?: string
+  pinCommit?: string
   local?: boolean
   kind?: SourceKind
   sha256?: string
@@ -110,6 +111,7 @@ export interface SourceInput {
 export interface SourcePatch {
   url?: string
   branch?: string
+  pinCommit?: string
   local?: boolean
   kind?: SourceKind
   sha256?: string
