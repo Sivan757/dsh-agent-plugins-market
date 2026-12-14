@@ -16,6 +16,7 @@
  */
 import type { Context } from '@deepseek-ai/cordis'
 import type { McpHealthProblem } from '../../../../market-contracts/src/contracts/mcp-health.js'
+import { sanitizePromptLine } from '../surfaces/prompt-frame.js'
 
 /** The section name; unique across the assembled prompt. */
 export const MCP_HEALTH_SECTION_NAME = 'market:mcp-health'
@@ -23,7 +24,17 @@ export const MCP_HEALTH_SECTION_NAME = 'market:mcp-health'
 /** The slice of the host system-prompt service this module uses. */
 export interface PromptHost {
   section(section: { name: string; order: number; interpolate?: boolean; text: () => string }): () => void
-  getSectionOrder(name: 'MCP_SERVERS'): number
+  getSectionOrder?(name: 'MCP_SERVERS'): number
+}
+
+/** Resolve deterministic section order after an anchor, tolerating partial prompt hosts. */
+export function sectionOrderAfter(prompt: PromptHost, anchor: 'MCP_SERVERS', offset: number): number {
+  return (typeof prompt.getSectionOrder === 'function' ? prompt.getSectionOrder(anchor) : 0) + offset
+}
+
+/** Format an inline identifier without backticks, control characters, or reminder tags. */
+function inlineCodeValue(value: string): string {
+  return sanitizePromptLine(value, 160).replaceAll('`', "'")
 }
 
 /**
@@ -34,16 +45,18 @@ export interface PromptHost {
  */
 function absentLine(problem: McpHealthProblem, now: number): string {
   const { observation, owner } = problem
-  const origin = owner === undefined ? '' : ` (suite \`${owner.suiteId}\`, server key \`${owner.serverKey}\`)`
-  const error = observation.error === undefined ? '' : ` Last error: ${observation.error}`
+  const origin = owner === undefined ? '' : ` (suite \`${inlineCodeValue(owner.suiteId)}\`, server key \`${inlineCodeValue(owner.serverKey)}\`)`
+  const safeError = observation.error === undefined ? '' : sanitizePromptLine(observation.error)
+  const error = safeError === '' ? '' : ` Last error: ${safeError}`
+  const name = inlineCodeValue(problem.serverName)
   if (observation.phase === 'failed') {
     // The supervisor publishes the attempt that ended the outage, one past the
     // budget it spent; a disabled policy stops before that budget is reached.
     const stop = observation.attempt > observation.maxAttempts ? `stopped after ${observation.maxAttempts} failed attempts` : 'stopped retrying'
-    return `\`${problem.serverName}\`${origin}: ${stop}, so its tools were unregistered and stay unavailable until the mount is retried.${error}`
+    return `\`${name}\`${origin}: ${stop}, so its tools were unregistered and stay unavailable until the mount is retried.${error}`
   }
   const retry = observation.retryAt === undefined ? '' : `, next attempt in about ${Math.max(1, Math.round((observation.retryAt - now) / 1000))}s`
-  return `\`${problem.serverName}\`${origin}: reconnecting (attempt ${observation.attempt}/${observation.maxAttempts}${retry}) — calls to its tools fail until it returns.${error}`
+  return `\`${name}\`${origin}: reconnecting (attempt ${observation.attempt}/${observation.maxAttempts}${retry}) — calls to its tools fail until it returns.${error}`
 }
 
 /**
@@ -73,11 +86,11 @@ export function mcpHealthSectionText(problems: readonly McpHealthProblem[], now:
  * @returns the disposer releasing the registration.
  */
 export function mountMcpHealthSection(ctx: Context, problems: () => readonly McpHealthProblem[], now: () => number = Date.now): () => void {
-  const prompt = (ctx as unknown as { get?: (name: string) => unknown }).get?.('systemPrompt') as PromptHost | undefined
-  if (prompt === undefined || typeof prompt.section !== 'function') return () => {}
+  const prompt = (ctx as unknown as { get?: (name: string) => unknown }).get?.('systemPrompt') as PromptHost | null | undefined
+  if (prompt == null || typeof prompt.section !== 'function') return () => {}
   return prompt.section({
     name: MCP_HEALTH_SECTION_NAME,
-    order: prompt.getSectionOrder('MCP_SERVERS') + 1,
+    order: sectionOrderAfter(prompt, 'MCP_SERVERS', 1),
     // Authored text, not a template: a suite id containing braces must reach
     // the model as written instead of failing assembly on an unknown variable.
     interpolate: false,

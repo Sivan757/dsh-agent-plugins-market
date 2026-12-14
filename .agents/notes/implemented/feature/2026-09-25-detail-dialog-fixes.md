@@ -26,6 +26,10 @@ Four maintainer-reported defects, all verified against the dev tree:
 - dependency-cruiser / tsc / eslint gates unchanged; suite count unchanged (assertions updated where they tested removed buttons).
 - The client-feature isolation rules added in the layout stage are unaffected.
 
+## Alternatives considered
+
+- **Keep delete actions on plugin-origin panel entries or duplicate the enable switch in MCP detail footers**: rejected because suite-owned files are managed via uninstall and duplicate switches drift from card state.
+
 ## Verification
 
 - typecheck, eslint, full suite, check:architecture, prettier — green on the committed tree.

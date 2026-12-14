@@ -9,6 +9,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { isDeepStrictEqual } from 'node:util'
 import type { McpBackend, McpMountDiagnostic } from '../../../../market-contracts/src/contracts/mcp.js'
+import type { RuntimePolicyFilter } from '../../../../market-contracts/src/contracts/policy.js'
 import type { LspMountDiagnostic } from '../../../../market-contracts/src/contracts/lsp.js'
 import type { Suite } from '../../../../market-contracts/src/model/types.js'
 import { lspCallOutcome } from './lsp-call-observation.js'
@@ -70,6 +71,7 @@ export class RuntimeReconciler {
   private readonly lspRegistry: LspMountPort
   private readonly queues = new Map<keyof Omit<RuntimeDiagnostics, 'errors'>, Promise<void>>()
   private gates: RuntimeSurfaceGates | undefined
+  private policyFilterProvider: (() => RuntimePolicyFilter | undefined) | undefined
   private disposed = false
   private agentScopedContributors = false
   private authority: ExtensionSuiteCandidate[] | undefined
@@ -165,6 +167,13 @@ export class RuntimeReconciler {
    */
   setSurfaceGates(gates: RuntimeSurfaceGates): void {
     this.gates = gates
+  }
+
+  /** Install the enterprise policy filter across hooks, MCP, commands, and LSP branches. */
+  setPolicyFilter(filter: RuntimePolicyFilter | (() => RuntimePolicyFilter | undefined) | undefined): void {
+    this.policyFilterProvider = typeof filter === 'function' ? filter : filter === undefined ? undefined : () => filter
+    this.hooks.setPolicyFilter(filter)
+    this.mcp.setPolicyFilter?.(filter)
   }
 
   /** Install the per-suite MCP overrides provider used at mount time. */
@@ -284,8 +293,11 @@ export class RuntimeReconciler {
       this.authorityEpoch++
       this.globalSuites = captured
     }
+    const policy = this.policyFilterProvider?.()
+    const commandSuites =
+      this.agentScopedContributors || this.gates?.allows('commands') === false ? [] : captured.filter(suite => policy?.blockedReason(suite.sourceId, suite.id) === undefined)
     const local = Promise.all([
-      this.surface('commands', diagnostics, () => this.commands.reconcile(this.agentScopedContributors || this.gates?.allows('commands') === false ? [] : captured)),
+      this.surface('commands', diagnostics, () => this.commands.reconcile(commandSuites)),
       this.surface('hooks', diagnostics, () => this.hooks.reconcile(this.agentScopedContributors ? [] : captured))
     ])
     const shared = this.enqueue(async () => {
@@ -475,11 +487,13 @@ export class RuntimeReconciler {
       if (mcp.length) this.demandedMcp.set(key, new Set(mcp))
       for (const spec of Object.values(row.lsp?.servers ?? {})) this.demandedLsp.add(key + '/' + spec.key)
     }
+    const policy = this.policyFilterProvider?.()
     const forSurface = (face: 'mcp' | 'lsp'): Suite[] => {
       const global = this.gates?.allows(face) === false ? [] : this.globalSuites
       const rows = new Map<string, Suite>()
       for (const base of global) {
         if (!base.activeSurfaces[face]) continue
+        if (face === 'lsp' && policy?.blockedReason(base.sourceId, base.id) !== undefined) continue
         if (this.authority === undefined || base.dimension !== 'user') {
           rows.set(suiteKey(base), structuredClone(base))
           continue
@@ -498,6 +512,7 @@ export class RuntimeReconciler {
       }
       for (const demand of projected) {
         if (!demand.activeSurfaces[face]) continue
+        if (face === 'lsp' && policy?.blockedReason(demand.sourceId, demand.id) !== undefined) continue
         const key = suiteKey(demand)
         const base = rows.get(key)
         const latest = this.authority?.find(row => suiteKey(row.suite) === key)?.suite

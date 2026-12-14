@@ -32,12 +32,12 @@ Issue、PR 和文档均可使用英文或简体中文。为了方便审查，如
 
 ### Requirements / 环境要求
 
-- Node.js 22 or later
+- Node.js 24.22.3 or a 26.13.1+ release
 - pnpm (the repository uses a pnpm workspace)
 - Git
 - DeepSeek Harness dependencies are installed from the checked-in lockfile
 
-- Node.js 22 或更高版本
+- Node.js 24.22.3 或 26.13.1 及以后版本
 - pnpm（仓库使用 pnpm workspace）
 - Git
 - DeepSeek Harness 依赖通过仓库锁文件安装
@@ -65,14 +65,14 @@ pnpm install --frozen-lockfile
 
 - `index.ts` — the published entry point; it re-exports the bundle package / 发布入口，转发到 bundle 包
 - `packages/` — the eight private workspace packages behind that one published artifact, mapped in [AGENTS.md](../AGENTS.md) / 唯一发布产物背后的八个私有工作区包，对应关系见 [AGENTS.md](../AGENTS.md)
-- `tests/` — Vitest tests and discovery fixtures / Vitest 测试与发现 fixture
-- `docs/` — user guides, reference material, and developer structure and decisions; placement rules live in [docs/AGENTS.md](../docs/AGENTS.md) / 用户指南、参考资料与开发者结构与决策；归属规则见 [docs/AGENTS.md](../docs/AGENTS.md)
-- `docs-site/` — VitePress documentation website / VitePress 文档网站
+- `e2e/` — Playwright Web UI suite and discovery fixtures / Playwright Web UI 测试与发现 fixture
+- `docs/` — user guides, reference ledgers, and architecture decisions / 用户指南、参考账本与架构决策
+- `apps/online-market/` — ToolBay online plugin marketplace / ToolBay 在线扩展市场
 - `.github/` — issue forms, pull request templates, ownership, and automation / issue 表单、PR 模板、代码所有者与自动化
 
-The domain glossary in [CONTEXT.md](../CONTEXT.md) and the staged architecture plan in [`docs/developer/design/engineering-refactor-plan.md`](../docs/developer/design/engineering-refactor-plan.md) describe the project vocabulary and module boundaries.
+The dependency-boundary graph in [.dependency-cruiser.cjs](../.dependency-cruiser.cjs) and [AGENTS.md](../AGENTS.md) enforce package layout and module boundaries.
 
-[CONTEXT.md](../CONTEXT.md) 中的领域词汇表，以及 [`docs/developer/design/engineering-refactor-plan.md`](../docs/developer/design/engineering-refactor-plan.md) 中的分阶段架构计划，说明了项目术语和模块边界。
+[.dependency-cruiser.cjs](../.dependency-cruiser.cjs) 中的依赖边界图与 [AGENTS.md](../AGENTS.md) 约束了包布局和模块边界。
 
 ## Quality gates / 质量门禁
 
@@ -80,18 +80,17 @@ Run the focused checks that match your change, then run the full gate before ope
 
 请先运行与改动相关的专项检查，再在创建 PR 前运行完整门禁：
 
-| Command                         | Purpose / 用途                                                                                  |
-| ------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `pnpm run typecheck`            | TypeScript host, client and test type checks / TypeScript 宿主、客户端与测试类型检查            |
-| `pnpm run lint`                 | ESLint checks / ESLint 检查                                                                     |
-| `pnpm run format:check`         | Prettier formatting check / Prettier 格式检查                                                   |
-| `pnpm run check:architecture`   | Dependency-boundary check / 依赖边界检查                                                        |
-| `pnpm run check:host-alignment` | Host dependency baseline check against the registry / 对照 registry 的宿主依赖基线检查          |
-| `pnpm run fix:host-alignment`   | Rewrite pins and exclusions into alignment / 按基线重写版本钉与逃生舱条目                       |
-| `pnpm run test:contract`        | Fast host/client contract tests / 快速宿主/客户端契约测试                                       |
-| `pnpm run test`                 | Full Vitest suite / 完整 Vitest 测试                                                            |
-| `pnpm run build`                | Published host and client artifacts / 发布用宿主与客户端构建产物                                |
-| `pnpm run check:refactor`       | Typecheck, lint, format, contract, and architecture gate / 类型、Lint、格式、契约与架构综合门禁 |
+| Command                         | Purpose / 用途                                                                                               |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `pnpm run typecheck`            | TypeScript host, client and Playwright suite type checks / TypeScript 宿主、客户端与 Playwright 套件类型检查 |
+| `pnpm run lint`                 | ESLint checks / ESLint 检查                                                                                  |
+| `pnpm run format:check`         | Prettier formatting check / Prettier 格式检查                                                                |
+| `pnpm run check:architecture`   | Dependency-boundary check / 依赖边界检查                                                                     |
+| `pnpm run check:host-alignment` | Host dependency baseline check against the registry / 对照 registry 的宿主依赖基线检查                       |
+| `pnpm run fix:host-alignment`   | Rewrite pins and exclusions into alignment / 按基线重写版本钉与逃生舱条目                                    |
+| `pnpm run test`                 | Playwright Web UI suite against a booted host / 对比真实宿主的 Playwright Web UI 测试                        |
+| `pnpm run build`                | Published host and client artifacts / 发布用宿主与客户端构建产物                                             |
+| `pnpm run check:refactor`       | Typecheck, lint, format, contract, and architecture gate / 类型、Lint、格式、契约与架构综合门禁              |
 
 The pull-request workflow runs the refactor gate, the full test suite, and the build automatically. A PR should not be considered ready while a required check is failing.
 
@@ -179,6 +178,6 @@ Do not report vulnerabilities in a public issue. Use [SECURITY.md](SECURITY.md) 
 
 ## Questions / 问题
 
-For a usage question, first check the [README](../README.md), [Chinese README](../README.zh.md), and the [documentation site](https://sivan757.github.io/dsh-agent-plugins-market/). If the answer is not covered, open the appropriate issue form with a minimal reproducible example.
+For a usage question, first check the [README](../README.md), [Chinese README](../README.zh.md), and the [user guide](../docs/user/install.md). If the answer is not covered, open the appropriate issue form with a minimal reproducible example.
 
-使用问题请先查看 [README](../README.md)、[中文 README](../README.zh.md) 和[文档站](https://sivan757.github.io/dsh-agent-plugins-market/)。如果仍未解决，请使用对应 issue 表单，并提供最小可复现示例。
+使用问题请先查看 [README](../README.md)、[中文 README](../README.zh.md) 和[使用指南](../docs/user/install.zh.md)。如果仍未解决，请使用对应 issue 表单，并提供最小可复现示例。

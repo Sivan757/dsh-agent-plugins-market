@@ -24,17 +24,21 @@ export function readArgumentHint(text: string): string {
   return typeof value === 'string' ? value : ''
 }
 
-export function readRoleFields(text: string): { model: string; provider: string; reasoningEffort: string } {
+export function readRoleFields(text: string): { model: string; provider: string; reasoningEffort: string; extensionPreset: string } {
   const { document } = frontmatter(text)
   const fields = (document.toJS() ?? {}) as Record<string, unknown>
-  for (const key of ['reasoning_effort', 'reasoningEffort']) {
+  for (const key of ['reasoning_effort', 'reasoningEffort', 'extension_preset', 'extensionPreset']) {
     if (fields[key] !== undefined && (typeof fields[key] !== 'string' || fields[key].trim() === '')) throw new Error(`${key} must be a non-empty string`)
   }
   const effort = typeof fields.reasoning_effort === 'string' ? fields.reasoning_effort.trim() : undefined
   const alias = typeof fields.reasoningEffort === 'string' ? fields.reasoningEffort.trim() : undefined
   if (effort !== undefined && alias !== undefined && effort !== alias) throw new Error('reasoning_effort and reasoningEffort conflict')
+  const preset = typeof fields.extension_preset === 'string' ? fields.extension_preset.trim() : undefined
+  const presetAlias = typeof fields.extensionPreset === 'string' ? fields.extensionPreset.trim() : undefined
+  if (preset !== undefined && presetAlias !== undefined && preset !== presetAlias) throw new Error('extension_preset and extensionPreset conflict')
   return {
     reasoningEffort: effort ?? alias ?? '',
+    extensionPreset: preset ?? presetAlias ?? '',
     model: typeof fields.model === 'string' ? fields.model : '',
     provider: typeof fields.provider === 'string' ? fields.provider : ''
   }
@@ -47,6 +51,17 @@ export function updateRoleReasoning(text: string, value: string): string {
   document.delete('reasoningEffort')
   if (value === '') document.delete('reasoning_effort')
   else document.set('reasoning_effort', value)
+  return `---\n${document.toString()}---\n${body}`
+}
+
+/** Store the canonical extension_preset key and remove its camelCase alias. */
+export function updateRoleExtensionPreset(text: string, value: string): string {
+  const { document, body, matched } = frontmatter(text)
+  const trimmed = value.trim()
+  if (!matched && trimmed === '') return text
+  document.delete('extensionPreset')
+  if (trimmed === '') document.delete('extension_preset')
+  else document.set('extension_preset', trimmed)
   return `---\n${document.toString()}---\n${body}`
 }
 

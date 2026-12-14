@@ -333,6 +333,7 @@ export const EXTENSION_SELECTION_PROJECTION_KEY = 'marketExtensionSelection'
 
 export const EXTENSION_ROUTES = {
   window: '/api/agent-plugins/extension-presets',
+  presetCatalog: '/api/agent-plugins/extension-presets/catalog',
   hooksOverview: '/api/agent-plugins/extension-presets/hooks',
   hookRun: '/api/agent-plugins/extension-presets/hook-run',
   create: '/api/agent-plugins/extension-presets/create',
@@ -342,6 +343,20 @@ export const EXTENSION_ROUTES = {
   select: '/api/agent-plugins/extension-presets/select',
   recover: '/api/agent-plugins/extension-presets/recover'
 } as const
+
+/** One saved extension preset summarized for sessionless selectors (such as the agent-role editor). */
+export interface ExtensionPresetCatalogEntry {
+  id: string
+  name: string
+  scope: 'user' | 'workspace'
+  workspace?: string
+  enabledCount: number
+}
+
+/** Sessionless directory of saved user-global and workspace extension presets. */
+export interface ExtensionPresetCatalogPayload {
+  presets: ExtensionPresetCatalogEntry[]
+}
 
 /** The settings workspace's Hooks tab: the configured hook declarations, without any session. */
 export interface ExtensionHooksOverview {

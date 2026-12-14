@@ -46,6 +46,7 @@
     "session_summaries": {"type": "array"},
     "excerpts": {"type": "array"},
     "warnings": {"type": "array", "items": {"type": "string"}},
+    "capability_health": {"type": "object"},
     "semantic_analysis": {"type": "object"},
     "semantic_evidence": {"type": "array"},
     "semantic_facets": {"type": "array"}

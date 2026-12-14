@@ -29,7 +29,7 @@ schemas/
 
 ## Dialect index
 
-This table records **upstream client conventions**, including their own fallback orders; it does not define this plugin's discovery priority. DSH uses one shared layout order for suite manifests and Marketplace catalogs, shown on the [compatible plugins page](https://sivan757.github.io/dsh-agent-plugins-market/compatible-plugins/#shared-layout-precedence). Catalogs without a dedicated layout use root `marketplace.json` as the final fallback.
+This table records **upstream client conventions**, including their own fallback orders; it does not define this plugin's discovery priority. DSH uses one shared layout order for suite manifests and Marketplace catalogs, shown in [layout coverage](../../../docs/user/layout-coverage.md). Catalogs without a dedicated layout use root `marketplace.json` as the final fallback.
 
 | Dialect | Upstream plugin manifest conventions | Upstream marketplace conventions | Upstream schema |
 | --- | --- | --- | --- |
@@ -65,7 +65,7 @@ Claude Code and Copilot (including the Universal convention) define usable LSP d
 
 ## Executable coverage
 
-All ten active layouts are covered by [offline README repository tests](../../market-bundle/test/integration/real-layouts.test.ts). Fixtures retain original Git blobs, commit IDs, hashes and licenses. Competing manifests are removed at every suite root in isolated cases, and the scanner reports the productive marketplace rather than inferring it from file presence. [Component contract tests](../../market-bundle/test/integration/component-declarations.test.ts) cover path/array/inline forms and validation failures. See the [coverage audit](../../../docs/user/layout-coverage.md) for the exact boundary between layout compatibility and vendor-native runtime behavior.
+All ten active layouts are sampled by `node scripts/compat-report.mjs`, which clones the README repositories and reads them with this package's scanner. The report keeps the productive marketplace the scanner reports rather than inferring it from file presence. Path, array and inline declaration forms, and their validation failures, are checked by proposing the sample repository as a market source in a real host. The repository ships no automated test for any of it. See the [coverage page](../../../docs/user/layout-coverage.md) for the exact boundary between layout compatibility and vendor-native runtime behavior.
 
 ## Provenance and update policy
 

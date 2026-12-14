@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. This decision owns provider order, persistent cache identity and model isolation. [The reading and lifecycle decision](../../../.agents/notes/implemented/feature/2026-10-06-translation-reading-and-lifecycle.md) owns the language switch, document modes and cancellation. The [design document](../design/universal-translation-layer.html) summarizes the current design, not a runtime guarantee.
+Accepted. This decision owns provider order, persistent cache identity and model isolation. [The reading and lifecycle decision](../../../.agents/notes/implemented/feature/2026-10-06-translation-reading-and-lifecycle.md) owns the language switch, document modes and cancellation.
 
 ## Context
 
@@ -54,7 +54,7 @@ The cache grows until reset and is written as one document. Reset prevents old r
 
 ## Verification ownership
 
-[Chain tests](../../../packages/market-bundle/test/integration/translation-chain.test.ts), [localizer tests](../../../packages/market-translation/test/translation-localizer.test.ts) and [cache tests](../../../packages/market-translation/test/translation-cache.test.ts) cover fallback, cancellation, reuse and persistence. [Document tests](../../../packages/market-bundle/test/integration/translation-document.test.ts) cover the shared catalog path. These references identify coverage and do not assert a test run by this documentation edit.
+Chain tests, localizer tests and cache tests cover fallback, cancellation, reuse and persistence. Document tests cover the shared catalog path. These references identify coverage and do not assert a test run by this documentation edit.
 
 ## Revisit when
 

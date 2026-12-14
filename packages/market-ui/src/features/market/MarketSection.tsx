@@ -6,9 +6,24 @@
  * status tabs, and the card grid. Colors ride the dsh --dsw-alias-* tokens
  * with light-mode fallbacks so the page follows the active theme.
  */
-import { createElement as h, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Button, IconRefreshOutlineMedium, IconTrashOutlineMedium, RiskConfirmation, Toast } from '@deepseek-ai/dsh-client-ui-primitives'
-import { postAction, type OverviewData, type SuiteCardData } from '../../api.js'
+import { Fragment, createElement as h, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  Button,
+  IconCloseOutlineMedium,
+  IconGlobeOutlineMedium,
+  IconRefreshOutlineMedium,
+  IconShieldOutlineMedium,
+  IconSparkleMedium,
+  IconTrashOutlineMedium,
+  RiskConfirmation,
+  Tag,
+  Toast
+} from '@deepseek-ai/dsh-client-ui-primitives'
+import { postAction, syncPolicy, type OverviewData, type SuiteCardData } from '../../api.js'
+import type { MarketImportIntent, PolicyLinkIntent } from '../../../../market-contracts/src/index.js'
+import { ImportLinkModal } from './ImportLinkModal.js'
+import { OnlineMarketModal } from './OnlineMarketModal.js'
+import { PolicyModal, type PolicyPrefill } from './PolicyModal.js'
 import { loadOverview, peekOverview, invalidateOverview, startDescriptionRefresh } from './market-resource.js'
 import { SourceTabsRow, type SourceTabItem } from '../../ui/SourceTabsRow.js'
 import { SourceEditorModal, type EditorState } from './SourceEditorModal.js'
@@ -21,7 +36,6 @@ import { ResourceSurface } from '../../ui/ResourceSurface.js'
 import { buildFaceEntry, type FaceRowFacts } from '../../ui/face-entry.js'
 import { surfaceCuts } from '../../ui/surface-facets.js'
 import { AiSelectionModal } from '../../ui/AiSelectionModal.js'
-import { IconCloseOutlineMedium, IconSparkleMedium } from '@deepseek-ai/dsh-client-ui-primitives'
 import cardCss from '../../ui/resource-card.module.css'
 import { BilingualToggle } from '../../ui/BilingualToggle.js'
 import { useTranslationEnabled, useTranslationRefresh } from '../../ui/translation-enabled.js'
@@ -36,6 +50,12 @@ export interface MarketSectionProps {
   t: Translate
   /** The host surface controls only outer spacing; data and actions stay shared. */
   mode?: 'settings' | 'page'
+  /** Optional 1-click import intent received from a URL deep link. */
+  pendingImport?: { seq: number; raw: string; intent: MarketImportIntent }
+  onConsumeImport?: () => void
+  /** Optional enterprise policy deep link intent. */
+  pendingPolicy?: { seq: number; intent: PolicyLinkIntent }
+  onConsumePolicy?: () => void
 }
 
 /** The source scope in force; `all` selects every source. */
@@ -54,7 +74,7 @@ interface ConfirmState {
   deleteCheckout: boolean
 }
 
-export function MarketSection({ t, mode = 'settings' }: MarketSectionProps): ReactNode {
+export function MarketSection({ t, mode = 'settings', pendingImport, onConsumeImport, pendingPolicy, onConsumePolicy }: MarketSectionProps): ReactNode {
   // Seeded from the cache without starting a request: the mount effect below is
   // the single owner of that request, and render must not race it.
   const [overview, setOverview] = useState<OverviewData>(() => peekOverview().initial)
@@ -71,6 +91,9 @@ export function MarketSection({ t, mode = 'settings' }: MarketSectionProps): Rea
   const [pickedIds, setPickedIds] = useState<string[] | undefined>(undefined)
   const [suggesting, setSuggesting] = useState(false)
   const [editor, setEditor] = useState<EditorState>(undefined)
+  const [discoverOpen, setDiscoverOpen] = useState(false)
+  const [importModal, setImportModal] = useState<{ initialValue?: string; initialIntent?: MarketImportIntent } | undefined>(undefined)
+  const [policyModal, setPolicyModal] = useState<{ open: boolean; prefill?: PolicyPrefill }>({ open: false })
   // The whole card record, so the detail dialog can offer the same install and
   // uninstall actions the card does.
   const [detail, setDetail] = useState<SuiteCardData | undefined>(undefined)
@@ -125,6 +148,25 @@ export function MarketSection({ t, mode = 'settings' }: MarketSectionProps): Rea
   useEffect(() => {
     void refresh()
   }, [refresh])
+
+  useEffect(() => {
+    if (pendingImport === undefined) return
+    setImportModal({ initialValue: pendingImport.raw, initialIntent: pendingImport.intent })
+    onConsumeImport?.()
+  }, [pendingImport, onConsumeImport])
+
+  useEffect(() => {
+    if (pendingPolicy === undefined) return
+    setPolicyModal({
+      open: true,
+      prefill: {
+        mode: 'url',
+        url: pendingPolicy.intent.url,
+        ...(pendingPolicy.intent.pubkey === undefined ? {} : { pubkey: pendingPolicy.intent.pubkey })
+      }
+    })
+    onConsumePolicy?.()
+  }, [pendingPolicy, onConsumePolicy])
 
   // Text translates off the read path, so the first response can carry upstream
   // text plus a count still in flight. Follow that count down and swap the
@@ -191,15 +233,17 @@ export function MarketSection({ t, mode = 'settings' }: MarketSectionProps): Rea
       ...ordered.map(source => {
         const notes = source.scanNotes ?? []
         const noteHint = notes.length === 0 ? undefined : `${t('scanNotes')}: ${notes.slice(0, 8).join(t('sourceErrorSeparator'))}`
+        const lockHint = source.locked === true ? t('policySourceLockedHint') : undefined
+        const combinedTitle = [lockHint, noteHint].filter((x): x is string => x !== undefined).join(t('sourceErrorSeparator'))
         return {
           id: source.id,
           // The qualified name is what a reader recognizes the source by: a bare
           // id can be too short to tell one source from another. The id stays
           // the chip's key and the scope it selects.
           label: `${source.displayName ?? source.id} ${source.suiteIds.length}`,
-          ...(noteHint === undefined ? {} : { title: noteHint }),
-          editable: true,
-          deletable: true
+          ...(combinedTitle === '' ? {} : { title: combinedTitle }),
+          editable: source.locked !== true,
+          deletable: source.locked !== true
         }
       })
     ]
@@ -255,13 +299,23 @@ export function MarketSection({ t, mode = 'settings' }: MarketSectionProps): Rea
       .map(([label, count]) => ({ label, count }))
     const mcpErrorCount = suite.mcpErrors?.length ?? 0
     const surfaceError = suite.errors.length > 0 ? `${t('errors')} ${suite.errors.length}` : mcpErrorCount > 0 ? `${t('mcpSection')} ${mcpErrorCount}` : undefined
+    const policyTag =
+      suite.policyBadge === 'blocked'
+        ? t('policyBadgeBlocked')
+        : suite.policyBadge === 'required'
+          ? t('policyBadgeRequired')
+          : suite.policyBadge === 'recommended'
+            ? t('policyBadgeRecommended')
+            : undefined
+    const policyNote = suite.policyNote ?? (suite.policyLocked === true ? t('policyLockedNote') : undefined)
+    const note = surfaceError !== undefined ? '⚠ ' + surfaceError : policyNote
     return {
       surface: 'market',
       provider: 'suite',
       id: `${suite.sourceId}/${suite.suiteId}`,
       name: suite.name,
       ...(suite.version === null || suite.version === undefined ? {} : { version: suite.version }),
-      tag: provenance,
+      tag: policyTag ?? provenance,
       description: description === '' ? undefined : description,
       source: suite.sourceId,
       ...(counts.length === 0 ? {} : { counts }),
@@ -272,13 +326,14 @@ export function MarketSection({ t, mode = 'settings' }: MarketSectionProps): Rea
       // wall of disabled ones.
       ...(suite.installed ? {} : { absentWord: t('notInstalledLabel') }),
       showSwitch: suite.installed,
-      switchability: suite.installed ? 'ready' : 'unavailable',
+      switchability: suite.installed ? (suite.policyLocked === true ? 'unavailable' : 'ready') : 'unavailable',
       on: suite.enabled,
-      ...(surfaceError === undefined ? {} : { note: '⚠ ' + surfaceError })
+      ...(note === undefined ? {} : { note })
     }
   }
   const entries = scoped.map(suite => {
     const isRemote = suite.remoteUrl !== undefined
+    const blocked = suite.policyBadge === 'blocked'
     return {
       ...buildFaceEntry(t, factsOf(suite), 'settings'),
       ...(suite.installed
@@ -294,29 +349,34 @@ export function MarketSection({ t, mode = 'settings' }: MarketSectionProps): Rea
                   void action(`r:${suite.suiteId}`, 'sources/refresh', { id: suite.sourceId })
                 }
               },
-              {
-                // The card is the entry point to the uninstall, never the
-                // action itself: the click opens the risk acknowledgement the
-                // page already had, and the suite goes only when the reader
-                // confirms it there.
-                id: 'uninstall',
-                label: t('uninstall') + ' ' + suite.name,
-                title: t('uninstall'),
-                icon: h(IconTrashOutlineMedium),
-                danger: true,
-                disabled: busy !== undefined,
-                onSelect: () => {
-                  openUninstall(suite)
-                }
-              }
+              ...(suite.policyLocked === true
+                ? []
+                : [
+                    {
+                      // The card is the entry point to the uninstall, never the
+                      // action itself: the click opens the risk acknowledgement the
+                      // page already had, and the suite goes only when the reader
+                      // confirms it there.
+                      id: 'uninstall',
+                      label: t('uninstall') + ' ' + suite.name,
+                      title: t('uninstall'),
+                      icon: h(IconTrashOutlineMedium),
+                      danger: true,
+                      disabled: busy !== undefined,
+                      onSelect: () => {
+                        openUninstall(suite)
+                      }
+                    }
+                  ])
             ]
           }
         : {
             primary: {
-              label: isRemote ? t('addSource') : t('install'),
-              ...(isRemote ? { title: suite.remoteUrl } : {}),
-              disabled: busy !== undefined,
+              label: blocked ? t('policyBadgeBlocked') : isRemote ? t('addSource') : t('install'),
+              ...(blocked && suite.policyNote !== undefined ? { title: suite.policyNote } : isRemote ? { title: suite.remoteUrl } : {}),
+              disabled: busy !== undefined || blocked,
               onSelect: () => {
+                if (blocked) return
                 const source = overview.sources.find(entry => entry.id === suite.sourceId)
                 if (isRemote) {
                   if (suite.remoteUrl !== undefined) void action(`a:${suite.suiteId}`, 'sources/add', { url: suite.remoteUrl })
@@ -332,6 +392,20 @@ export function MarketSection({ t, mode = 'settings' }: MarketSectionProps): Rea
           })
     }
   })
+  const handlePolicySyncNow = async (): Promise<void> => {
+    setBusy('policy:sync')
+    try {
+      await syncPolicy()
+      await refresh(true)
+      setToast({ key: Date.now(), message: t('policySyncedNotice') })
+    } catch (error) {
+      setToast({ key: Date.now(), message: `${t('actionFail')}: ${clientErrorMessage(t, error)}` })
+    } finally {
+      setBusy(undefined)
+    }
+  }
+  const activePolicy = overview.policy
+  const showPolicyBanner = activePolicy !== undefined && (activePolicy.active || activePolicy.binding !== undefined || activePolicy.lastSyncError !== undefined)
   return h(ErrorBoundary, {
     fallback: error => h('div', { className: panelCss.empty }, `${t('actionFail')}: ${error.message}`),
     children: h(
@@ -352,14 +426,75 @@ export function MarketSection({ t, mode = 'settings' }: MarketSectionProps): Rea
               void action('s:refresh:all', 'sources/refresh', {})
             },
             extra: h(
-              'button',
-              { type: 'button', className: cardCss.iconBtn, title: t('marketSuggest'), 'aria-label': t('marketSuggest'), onClick: () => setSuggesting(true) },
-              h(IconSparkleMedium, { size: 14 })
+              Fragment,
+              null,
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: cardCss.iconBtn,
+                  title: t('policyButton'),
+                  'aria-label': t('policyButton'),
+                  onClick: () => setPolicyModal({ open: true })
+                },
+                h(IconShieldOutlineMedium, { size: 14 })
+              ),
+              h(
+                'button',
+                { type: 'button', className: cardCss.iconBtn, title: t('discoverMarketButton'), 'aria-label': t('discoverMarketButton'), onClick: () => setDiscoverOpen(true) },
+                h(IconGlobeOutlineMedium, { size: 14 })
+              ),
+              h(
+                'button',
+                { type: 'button', className: cardCss.iconBtn, title: t('marketSuggest'), 'aria-label': t('marketSuggest'), onClick: () => setSuggesting(true) },
+                h(IconSparkleMedium, { size: 14 })
+              )
             ),
             busy: busy !== undefined
           })
         }),
         readError === undefined ? null : h(ReadFailed, { message: readError, retryLabel: t('readRetry'), onRetry: () => void refresh(true) }),
+        !showPolicyBanner
+          ? null
+          : h(
+              'div',
+              { className: css.policyBanner, role: 'region', 'aria-label': t('policyButton') },
+              h(
+                'div',
+                { className: css.policyBannerMeta },
+                h(IconShieldOutlineMedium, { size: 14 }),
+                activePolicy.active
+                  ? h(
+                      Fragment,
+                      null,
+                      h(
+                        'span',
+                        { className: css.policyBannerTitle },
+                        t('policyBannerSummary', {
+                          org: activePolicy.orgName ?? activePolicy.orgId ?? '',
+                          rev: activePolicy.revision ?? '-',
+                          mode: activePolicy.governance.allowUserSources ? t('policyModeBaseline') : t('policyModeAllowlist')
+                        })
+                      ),
+                      h(
+                        Tag,
+                        { tone: activePolicy.governance.allowUserSources ? 'info' : 'warning' },
+                        t('policyBannerCounts', {
+                          required: String(activePolicy.requiredCount),
+                          blocked: String(activePolicy.blockedCount)
+                        })
+                      )
+                    )
+                  : h('span', null, t('policyStatusInactive')),
+                activePolicy.lastSyncError === undefined ? null : h(Tag, { tone: 'danger' }, t('policySyncErrorWarn', { error: activePolicy.lastSyncError }))
+              ),
+              h(
+                'div',
+                { className: css.policyBannerActions },
+                h(Button, { size: 'sm', variant: 'outline', disabled: busy !== undefined, onClick: () => void handlePolicySyncNow() }, t('policySyncNow')),
+                h(Button, { size: 'sm', variant: 'ghost', onClick: () => setPolicyModal({ open: true }) }, t('policyDetailsAction'))
+              )
+            ),
         h(
           'div',
           { className: css.marketControls },
@@ -441,7 +576,7 @@ export function MarketSection({ t, mode = 'settings' }: MarketSectionProps): Rea
           if (suite !== undefined) void action(`e:${suite.suiteId}`, 'set-enabled', { sourceId: suite.sourceId, suiteId: suite.suiteId, enabled })
         },
         isOn: id => suiteById.get(id)?.enabled === true,
-        isToggleDisabled: () => busy !== undefined
+        isToggleDisabled: id => busy !== undefined || suiteById.get(id)?.policyLocked === true
       }),
       toast === undefined ? null : h(Toast, { key: toast.key, text: toast.message, onDone: () => setToast(undefined) }),
       // The ask: what is this workspace for? The answer narrows the list, and installation stays
@@ -450,8 +585,8 @@ export function MarketSection({ t, mode = 'settings' }: MarketSectionProps): Rea
         ? h(AiSelectionModal, {
             t,
             mode: 'install',
-            // The reader judges a row from the same line the card shows: its name
-            // and its description.
+            // The reader judges a row from the same card the market draws: name,
+            // version, source tag, description and surface counts.
             candidates: overview.suites
               .filter(suite => !suite.enabled)
               .map(suite => ({
@@ -459,6 +594,14 @@ export function MarketSection({ t, mode = 'settings' }: MarketSectionProps): Rea
                 label: suite.name,
                 ...(suite.description === undefined ? {} : { description: suite.description })
               })),
+            candidateFacts: id => {
+              const suite = overview.suites.find(candidate => `${candidate.sourceId}/${candidate.suiteId}` === id)
+              return suite === undefined ? undefined : factsOf(suite)
+            },
+            onOpenCandidate: id => {
+              const suite = overview.suites.find(candidate => `${candidate.sourceId}/${candidate.suiteId}` === id)
+              if (suite !== undefined) setDetail(suite)
+            },
             onApply: async (_suggestion, ids) => {
               setPickedIds([...ids])
               setCategory('all')
@@ -506,6 +649,10 @@ export function MarketSection({ t, mode = 'settings' }: MarketSectionProps): Rea
             title: t('removeSourceConfirmTitle', { sourceId: confirm.sourceId }),
             closeLabel: t('cancel'),
             description: t('removeSourceConfirmDesc'),
+            // One question and one checkbox: the small frame, and never the
+            // settings-sized frame a resource detail rides.
+            size: 'sm',
+            frame: false,
             actions: [
               h(Button, { key: 'cancel', variant: 'ghost', disabled: busy !== undefined, onClick: () => setConfirm(undefined) }, t('cancel')),
               h(
@@ -570,10 +717,13 @@ export function MarketSection({ t, mode = 'settings' }: MarketSectionProps): Rea
               })
               setDetail(undefined)
             },
-            onUninstall: () => {
-              openUninstall(detail)
-              setDetail(undefined)
-            }
+            onUninstall:
+              detail.policyLocked === true
+                ? undefined
+                : () => {
+                    openUninstall(detail)
+                    setDetail(undefined)
+                  }
           }),
       editor === undefined
         ? null
@@ -611,6 +761,116 @@ export function MarketSection({ t, mode = 'settings' }: MarketSectionProps): Rea
             onRemove: id => {
               setConfirm({ kind: 'removeSource', sourceId: id, deleteCheckout: true })
               setEditor(undefined)
+            }
+          }),
+      !discoverOpen
+        ? null
+        : h(OnlineMarketModal, {
+            t,
+            language,
+            onClose: () => setDiscoverOpen(false),
+            onOpenManualLink: () => {
+              setDiscoverOpen(false)
+              setImportModal({})
+            },
+            onImportIntent: intent => {
+              setDiscoverOpen(false)
+              setImportModal({ initialIntent: intent })
+            },
+            onPolicyIntent: intent => {
+              setDiscoverOpen(false)
+              setPolicyModal({
+                open: true,
+                prefill:
+                  intent.policy !== undefined
+                    ? { mode: 'json', jsonText: JSON.stringify(intent.policy, null, 2), ...(intent.pubkey === undefined ? {} : { pubkey: intent.pubkey }) }
+                    : { mode: 'url', ...(intent.url === undefined ? {} : { url: intent.url }), ...(intent.pubkey === undefined ? {} : { pubkey: intent.pubkey }) }
+              })
+            }
+          }),
+      importModal === undefined
+        ? null
+        : h(ImportLinkModal, {
+            t,
+            ...(importModal.initialValue === undefined ? {} : { initialValue: importModal.initialValue }),
+            ...(importModal.initialIntent === undefined ? {} : { initialIntent: importModal.initialIntent }),
+            busy: busy !== undefined,
+            onClose: () => setImportModal(undefined),
+            onPolicyLink: intent => {
+              setImportModal(undefined)
+              setPolicyModal({
+                open: true,
+                prefill: { mode: 'url', url: intent.url, ...(intent.pubkey === undefined ? {} : { pubkey: intent.pubkey }) }
+              })
+            },
+            onConfirm: async intent => {
+              const canonical = (value: string): string =>
+                value
+                  .trim()
+                  .replace(/\/+$/, '')
+                  .replace(/\.git$/i, '')
+                  .replace(/\/+$/, '')
+                  .toLowerCase()
+              const existing = overview.sources.find(source => canonical(source.url) === canonical(intent.url) && (source.branch ?? '') === (intent.branch ?? ''))
+              setBusy(`s:import:${intent.url}`)
+              try {
+                let targetSourceId = existing?.id
+                if (existing !== undefined) {
+                  if (intent.kind === 'archive' && intent.sha256 !== undefined && (existing.lockCommit ?? '').toLowerCase() !== intent.sha256) {
+                    await postAction('sources/update', {
+                      id: existing.id,
+                      url: intent.url,
+                      local: false,
+                      kind: 'archive',
+                      sha256: intent.sha256
+                    })
+                  }
+                  await postAction('sources/refresh', { id: existing.id })
+                } else {
+                  const body: Record<string, unknown> = { url: intent.url, local: false, kind: intent.kind }
+                  if (intent.branch !== undefined) body['branch'] = intent.branch
+                  if (intent.kind === 'archive' && intent.sha256 !== undefined) body['sha256'] = intent.sha256
+                  const payload = await postAction('sources/add', body)
+                  targetSourceId = (payload['source'] as { id?: string } | undefined)?.id
+                }
+                invalidateOverview()
+                const fresh = await loadOverview().promise
+                setOverview(fresh)
+                setOverviewLanguage(languageRef.current)
+                setReadError(undefined)
+                setImportModal(undefined)
+                if (targetSourceId !== undefined) setCategory(targetSourceId)
+                if (intent.plugin !== undefined && targetSourceId !== undefined) {
+                  const needle = intent.plugin.toLowerCase()
+                  const matched = fresh.suites.find(suite => suite.sourceId === targetSourceId && (suite.suiteId.toLowerCase() === needle || suite.name.toLowerCase() === needle))
+                  if (matched !== undefined) {
+                    setDetail(matched)
+                  } else {
+                    setToast({ key: Date.now(), message: t('importLinkAddedNotice', { source: targetSourceId }) })
+                  }
+                } else if (targetSourceId !== undefined) {
+                  setToast({ key: Date.now(), message: t('importLinkAddedNotice', { source: targetSourceId }) })
+                }
+                return true
+              } catch (error) {
+                setToast({ key: Date.now(), message: `${t('actionFail')}: ${clientErrorMessage(t, error)}` })
+                return false
+              } finally {
+                setBusy(undefined)
+              }
+            }
+          }),
+      !policyModal.open
+        ? null
+        : h(PolicyModal, {
+            t,
+            policy: overview.policy,
+            ...(policyModal.prefill === undefined ? {} : { prefill: policyModal.prefill }),
+            onClose: () => setPolicyModal({ open: false }),
+            onUpdated: async (_next, notice) => {
+              setPolicyModal({ open: false })
+              await refresh(true)
+              setToast({ key: Date.now(), message: notice })
             }
           })
     )

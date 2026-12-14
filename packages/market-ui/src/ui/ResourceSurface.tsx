@@ -18,6 +18,7 @@ import { Button, Switch } from '@deepseek-ai/dsh-client-ui-primitives'
 import { CardActions, CardBody, CardCount, CardFoot, CardIdentity, CardWarning, ResourceCard, ResourceCollection } from './ResourceCard.js'
 import type { ResourceState } from './ResourceCard.js'
 import { hintProps, hoverHint } from './hover-hint.js'
+import { matchesResourceSearch } from './search-aliases.js'
 import { SearchFilterToolbar } from './SearchFilterToolbar.js'
 import { useWorkspaceView } from './workspace-view.js'
 import type { Translate } from '../i18n.js'
@@ -212,13 +213,7 @@ export function ResourceSurface(props: ResourceSurfaceProps): ReactNode {
     return entries.filter(entry => {
       if (active !== undefined && !active.match(entry)) return false
       if (needle === '') return true
-      return (
-        entry.name.toLowerCase().includes(needle) ||
-        (entry.description ?? '').toLowerCase().includes(needle) ||
-        // Text the card renders elsewhere or not at all still has to be findable:
-        // an endpoint, a transport, a recorded reason.
-        (entry.keywords ?? '').toLowerCase().includes(needle)
-      )
+      return matchesResourceSearch(entry, needle)
     })
   }, [active, entries, search])
   // The list pages itself: a filter or a search starts over, because keeping the

@@ -432,46 +432,28 @@
   }
 }
 
-/* The rows an answer chose: each one a line the reader reads and keeps or drops.
-   The list never scrolls on its own; the dialog body already does, under its
-   floating thumb. */
-.aiChoices {
+/* The rows an answer chose: the same card anatomy every list in the plugin
+   renders, with a tick in the action cluster. A long answer scrolls inside the
+   field so the dialog's own height stays bounded. */
+.aiChoiceList {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  flex: 1 1 auto;
+  min-height: 120px;
 }
-.aiChoice {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 6px 8px;
-  border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: var(--dsw-radius-md);
-  cursor: pointer;
+/* Before an answer the reserved area says what will land in it, instead of
+   leaving the fixed frame looking like a form that failed to load. */
+.aiChoiceList[data-ai-empty] {
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
 }
-.aiChoice:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
-}
-.aiChoice input {
-  margin-top: 2px;
-  flex: none;
-}
-.aiChoiceText {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.aiChoiceName {
-  color: var(--dsw-alias-label-primary);
-  font-size: 12px;
-  font-weight: 600;
-}
-.aiChoiceDetail {
+.aiEmptyNote {
+  max-width: 38ch;
+  margin: 0;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 11px;
-  line-height: 16px;
-  overflow-wrap: anywhere;
+  font-size: 12px;
+  line-height: 18px;
+  text-align: center;
 }
 
 .aiNote {

@@ -6,6 +6,7 @@ import type { DocumentTranslation } from '../contracts/translation.js'
 import type { SourceRef, SuiteSurfaceKey } from '../model/types.js'
 import type { McpServerOverride, McpSuiteOverrides } from '../contracts/mcp-overrides.js'
 import type { ServerConfigPayload } from '../contracts/market.js'
+import type { EnterprisePolicyBindInput, EnterprisePolicyOverview } from '../contracts/policy.js'
 import type { LspServerTable, McpBackendInfo, SourceInput, SourcePatch } from './ports.js'
 
 /** Read-only market operations required by HTTP routes. */
@@ -37,6 +38,8 @@ export interface MarketQueries {
    * translated. Empty while nothing is translated.
    */
   menuRowFaces(): Promise<MenuRowFaceWire[]>
+  /** Current effective enterprise policy overview. */
+  policyStatus(): Promise<EnterprisePolicyOverview>
 }
 
 /** Mutating market operations required by HTTP routes. */
@@ -93,6 +96,12 @@ export interface MarketMutations {
    * and the skill providers re-read their catalogs.
    */
   notifyPanelsChanged(): Promise<void>
+  /** Bind a policy subscription (URL, local path, or inline policy) and reconcile. */
+  policyBind(input: EnterprisePolicyBindInput): Promise<EnterprisePolicyOverview>
+  /** Remove user-bound policy subscription (fails if OS-managed) and reconcile. */
+  policyUnbind(): Promise<EnterprisePolicyOverview>
+  /** Force immediate policy sync and reconciliation. */
+  policySync(): Promise<EnterprisePolicyOverview>
 }
 
 /** Complete application surface required by the HTTP routes. */

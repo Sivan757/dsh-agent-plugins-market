@@ -1,5 +1,5 @@
 /** Explicit cross-domain entry surface. Internal modules are not import targets for siblings. */
-export { McpConfigError, restoreRedactedConfig, validateServerMcp, type McpFieldError } from './application/mcp/validation.js'
+export { restoreRedactedConfig } from './application/mcp/validation.js'
 export type { McpStatusPayload } from './application/mcp/mcp-status.js'
 export { USER_MCP_SOURCE, USER_MCP_SUITE, loadUserMcpSuite } from './application/mcp/mcp-direct-config.js'
 export { applyOverride, loadSuiteOverrides, sanitizeOverridePatch } from './application/mcp/mcp-overrides.js'
@@ -11,5 +11,5 @@ export { deleteMcpAuthGrant } from './runtime/mcp/mcp-auth-record.js'
 export { platformBrowserOpener } from './runtime/mcp/bridge/oauth.js'
 export { McpMountRegistry } from './runtime/mcp/mcp-mounts.js'
 export { mcpConnectionSnapshot } from './runtime/mcp/mcp-connection-registry.js'
-export { MCP_HEALTH_MIN_ATTEMPTS, McpHealthMonitor } from './application/mcp/mcp-health.js'
+export { McpHealthMonitor } from './application/mcp/mcp-health.js'
 export { observeMcpConnections } from './runtime/mcp/mcp-connection-registry.js'

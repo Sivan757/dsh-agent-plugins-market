@@ -184,10 +184,12 @@
   }
 }
 
-/* Narrower still: two columns leave each description only a few characters. */
-@container (max-width: 420px) {
+/* Below 540px a two-column track shrinks each card under ~265px and crushes
+   titles beside version/provenance chips and switches; drop cleanly to one column. */
+@container (max-width: 540px) {
   .collection[data-resource-view='grid'] {
     grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
   }
 }
 

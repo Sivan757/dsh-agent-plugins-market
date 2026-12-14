@@ -47,6 +47,9 @@ export function SourceEditorModal(props: SourceEditorModalProps): ReactNode {
   return h(FormDialog, {
     onClose: props.onClose,
     title,
+    frame: false,
+    size: 'md',
+    height: 'auto',
     closeLabel: t('cancel'),
     // The removal of an existing source is a destructive action, so it leads
     // the button row; the row itself holds nothing but buttons.

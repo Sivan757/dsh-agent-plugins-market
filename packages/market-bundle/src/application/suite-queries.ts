@@ -19,6 +19,7 @@ import { qualifiedSuiteId, stripFrontmatter, type CatalogSnapshot } from '../../
 import type { InstalledEntry, Suite } from '../../../market-contracts/src/model/types.js'
 import type { McpMountDiagnostic } from '../../../market-contracts/src/contracts/mcp.js'
 import type { SuiteDetail, SuiteDocumentText, UserPanelKind } from '../../../market-contracts/src/contracts/market.js'
+import type { PolicyEvaluator } from '../../../market-contracts/src/contracts/policy.js'
 import type { DocumentTranslation } from '../../../market-contracts/src/contracts/translation.js'
 import type { LocalizeDocument, LocalizeFields } from '../../../market-contracts/src/ports/ports.js'
 import { loadSuiteOverrides } from '../../../market-mcp/src/index.js'
@@ -43,6 +44,8 @@ export interface SuiteQueryPorts {
   translateFields: LocalizeFields
   /** Resolve one document body, on the facade's own callback. */
   translateDocument: LocalizeDocument
+  /** Active enterprise policy evaluator for detail badges/locks. */
+  policyEvaluator?: () => PolicyEvaluator
 }
 
 export class SuiteQueries {
@@ -56,7 +59,22 @@ export class SuiteQueries {
     // The detail modal renders the same name and description as the card, so it
     // takes the same translations (and queues the same cache misses).
     const localized = this.ports.translateFields('market', suiteKey, { name: detail.name, description: detail.description ?? undefined }, this.ports.localePreference())
-    return { ...detail, ...localized.fields, ...(localized.pending > 0 ? { translationPending: localized.pending } : {}) }
+    const ev = this.ports.policyEvaluator?.()
+    const blocked = ev?.blockedReason(sourceId, suiteId)
+    const required = ev?.isRequiredExtension(sourceId, suiteId) ?? false
+    const enforced = ev?.isEnforcedExtension(sourceId, suiteId) ?? false
+    const recommended = ev?.isRecommendedExtension(sourceId, suiteId) ?? false
+    const policyNote = blocked ?? (required ? ev?.requiredNote(sourceId, suiteId) : recommended ? ev?.recommendedNote(sourceId, suiteId) : undefined)
+    const policyBadge: SuiteDetail['policyBadge'] = blocked !== undefined ? 'blocked' : required ? 'required' : recommended ? 'recommended' : undefined
+    const policyLocked = blocked !== undefined || enforced
+    return {
+      ...detail,
+      ...localized.fields,
+      ...(localized.pending > 0 ? { translationPending: localized.pending } : {}),
+      ...(policyBadge === undefined ? {} : { policyBadge }),
+      ...(policyLocked ? { policyLocked: true } : {}),
+      ...(policyNote === undefined ? {} : { policyNote })
+    }
   }
 
   /**

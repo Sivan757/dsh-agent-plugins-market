@@ -108,7 +108,7 @@ async function loadHost() {
   ])
   return {
     Context,
-    JsonlSessionPersistence: persistence.default,
+    JsonlSessionPersistence: persistence.JsonlSessionPersistence ?? persistence.default,
     readColdSessionLog: queryModule.readColdSessionLog,
     formatVersion: await currentFormatVersion(roots),
   }

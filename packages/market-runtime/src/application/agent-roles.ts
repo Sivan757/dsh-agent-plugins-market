@@ -33,6 +33,8 @@ export interface AgentRolePolicy {
   model?: string
   provider?: string
   reasoningEffort?: string
+  /** Optional workspace extension preset id/name, or `none` for zero managed extensions. */
+  extensionPreset?: string
   title?: string
   description?: string
   disabled: boolean
@@ -64,6 +66,12 @@ export function parseAgentRole(text: string): AgentRolePolicy {
   const camelEffort = optionalText(metadata.reasoningEffort, 'reasoningEffort')
   if (effort !== undefined && camelEffort !== undefined && effort !== camelEffort) throw new Error('agent metadata reasoning_effort and reasoningEffort conflict')
   const reasoningEffort = effort ?? camelEffort
+  const presetSnake = optionalText(metadata.extension_preset, 'extension_preset')
+  const presetCamel = optionalText(metadata.extensionPreset, 'extensionPreset')
+  if (presetSnake !== undefined && presetCamel !== undefined && presetSnake !== presetCamel) {
+    throw new Error('agent metadata extension_preset and extensionPreset conflict')
+  }
+  const extensionPreset = presetSnake ?? presetCamel
   const title = optionalText(metadata.name, 'name')
   const description = optionalText(metadata.description, 'description')
   if (model === 'inherit' && provider !== undefined) throw new Error('agent model inherit cannot specify a provider')
@@ -73,6 +81,7 @@ export function parseAgentRole(text: string): AgentRolePolicy {
     ...(model === undefined || model === 'inherit' ? {} : { model }),
     ...(provider === undefined ? {} : { provider }),
     ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
+    ...(extensionPreset === undefined ? {} : { extensionPreset }),
     ...(title === undefined ? {} : { title }),
     ...(description === undefined ? {} : { description })
   }

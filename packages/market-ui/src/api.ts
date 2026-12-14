@@ -9,7 +9,13 @@ import {
   type UserPanelEntryWire,
   type UserPanelKind
 } from '../../market-contracts/src/contracts/market.js'
-import { EXTENSION_ROUTES, type ExtensionHookRunInput, type ExtensionHookRunResult, type ExtensionHooksOverview } from '../../market-contracts/src/contracts/extension-presets.js'
+import {
+  EXTENSION_ROUTES,
+  type ExtensionHookRunInput,
+  type ExtensionHookRunResult,
+  type ExtensionHooksOverview,
+  type ExtensionPresetCatalogPayload
+} from '../../market-contracts/src/contracts/extension-presets.js'
 import { documentRoute, MARKET_API_PREFIX, suiteRoute } from '../../market-contracts/src/contracts/market.js'
 import type {
   McpBackendInfo,
@@ -38,6 +44,7 @@ import { resolveHiddenTabs, resolveTabOrder, type TabLayoutWire } from '../../ma
 import { INSTRUCTION_ROUTES } from '../../market-contracts/src/contracts/instructions.js'
 import type { InstructionDeleteResult, InstructionsPayload, InstructionSaveRequest } from '../../market-contracts/src/contracts/instructions.js'
 import type { DocumentTranslation } from '../../market-contracts/src/contracts/translation.js'
+import type { EnterprisePolicyBindInput, EnterprisePolicyOverview } from '../../market-contracts/src/contracts/policy.js'
 import { USER_HOOKS_ROUTES, type UserHookSaveRequest } from '../../market-contracts/src/contracts/user-hooks.js'
 
 export type {
@@ -71,6 +78,7 @@ export type {
   InstructionScope,
   InstructionSaveRequest
 } from '../../market-contracts/src/contracts/instructions.js'
+export type { EnterprisePolicyBindInput, EnterprisePolicyOverview } from '../../market-contracts/src/contracts/policy.js'
 
 /** The market overview wire, under the name the client surfaces use. */
 export type OverviewData = OverviewPayload
@@ -239,6 +247,11 @@ export async function fetchSuiteDetail(sourceId: string, suiteId: string, sessio
 
 export async function fetchMcpStatus(sessionId?: string): Promise<McpStatusPayload> {
   return withBusyOperation(() => getJson<McpStatusPayload>(sessionRoute(MARKET_ROUTES.mcpStatus, sessionId), 'MCP status failed'), { blocking: false })
+}
+
+/** Sessionless directory of saved extension presets for the agent-role editor. */
+export async function fetchExtensionPresetCatalog(signal?: AbortSignal): Promise<ExtensionPresetCatalogPayload> {
+  return getJson<ExtensionPresetCatalogPayload>(EXTENSION_ROUTES.presetCatalog, 'extension preset catalog failed', { ...(signal === undefined ? {} : { signal }) })
 }
 
 /** The settings Hooks tab: the configured hook declarations, sessionless. */
@@ -813,4 +826,35 @@ export async function saveUserHook(entry: UserHookSaveRequest): Promise<{ file: 
       'hook save failed'
     )
   )
+}
+
+/* ---- Enterprise team policy -------------------------------------------- */
+
+/** Read the current effective enterprise policy overview. */
+export async function fetchPolicyStatus(): Promise<EnterprisePolicyOverview> {
+  return withBusyOperation(() => getJson<EnterprisePolicyOverview>(MARKET_ROUTES.policyStatus, 'policy status failed'), { blocking: false })
+}
+
+/** Bind a user policy subscription (URL, file path, or inline policy) and sync. */
+export async function bindPolicy(input: EnterprisePolicyBindInput): Promise<EnterprisePolicyOverview> {
+  return withBusyOperation(async () => {
+    const payload = await postOkJson<{ policy: EnterprisePolicyOverview }>(MARKET_ROUTES.policyBind, { ...input }, 'policy bind failed')
+    return payload.policy
+  })
+}
+
+/** Unbind the user policy subscription (rejected when OS-managed). */
+export async function unbindPolicy(): Promise<EnterprisePolicyOverview> {
+  return withBusyOperation(async () => {
+    const payload = await postOkJson<{ policy: EnterprisePolicyOverview }>(MARKET_ROUTES.policyUnbind, {}, 'policy unbind failed')
+    return payload.policy
+  })
+}
+
+/** Force an immediate enterprise policy sync and catalog reconciliation. */
+export async function syncPolicy(): Promise<EnterprisePolicyOverview> {
+  return withBusyOperation(async () => {
+    const payload = await postOkJson<{ policy: EnterprisePolicyOverview }>(MARKET_ROUTES.policySync, {}, 'policy sync failed')
+    return payload.policy
+  })
 }

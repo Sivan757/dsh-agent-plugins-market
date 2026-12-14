@@ -28,6 +28,8 @@ import { ResourceList } from './ResourceList.js'
 import type { RenderExtensionDetail } from './details.js'
 import { useExtensionWindow, type ExtensionWindowObserver } from './use-window.js'
 import { canonicalPresetSelection, presetCoverage, presetSuggestionCandidates, resourceSelected, uniquePresetName } from './resource.js'
+import { presetRowFacts } from './row-facts.js'
+import { useTranslationEnabled } from '../../ui/translation-enabled.js'
 import { AiSelectionModal } from '../../ui/AiSelectionModal.js'
 import { DetailModal } from '../../ui/DetailModal.js'
 import css from './presets.module.css'
@@ -80,6 +82,7 @@ function SessionEntry({ sessionId, t, renderDetail, observer, useProjection }: E
   // One reading mode for the whole manager: the switch lives in the list's
   // toolbar, so the cards and the detail dialog behind them flip together.
   const [showOriginal, setShowOriginal] = useState(false)
+  const translationEnabled = useTranslationEnabled()
   const [clipboard, setClipboard] = useState<'copy' | 'paste' | null>(null),
     [clipText, setClipText] = useState('')
   const [leave, setLeave] = useState<{ action: () => void }>()
@@ -337,6 +340,7 @@ function SessionEntry({ sessionId, t, renderDetail, observer, useProjection }: E
   // would be a wait the other composer chips never ask for.
   const label = face === undefined ? (error === '' ? undefined : t('epLoadFailed')) : (face.presetName ?? t('epGlobal'))
   const name = label === undefined ? t('epTitle') : label + (face?.modified === true ? ' · ' + t('epModified') : '')
+  const accessibleName = label === undefined ? t('epTitle') : t('epTitle') + ' · ' + name
   const savedDirty = dirty && !libraryDraft
   const duplicate = data?.library.presets.some(p => p.name === newName.trim() && (naming !== 'rename' || p.id !== editing)) === true
   const editableClipboard = (target: EventTarget | null) => target instanceof HTMLElement && !!target.closest('input, textarea, select, [contenteditable="true"]')
@@ -351,12 +355,12 @@ function SessionEntry({ sessionId, t, renderDetail, observer, useProjection }: E
         selection="check"
         selectedId={unready || face?.modified === true ? undefined : (face?.presetId ?? 'global')}
         anchor={
-          <Tooltip label={label === undefined ? t('epTitle') : t('epTitle') + ' · ' + name} side="top">
+          <Tooltip label={accessibleName} side="top">
             <span>
               <button
                 type="button"
                 className={entryCss.entryTrigger}
-                aria-label={name}
+                aria-label={accessibleName}
                 aria-haspopup="menu"
                 aria-expanded={menu}
                 disabled={manager}
@@ -413,7 +417,8 @@ function SessionEntry({ sessionId, t, renderDetail, observer, useProjection }: E
           open
           title={t('epManageTitle')}
           closeLabel={t('epClose')}
-          className={css.modal}
+          size="lg"
+          height="frame"
           contentClassName={css.modalContent}
           onClose={dismiss}
           actions={
@@ -714,6 +719,17 @@ function SessionEntry({ sessionId, t, renderDetail, observer, useProjection }: E
             // has, in the order that keeps the ones that carry a selection when the list
             // is cut at the bound the contract states.
             candidates: presetSuggestionCandidates(data?.resources ?? []),
+            // The suggestion rows are the manager's own cards: the facts come
+            // from the adapter both surfaces share, and a card opens the same
+            // detail dialog the list opens.
+            candidateFacts: id => {
+              const row = data?.resources.find(resource => resource.id === id)
+              return row === undefined ? undefined : presetRowFacts({ t, row, resources: data?.resources ?? [], on: false, showOriginal, translationEnabled })
+            },
+            onOpenCandidate: id => {
+              const row = data?.resources.find(resource => resource.id === id)
+              if (row !== undefined) setDetail(row)
+            },
             onApply: async (suggestion, ids) => {
               // The suggestion names rows the way a person does, so the preset has to carry
               // the same closure the manager's switches build. A row under a suite carries

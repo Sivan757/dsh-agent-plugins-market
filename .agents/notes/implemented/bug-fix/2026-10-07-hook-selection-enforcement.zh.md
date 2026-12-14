@@ -28,7 +28,7 @@ Status: implemented
 
 路由级回归保留已安装套件的正向用例，并检查用户 Hook 的负向用例。运行时测试覆盖匹配分组和越界标识。
 
-[隔离验收报告](../../../../docs/reference/version-repair-2026-10-07.md)记录浏览器选择、实际 shell 标记与重启证据。
+隔离验收报告 (`docs/reference/version-repair-2026-10-07.md`)记录浏览器选择、实际 shell 标记与重启证据。
 
 ## Related
 

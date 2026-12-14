@@ -1,8 +1,14 @@
-# Per-workspace surface toggles
+# Agent Note: Per-workspace surface toggles
 
-Date: 2026-10-03 · Status: implemented · Surfaces: market, skills, commands, agents, mcp, lsp
+Status: implemented
+
+Date: 2026-10-03 · Surfaces: market, skills, commands, agents, mcp, lsp
 
 Current scope: session presets own new-session authorization. This record retains the legacy global storage and compatibility rationale. The [policy stability decision](../architecture/2026-10-08-policy-and-recovery-stability.md) replaces separate mutable surface state and non-refreshing writes with one owner.
+
+## Problem
+
+Users needed independent per-workspace enable/disable switches across the six plugin surfaces without polluting project trees or re-registering host providers.
 
 ## Decision
 

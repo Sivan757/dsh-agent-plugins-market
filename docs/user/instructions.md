@@ -1,4 +1,4 @@
-# System prompt
+# System Prompt
 
 English | [简体中文](instructions.zh.md) | [README](../../README.md)
 
@@ -6,7 +6,7 @@ English | [简体中文](instructions.zh.md) | [README](../../README.md)
 
 ## What the page shows
 
-The **System prompt** tab lists the `AGENTS.md` files the host injects into the session's system prompt: one card per file that exists, in the order the host loads them, and the project files sit in the same list as your global ones. Discovery, load order, deduplication and the byte budget all come from the harness package `@deepseek-ai/dsh-agent-instructions`, so the page and the prompt cannot disagree: a row's status comes from the text the model receives.
+The **System Prompt** tab lists the `AGENTS.md` files the host injects into the session's system prompt: one card per file that exists, in the order the host loads them, and the project files sit in the same list as your global ones. Discovery, load order, deduplication and the byte budget all come from the harness package `@deepseek-ai/dsh-agent-instructions`, so the page and the prompt cannot disagree: a row's status comes from the text the model receives.
 
 A card opens the file for reading: its absolute path, the scope it belongs to, what it contributes to the prompt, its size and its share of the budget, then the file's text. **Edit** and **Delete** live in that dialog, so browsing the chain never puts you in an editor by accident. **Create** asks which candidate to create, because the chain has one candidate per root and the project's are the ones that go into your repository.
 

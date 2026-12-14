@@ -5,9 +5,9 @@ description: Analyze this machine's DeepSeek Harness session history and report 
 
 # Insight
 
-Turn recorded DeepSeek Harness sessions into an evidence-backed workflow review: a self-contained HTML dashboard plus a companion JSON report under `$DSH_HOME/insights/runs/<run-id>/`. Two stages produce it, and you can run either alone.
+Turn recorded DeepSeek Harness sessions into an evidence-backed workflow review and **Context & Capability Bloat Inspector (上下文与能力体检仪)**: a self-contained HTML dashboard plus a companion JSON report under `$DSH_HOME/insights/runs/<run-id>/`. Two stages produce it, and you can run either alone.
 
-- The **deterministic stage** reads the session logs and computes everything countable — sessions, task families, token usage, tool and skill usage, failures and retries, time comparison between two periods. It is offline: no model call, no network.
+- The **deterministic stage** reads the session logs offline (no model call, no network) and computes sessions, task families, token usage, tool/Skill/MCP usage, failures and retries, period comparison, and **`capability_health`** (cache read vs. fresh input tokens, subagent token share, observed vs. used and dormant MCP connectors, distinct active vs. mentioned-only Skills, and median offered vs. called tools when declaration snapshots are present).
 - The **semantic stage** hands you bounded, sanitized evidence in batches, and you supply the reading: one facet object per task, then a narrative aggregate. Facets are what make the report traceable — every claim in it can be traced back to the evidence that supports it.
 
 The engine ships with this skill and runs on Node alone; Python is not required. Session logs are read in place and never modified.
@@ -50,7 +50,9 @@ node <skill-dir>/scripts/insight.mjs semantic cleanup --workdir DIR [--confirm]
 
 ## Deterministic report
 
-Run `report`. It prints the run directory and the two artifact paths. Read `report.json` before summarizing: it carries `scope`, `totals`, per-project and per-workflow breakdowns, usage patterns, wins and friction, recommendations, and a `coverage` block. Report every coverage note — skipped or unreadable logs, unknown record types, sessions outside the window — because they bound what the numbers mean.
+Run `report`. It prints the run directory and the two artifact paths. Read `report.json` before summarizing: it carries `scope`, `totals`, `capability_health`, per-project and per-workflow breakdowns, usage patterns, wins and friction, deterministic recommendations (including bloat and per-session Preset suggestions for dormant MCP connectors or uncached prefix overhead), and a `coverage` block. Report every coverage note — skipped or unreadable logs, unknown record types, sessions outside the window — because they bound what the numbers mean.
+
+When summarizing `capability_health` (and the HTML **Context & Capability Health / 上下文与能力体检** section), distinguish measured log fields from missing snapshots (`offered_tools_median` and `unused_tool_ratio` are `null` when logs lack tool declarations), and use standard terms: `Plugin` (`扩展`), `MCP` (`连接器`), `Preset` (`扩展预设`), and `Skills` (`技能`).
 
 ## Semantic report
 
@@ -75,5 +77,5 @@ The batch contract is authoritative for field names and enum values; these are t
 - **`primary_success`** — the one thing that went well, when something did. When nothing did, say `none` rather than reaching for the nearest label.
 - **`user_satisfaction_counts`** — base this only on explicit user signals: praise, corrections, complaints, abandonment. Silence is not satisfaction.
 - **`evidence_refs`** — at least one, naming the evidence the judgment rests on. A facet that cannot point at its evidence does not belong in the report.
-- **Spend** — the facet schema does not carry cost, so read it from the deterministic report's totals and its per-project, per-family and per-role aggregates: token usage in and out, cache reads against fresh input, and how much work ran in subagents. Lead with spend when one project or workflow takes a disproportionate share, or when cache reads are far below what the work allows, and name the most expensive family the aggregates actually support — describing it as a family when that is the finest figure there is, rather than calling it a single request. Every spend figure names the sessions behind it.
-- **Recommendations** — one change per friction pattern, phrased as something the user can do in a session. Instructions the user repeated across multiple sessions are the strongest candidates: they should not have to repeat themselves.
+- **Spend & capability health** — the facet schema does not carry cost, so read spend and bloat from `totals`, `capability_health`, and per-project / per-family / per-role aggregates: fresh vs. cached input tokens (`cache_read_ratio`), subagent token share, dormant MCP connectors, and unused offered tools. Lead with spend when one project or workflow takes a disproportionate share, or when cache reads are far below what the work allows, and name the most expensive family the aggregates actually support — describing it as a family when that is the finest figure there is, rather than calling it a single request. Every spend figure names the sessions behind it.
+- **Recommendations** — one change per friction or bloat pattern, phrased as something the user can act on (e.g., moving rarely used Plugins and MCP connectors into a scoped Preset, or fixing Skill descriptions). Instructions the user repeated across multiple sessions are the strongest candidates: they should not have to repeat themselves.

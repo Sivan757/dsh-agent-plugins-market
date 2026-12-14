@@ -2,6 +2,10 @@
 
 Status: implemented
 
+## Problem
+
+Internal source directories lacked explicit ownership boundaries and dependency-edge enforcement while still needing a single public npm installation package.
+
 ## Decision
 
 Eight private workspaces own catalog, runtime, MCP, LSP, translation, browser UI, product composition and stateless contracts. The public installation package remains dsh-agent-plugins-market.
@@ -30,7 +34,7 @@ Bundle-local session assembly owns per-agent maps, selection application, cached
 
 Tests remain in the root integration suite for this migration. Package-entry smoke tests complement internal unit tests. All 1,860 frozen test identities remain exercised.
 
-[The migration contract](../../../../docs/developer/design/domain-workspace-refactor.md) records ownership and exclusions. [The behavior freeze](../../../../docs/reference/behavior-freeze-2026-10-07.md) remains the comparison baseline.
+The migration contract (`docs/developer/design/domain-workspace-refactor.md`) records ownership and exclusions. The behavior freeze (`docs/reference/behavior-freeze-2026-10-07.md`) remains the comparison baseline.
 
 ## Related
 

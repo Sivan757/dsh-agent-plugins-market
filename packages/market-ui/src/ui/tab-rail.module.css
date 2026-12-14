@@ -92,11 +92,11 @@
   text-align: center;
   border: 0;
   border-radius: var(--dsw-radius-md);
-  padding: 5px 10px;
+  padding: 5px 7px;
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   font: inherit;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 400;
   line-height: 18px;
   white-space: nowrap;

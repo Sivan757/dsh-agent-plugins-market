@@ -20,6 +20,10 @@ Agent personas are the read-only exception, scoped tightly:
 - `reasoning_effort` is stored canonically; the `reasoningEffort` alias is accepted on input and normalized away.
 - The catch-all metadata row excludes the routing keys on agent personas so they do not render twice.
 
+## Alternatives considered
+
+- **Allow full markdown editing for plugin personas or hide routing settings altogether**: rejected because body edits mutate suite-owned prompts while routing fields are machine-local user preferences.
+
 ## Verification
 
 - Probe tests: routing-only flip on a plugin persona succeeds and rewrites the registered file; a body edit and a `tools` edit are each rejected with the specific error; the file stays untouched on rejection.

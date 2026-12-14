@@ -5,9 +5,6 @@ node_modules/
 client/*.js
 client/*.map
 client/*.css
-# docs-site build output and the guide copies generated before each build
-/docs-site/dist/
-/docs-site/guide/
 *.tgz
 .DS_Store
 scripts/npm-token-setup.sh
@@ -19,6 +16,3 @@ scripts/npm-token-setup.sh
 
 # local pnpm store created by tooling runs
 .pnpm-store/
-
-# the host's skills directory, linked by scripts/host-skills.mjs
-/.agents/skills

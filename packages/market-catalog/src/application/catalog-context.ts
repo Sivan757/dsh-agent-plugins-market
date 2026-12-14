@@ -97,6 +97,8 @@ export class CatalogContext implements SnapshotHost {
   private refreshPass: Promise<void> | undefined
   /** Whether a change landed after the running pass started; it earns one more pass. */
   private refreshQueued = false
+  /** Dynamic intranet HTTP archive allowance pushed by an active enterprise policy. */
+  private policyAllowHttpArchives = false
 
   readonly statePath: string
   readonly userRoot: string
@@ -144,6 +146,16 @@ export class CatalogContext implements SnapshotHost {
   /** Whether native project layouts (`.claude/`, `.agents/`) take part in discovery. */
   get scanProjectLayouts(): boolean {
     return this.scanProjectLayoutsEnabled
+  }
+
+  /** Whether plain-http archive downloads are permitted (host config or enterprise policy). */
+  get allowHttpArchives(): boolean {
+    return this.git.allowHttpArchives === true || this.policyAllowHttpArchives
+  }
+
+  /** Apply the active enterprise policy's `allowHttpArchives` setting. */
+  setPolicyAllowHttpArchives(allow: boolean): void {
+    this.policyAllowHttpArchives = allow
   }
 
   /** One install entry, or undefined when the suite is not installed. */

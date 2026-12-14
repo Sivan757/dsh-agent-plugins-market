@@ -6,14 +6,14 @@ English | [简体中文](translation.zh.md) | [README](../../README.md)
 
 Turn **Translation** on in the plugin configuration card to read descriptions and document prose in the interface language: Simplified Chinese or English. It is on by default in both interface languages; your saved choice takes priority until **Use default** restores the default. An English interface translates Chinese text into English. Names and keywords remain unchanged for searching, sorting, copying and invocation.
 
-| Tab            | Description                        |
-| -------------- | ---------------------------------- |
-| Market         | Suite description                  |
-| Skills         | Skill description                  |
-| Commands       | Command description                |
-| Agent personas | Persona description                |
-| MCP services   | One line per tool                  |
-| LSP servers    | The entry has no description field |
+| Tab         | Description                        |
+| ----------- | ---------------------------------- |
+| Marketplace | Plugin description                 |
+| Skills      | Skill description                  |
+| Commands    | Command description                |
+| Agents      | Agent description                  |
+| MCP         | One line per tool                  |
+| LSP         | The entry has no description field |
 
 Translation tries these levels in order, keeping the original readable while work is pending:
 
@@ -24,7 +24,7 @@ Translation tries these levels in order, keeping the original readable while wor
 
 Descriptions are requested as their panels or menu candidates are read, not by a startup translation sweep. The slash menu serves current descriptions immediately. While it stays open, it performs up to 40 follow-up reads, at least 1.5 seconds apart, and refreshes changed descriptions without another keystroke. Closing the menu or disabling translation stops those reads. After that limit, later candidate requests can revalidate again. Hosts without the public menu controller update only on subsequent candidate requests.
 
-A skill, command or agent-persona detail opens with its document already expanded. Collapse it from its header, or expand a document row in a Market suite detail, to read it. Icons beside the filename select Original, Translation or Bilingual without collapsing the document. Hover for labels, or use the keyboard to change modes. One shared mode applies to every document, so a click changes them all. Original is the default, and opening a document starts no translation. Translation and Bilingual pair each translated paragraph with its original. During work, a spinner replaces the selected mode icon instead of adding loading text to the body. Unexpanded documents are not pretranslated. Original mode stops further translation reads, but submitted server work can finish.
+A skill, command or agent detail opens with its document already expanded. Collapse it from its header, or expand a document row in a Marketplace plugin detail, to read it. Icons beside the filename select Original, Translation or Bilingual without collapsing the document. Hover for labels, or use the keyboard to change modes. One shared mode applies to every document, so a click changes them all. Original is the default, and opening a document starts no translation. Translation and Bilingual pair each translated paragraph with its original. During work, a spinner replaces the selected mode icon instead of adding loading text to the body. Unexpanded documents are not pretranslated. Original mode stops further translation reads, but submitted server work can finish.
 
 The controls remain in the document header while that document scrolls. They leave the pinned position at its end and when it closes.
 

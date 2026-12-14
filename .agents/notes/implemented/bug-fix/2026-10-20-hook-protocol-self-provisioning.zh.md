@@ -14,7 +14,7 @@ Status: superseded
 
 `@deepseek-ai/dsh-hook-protocol` 成为 `dependencies` 条目，携带支持窗口 `>=0.2.0-rc.2 <0.3.0-0`。正常插件安装时 pnpm 把它装进消费方 profile，静态 import 从 profile 中的副本解析，源码保留原静态 import 不变。`peerDependencies` 条目与 devDependencies 镜像一并删除，锁文件重新生成。
 
-该包适合作 dependency，因为它是一个普通库。它发布的 `lib/index.js` 没有任何 import 语句，不注册 cordis service，只导出函数与类型，所以 profile 中的副本不会遮蔽任何宿主 service。这正是[插件开发标准](../../../../docs/reference/dsh-plugin-development-standard.md)给自供能力规定的条件，也与本插件对 LSP 系列包已有的做法相同。
+该包适合作 dependency，因为它是一个普通库。它发布的 `lib/index.js` 没有任何 import 语句，不注册 cordis service，只导出函数与类型，所以 profile 中的副本不会遮蔽任何宿主 service。这正是自供能力需满足的条件，也与本插件对 LSP 系列包已有的做法相同。
 
 锁文件把声明的窗口解析到它的下限 `0.2.0-rc.2`，因为 prerelease 范围会解析到窗口内最低的版本。这正是 profile 安装拿到的版本，因此也是本仓现在测试的版本。对本插件引入的每个函数而言，两个已发布产物完全一致：架构评审用 diff 比较了 `0.2.0-rc.2` 与 `0.2.1-rc.2`，唯一新增的是 `selectHookGroups`。本插件从不调用它，但仅用于开发的 bridge 包会调用，这正是下一节要解决的冲突。这个形态在运行时是惰性的，并作为已接受的后果记录在此。
 

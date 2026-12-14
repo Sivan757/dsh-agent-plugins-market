@@ -1,0 +1,1614 @@
+{
+  "schemaVersion": "1.0.0",
+  "generatedAt": "2026-12-12",
+  "totalEntries": 37,
+  "stacks": [
+    {
+      "id": "fullstack-standard",
+      "name": {
+        "zh": "全栈研发标配",
+        "en": "Full-Stack Standard"
+      },
+      "tagline": {
+        "zh": "工程提效工具 + TDD 工程纪律 + 实时 API 文档与浏览器自测",
+        "en": "Core engineering toolkit, TDD workflows, live docs, and browser E2E"
+      },
+      "badge": {
+        "zh": "全栈主力",
+        "en": "Popular"
+      },
+      "pluginIds": ["toolkit", "engineering", "obra-superpowers", "upstash-context7", "microsoft-playwright-mcp"],
+      "totalTokens": 5069
+    },
+    {
+      "id": "frontend-craft",
+      "name": {
+        "zh": "前端设计与体验",
+        "en": "Frontend & Design Craft"
+      },
+      "tagline": {
+        "zh": "React/Next.js 规范 + Tailwind UI 指南 + Playwright 视觉自检",
+        "en": "React/Next.js patterns, Tailwind UI craft, and browser verification"
+      },
+      "badge": {
+        "zh": "前端推荐",
+        "en": "Frontend"
+      },
+      "pluginIds": ["engineering", "vercel-labs-agent-skills", "saadeghi-daisyui", "microsoft-playwright-mcp", "upstash-context7"],
+      "totalTokens": 3611
+    },
+    {
+      "id": "security-review",
+      "name": {
+        "zh": "代码审查与质量审计",
+        "en": "Code Review & Security Audit"
+      },
+      "tagline": {
+        "zh": "双专家审查 + 安全漏洞排查 + 仓库上下文打包分析",
+        "en": "Dual-agent code review, security auditing, and codebase analysis"
+      },
+      "badge": {
+        "zh": "安全审计",
+        "en": "Security"
+      },
+      "pluginIds": ["toolkit", "trailofbits-skills", "mattpocock-skills", "yamadashy-repomix"],
+      "totalTokens": 7030
+    },
+    {
+      "id": "team-baseline",
+      "name": {
+        "zh": "团队保底规范包",
+        "en": "Team Baseline Pack"
+      },
+      "tagline": {
+        "zh": "零脚本纯技能基线：研发工作流 + 文档处理 + 上下文工程",
+        "en": "Zero-script prompt-only baseline: core workflows, docs, and context"
+      },
+      "badge": {
+        "zh": "保底首选",
+        "en": "Baseline"
+      },
+      "pluginIds": ["toolkit", "plugin-dev", "anthropics-skills", "muratcankoylan-context-engineering"],
+      "totalTokens": 6174
+    }
+  ],
+  "entries": [
+    {
+      "id": "plugin-dev",
+      "name": "plugin-dev",
+      "author": "DeepSeek Harness",
+      "firstParty": true,
+      "featured": true,
+      "repoUrl": "https://github.com/Sivan757/dsh-agent-plugins-market",
+      "sourceUrl": "https://github.com/Sivan757/dsh-agent-plugins-market",
+      "pluginSelector": "plugin-dev",
+      "dialect": "agent-plugins",
+      "dialects": ["agent-plugins"],
+      "categories": ["workflow", "testing", "docs"],
+      "updatedAt": "2026-12-10",
+      "capabilities": {
+        "skills": 8,
+        "commands": 1,
+        "agents": 3,
+        "mcp": 0,
+        "lsp": 0,
+        "hooks": 0
+      },
+      "summary": {
+        "zh": "官方扩展开发工具集：涵盖技能编写、专家设计、钩子与连接器集成，以及技能评测基准工具。",
+        "en": "First-party plugin authoring toolkit: skills for agent, command, hook, and MCP development plus skill-creator eval tooling."
+      },
+      "description": {
+        "zh": "面向 DeepSeek Harness 的第一方扩展开发套装，内含插件结构规范、技能创建器（含基准评测与触发词优化）、钩子开发、连接器集成及 3 位专业评审/校验专家。",
+        "en": "Official DeepSeek Harness authoring plugin covering plugin structure, skill-creator with evaluation benchmarks, hook and MCP integration guides, `/create-plugin`, and 3 specialist agents."
+      },
+      "highlights": {
+        "zh": ["内置 skill-creator 技能创建与触发率评测工具", "覆盖专家、快捷指令、钩子与连接器全套开发指南", "随 DSH 预设来源自带，开箱即可本地扫描"],
+        "en": [
+          "Includes skill-creator with benchmark & trigger optimization",
+          "Covers agent, command, hook, and MCP authoring workflows",
+          "Pre-registered in DSH default source for instant install"
+        ]
+      },
+      "tags": ["first-party", "dsh", "authoring", "skill-creator", "evals", "plugin-dev", "skill", "command", "agent", "hook", "mcp", "creator"],
+      "version": "0.1.1",
+      "license": "MIT",
+      "components": {
+        "skills": ["agent-development", "command-development", "hook-development", "mcp-integration", "plugin-evals", "plugin-settings", "plugin-structure", "skill-creator"],
+        "commands": ["/create-plugin"],
+        "agents": ["agent-creator", "plugin-validator", "skill-reviewer"],
+        "mcp": [],
+        "lsp": [],
+        "hooks": []
+      },
+      "contextTokens": 2071,
+      "riskTier": "prompt-only",
+      "distribution": "git"
+    },
+    {
+      "id": "toolkit",
+      "name": "toolkit",
+      "author": "DeepSeek Harness",
+      "firstParty": true,
+      "featured": true,
+      "repoUrl": "https://github.com/Sivan757/dsh-agent-plugins-market",
+      "sourceUrl": "https://github.com/Sivan757/dsh-agent-plugins-market",
+      "pluginSelector": "toolkit",
+      "dialect": "agent-plugins",
+      "dialects": ["agent-plugins"],
+      "categories": ["coding", "workflow", "docs"],
+      "updatedAt": "2026-12-10",
+      "capabilities": {
+        "skills": 7,
+        "commands": 2,
+        "agents": 2,
+        "mcp": 0,
+        "lsp": 0,
+        "hooks": 0
+      },
+      "summary": {
+        "zh": "DSH 日常研发工具集：项目初始化、代码库探索、运行时验证、代码精简、会话复盘与 AGENTS.md 审计。",
+        "en": "Everyday DeepSeek Harness toolset: project init, codebase exploration, verification, code simplification, session insights, and AGENTS.md auditing."
+      },
+      "description": {
+        "zh": "第一方核心效率扩展包，集成 `/init`、`/explore`、`/verify`、`/simplify`、`/insight`（离线会话复盘看板）、`/code-reviewer` 与自动化推荐能力。",
+        "en": "First-party productivity plugin bundling `/init`, `/explore`, `/verify`, `/simplify`, `/insight` offline session dashboard, `/code-reviewer`, and automation recommendations."
+      },
+      "highlights": {
+        "zh": ["提供离线自包含 HTML 会话洞察报告（insight）", "支持 /code-reviewer 双专家协同代码审查", "支持 AGENTS.md 质量审计与经验沉淀"],
+        "en": [
+          "Offline self-contained HTML session dashboard via insight",
+          "Orchestrated /code-reviewer command with dedicated agents",
+          "AGENTS.md quality audit and session learnings capture"
+        ]
+      },
+      "tags": ["first-party", "dsh", "toolkit", "code-review", "simplify", "insight", "agents-md", "init", "explore", "verify", "automation"],
+      "version": "0.6.1",
+      "license": "MIT",
+      "components": {
+        "skills": ["agents-md-audit", "automation-recommender", "explore", "init", "insight", "simplify", "verify"],
+        "commands": ["/code-reviewer", "/revise-agents-md"],
+        "agents": ["code-reviewer", "code-simplifier"],
+        "mcp": [],
+        "lsp": [],
+        "hooks": []
+      },
+      "contextTokens": 1102,
+      "riskTier": "prompt-only",
+      "distribution": "git"
+    },
+    {
+      "id": "engineering",
+      "name": "engineering",
+      "author": "DeepSeek Harness",
+      "firstParty": true,
+      "featured": true,
+      "repoUrl": "https://github.com/Sivan757/dsh-agent-plugins-market",
+      "sourceUrl": "https://github.com/Sivan757/dsh-agent-plugins-market",
+      "pluginSelector": "engineering",
+      "dialect": "agent-plugins",
+      "dialects": ["agent-plugins"],
+      "categories": ["coding", "design", "security", "workflow"],
+      "updatedAt": "2026-12-10",
+      "capabilities": {
+        "skills": 2,
+        "commands": 11,
+        "agents": 12,
+        "mcp": 0,
+        "lsp": 0,
+        "hooks": 0
+      },
+      "summary": {
+        "zh": "工程化研发工作流：特性开发编排、遗留系统现代化迁移、前端设计指引、交互式演示页与安全审查专家。",
+        "en": "Engineering workflows: guided feature development, legacy modernization pipeline, frontend design direction, interactive playgrounds, and security review."
+      },
+      "description": {
+        "zh": "面向大型工程项目的第一方扩展包，包含 `/feature-dev`、10 个 `/modernize-*` 现代化改造快捷指令、12 位架构/安全/迁移专家及前端视觉设计技能。",
+        "en": "First-party engineering plugin featuring `/feature-dev`, 10 `/modernize-*` legacy migration commands, 12 architecture/security/migration agents, and `frontend-design` + `playground` skills."
+      },
+      "highlights": {
+        "zh": ["12 位工程专家覆盖探索、架构、安全审计与代码审查", "完整遗留系统现代化迁移工作流脚本与快捷指令", "自带 frontend-design 与 playground 交互式前端技能"],
+        "en": [
+          "12 specialist agents for architecture, security, and migration",
+          "End-to-end legacy modernization workflow scripts & commands",
+          "Ships frontend-design and interactive playground skills"
+        ]
+      },
+      "tags": ["first-party", "dsh", "engineering", "architecture", "security", "frontend", "modernization", "feature", "design", "playground"],
+      "version": "0.1.0",
+      "license": "MIT",
+      "components": {
+        "skills": ["frontend-design", "playground"],
+        "commands": [
+          "/feature-dev",
+          "/modernize-assess",
+          "/modernize-brief",
+          "/modernize-extract-rules",
+          "/modernize-harden",
+          "/modernize-map",
+          "/modernize-preflight",
+          "/modernize-reimagine",
+          "/modernize-status",
+          "/modernize-transform",
+          "/modernize-uplift"
+        ],
+        "agents": [
+          "architecture-critic",
+          "business-rules-extractor",
+          "code-architect",
+          "code-explorer",
+          "code-reviewer",
+          "legacy-analyst",
+          "scaffolder",
+          "security-auditor",
+          "security-reviewer",
+          "test-engineer",
+          "uplift-migrator",
+          "version-delta-analyst"
+        ],
+        "mcp": [],
+        "lsp": [],
+        "hooks": []
+      },
+      "contextTokens": 1922,
+      "riskTier": "prompt-only",
+      "distribution": "git"
+    },
+    {
+      "id": "claude-plugins-official",
+      "name": "anthropics/claude-plugins-official",
+      "author": "Anthropic",
+      "firstParty": false,
+      "featured": true,
+      "repoUrl": "https://github.com/anthropics/claude-plugins-official",
+      "sourceUrl": "https://github.com/anthropics/claude-plugins-official",
+      "pluginSelector": "claude-plugins-official",
+      "dialect": "claude-code",
+      "dialects": ["claude-code"],
+      "categories": ["collection", "coding", "mcp", "devops"],
+      "updatedAt": "2026-11-18",
+      "capabilities": {
+        "skills": 57,
+        "commands": 24,
+        "agents": 18,
+        "mcp": 16,
+        "lsp": 11,
+        "hooks": 12
+      },
+      "summary": {
+        "zh": "Anthropic 官方 Claude Code 扩展目录，收录 300+ 个官方与生态扩展，覆盖代码开发、连接器与多语言引擎。",
+        "en": "Official Anthropic-managed directory of 300+ Claude Code plugins spanning feature workflows, MCP integrations, and language servers."
+      },
+      "description": {
+        "zh": "Claude Code 官方权威来源仓库，包含 feature-dev、code-simplifier、security-guidance、commit-commands、GitHub 连接器及多种主流编程语言引擎扩展。",
+        "en": "Anthropic's primary marketplace repository bundling official plugins such as feature-dev, code-simplifier, security-guidance, GitHub MCP, and multi-language LSP plugins."
+      },
+      "highlights": {
+        "zh": ["收录 318 个扩展声明（其中 57 个位于本仓库内）", "涵盖 GitHub、Linear 等官方连接器及 TypeScript/Pyright 等语言引擎", "DSH 可直接添加为来源并按需安装单个扩展"],
+        "en": [
+          "Catalogs 318 plugins (57 hosted directly in the repository)",
+          "Includes official MCP integrations and TypeScript/Pyright LSP plugins",
+          "Add directly as a DSH Source and install individual plugins on demand"
+        ]
+      },
+      "tags": ["official", "anthropic", "marketplace", "lsp", "mcp", "claude-code"],
+      "contextTokens": 14548,
+      "riskTier": "local-code",
+      "distribution": "git"
+    },
+    {
+      "id": "obra-superpowers",
+      "name": "obra/superpowers",
+      "author": "Jesse Vincent (obra)",
+      "firstParty": false,
+      "featured": true,
+      "repoUrl": "https://github.com/obra/superpowers",
+      "sourceUrl": "https://github.com/obra/superpowers",
+      "pluginSelector": "superpowers",
+      "dialect": "claude-code",
+      "dialects": ["claude-code", "codex", "cursor", "kimi"],
+      "categories": ["workflow", "testing", "coding"],
+      "updatedAt": "2026-11-18",
+      "capabilities": {
+        "skills": 15,
+        "commands": 0,
+        "agents": 0,
+        "mcp": 0,
+        "lsp": 0,
+        "hooks": 1
+      },
+      "summary": {
+        "zh": "高星 Agent 工程方法论扩展：提供头脑风暴、计划拆解、TDD 测试驱动、子代理协同与系统调试技能，兼容四种布局。",
+        "en": "Highly popular agentic engineering workflow plugin with brainstorming, planning, TDD, subagent execution, and systematic debugging across four dialects."
+      },
+      "description": {
+        "zh": "社区最受欢迎的软件工程工作流扩展之一，提供 15 个可组合技能与 1 个启动钩子，同时兼容 Claude Code、Codex、Cursor 与 Kimi 布局。",
+        "en": "Widely adopted software engineering methodology plugin shipping 15 composable skills and 1 startup hook with manifests for Claude Code, Codex, Cursor, and Kimi."
+      },
+      "highlights": {
+        "zh": ["15 个工程技能覆盖需求澄清、计划编排与 TDD 验证", "原生附带 .claude-plugin、.codex-plugin、.cursor-plugin 与 .kimi-plugin", "内置会话启动钩子自动注入工程纪律"],
+        "en": [
+          "15 engineering skills covering brainstorming, planning, and TDD",
+          "Ships manifests for Claude Code, Codex, Cursor, and Kimi",
+          "Includes session startup hook for consistent workflow injection"
+        ]
+      },
+      "tags": ["superpowers", "tdd", "planning", "debugging", "kimi", "codex", "cursor"],
+      "contextTokens": 1462,
+      "riskTier": "local-code",
+      "distribution": "git"
+    },
+    {
+      "id": "mattpocock-skills",
+      "name": "mattpocock/skills",
+      "author": "Matt Pocock",
+      "firstParty": false,
+      "featured": true,
+      "repoUrl": "https://github.com/mattpocock/skills",
+      "sourceUrl": "https://github.com/mattpocock/skills",
+      "pluginSelector": "skills",
+      "dialect": "skill-collection",
+      "dialects": ["skill-collection"],
+      "categories": ["coding", "testing", "workflow"],
+      "updatedAt": "2026-11-18",
+      "capabilities": {
+        "skills": 39,
+        "commands": 0,
+        "agents": 0,
+        "mcp": 0,
+        "lsp": 0,
+        "hooks": 0
+      },
+      "summary": {
+        "zh": "Matt Pocock 整理的 39 个高频研发技能合集，涵盖 PRD 撰写、架构重构、测试设计与 TypeScript 工程实践。",
+        "en": "Curated collection of 39 practical engineering skills by Matt Pocock covering PRD drafting, refactoring, testing, and TypeScript workflows."
+      },
+      "description": {
+        "zh": "无 Manifest 纯技能集合的代表仓库，DSH 可免转换直接扫描发现全部 39 个 `SKILL.md` 技能。",
+        "en": "Manifest-less skill collection repository where DSH discovers all 39 `SKILL.md` skills directly without conversion or file copying."
+      },
+      "highlights": {
+        "zh": ["39 个即用型研发技能，零配置直接发现", "涵盖需求拆解、Grill Me 设计审问、TDD 与代码精简", "纯 Markdown 技能目录结构，极易按需启停"],
+        "en": [
+          "39 ready-to-use engineering skills discovered zero-config",
+          "Covers specs, design interrogation, TDD, and refactoring",
+          "Pure Markdown skill collection with granular toggle support"
+        ]
+      },
+      "tags": ["typescript", "skills", "tdd", "prd", "mattpocock", "skill-collection"],
+      "contextTokens": 3566,
+      "riskTier": "prompt-only",
+      "distribution": "git"
+    },
+    {
+      "id": "juliusbrussee-caveman",
+      "name": "JuliusBrussee/caveman",
+      "author": "Julius Brussee",
+      "firstParty": false,
+      "featured": true,
+      "repoUrl": "https://github.com/JuliusBrussee/caveman",
+      "sourceUrl": "https://github.com/JuliusBrussee/caveman",
+      "pluginSelector": "caveman",
+      "dialect": "claude-code",
+      "dialects": ["claude-code"],
+      "categories": ["workflow", "coding", "docs"],
+      "updatedAt": "2026-11-18",
+      "capabilities": {
+        "skills": 22,
+        "commands": 1,
+        "agents": 3,
+        "mcp": 0,
+        "lsp": 0,
+        "hooks": 4
+      },
+      "summary": {
+        "zh": "高密度精简表达与 Token 优化扩展：含 22 个技能、1 个快捷指令、3 位专家与 4 个钩子，大幅降低冗余输出。",
+        "en": "Token-efficiency and ultra-concise communication plugin featuring 22 skills, 1 command, 3 agents, and 4 lifecycle hooks."
+      },
+      "description": {
+        "zh": "通过受控精简风格与自动化钩子显著压缩模型回复 Token 消耗，同时完整保留代码准确率与专业判断。",
+        "en": "Dramatically cuts redundant output tokens using disciplined brevity modes and lifecycle hooks while preserving technical precision."
+      },
+      "highlights": {
+        "zh": ["22 个技能 + 1 个快捷指令 + 3 位专家 + 4 个钩子", "显著减少上下文与回复 Token 开销", "与 DSH 输出风格与钩子桥接机制天然契合"],
+        "en": ["22 skills, 1 command, 3 agents, and 4 lifecycle hooks", "Cuts response verbosity and token overhead", "Maps cleanly onto DSH hooks and surface adapters"]
+      },
+      "tags": ["token-efficiency", "concise", "hooks", "agents", "caveman"],
+      "contextTokens": 2645,
+      "riskTier": "local-code",
+      "distribution": "git"
+    },
+    {
+      "id": "anthropics-skills",
+      "name": "anthropics/skills",
+      "author": "Anthropic",
+      "firstParty": false,
+      "featured": true,
+      "repoUrl": "https://github.com/anthropics/skills",
+      "sourceUrl": "https://github.com/anthropics/skills",
+      "pluginSelector": "skills",
+      "dialect": "claude-code",
+      "dialects": ["claude-code", "skill-collection"],
+      "categories": ["docs", "design", "coding", "workflow"],
+      "updatedAt": "2026-11-18",
+      "capabilities": {
+        "skills": 19,
+        "commands": 0,
+        "agents": 0,
+        "mcp": 0,
+        "lsp": 0,
+        "hooks": 0
+      },
+      "summary": {
+        "zh": "Anthropic 官方开源技能仓库，包含 19 个涵盖文档处理（PDF/DOCX/XLSX/PPTX）、前端设计与技能编写的权威范本。",
+        "en": "Anthropic's official public skills repository with 19 reference skills covering document formats, frontend design, and skill authoring."
+      },
+      "description": {
+        "zh": "Agent Skills 规范的官方参考合集，提供文档生成、设计规范、品牌风格与技能创建等高质量官方范本。",
+        "en": "Official reference repository for the Agent Skills format, featuring high-signal skills for documents, design, brand guidelines, and skill creation."
+      },
+      "highlights": {
+        "zh": ["19 个 Anthropic 官方维护的核心技能", "覆盖 DOCX / PDF / PPTX / XLSX 等文档工作流", "是编写标准 SKILL.md 的权威示例来源"],
+        "en": [
+          "19 officially maintained reference skills by Anthropic",
+          "Covers DOCX, PDF, PPTX, XLSX, and design workflows",
+          "Canonical reference for SKILL.md structure and triggering"
+        ]
+      },
+      "tags": ["official", "anthropic", "documents", "design", "skills"],
+      "contextTokens": 1765,
+      "riskTier": "prompt-only",
+      "distribution": "git"
+    },
+    {
+      "id": "everyinc-compound-engineering",
+      "name": "EveryInc/compound-engineering-plugin",
+      "author": "Every",
+      "firstParty": false,
+      "featured": true,
+      "repoUrl": "https://github.com/EveryInc/compound-engineering-plugin",
+      "sourceUrl": "https://github.com/EveryInc/compound-engineering-plugin",
+      "pluginSelector": "compound-engineering",
+      "dialect": "cursor",
+      "dialects": ["cursor", "claude-code", "codex", "kimi"],
+      "categories": ["workflow", "coding", "testing"],
+      "updatedAt": "2026-10-15",
+      "capabilities": {
+        "skills": 35,
+        "commands": 12,
+        "agents": 15,
+        "mcp": 0,
+        "lsp": 0,
+        "hooks": 0
+      },
+      "summary": {
+        "zh": "Every 团队打造的复利工程插件：让每次代码审查、架构决策与修复沉淀为 35+ 可复用技能与专家团队。",
+        "en": "Every's compound engineering plugin turning code reviews, plans, and lessons into 35+ reusable skills and specialist agents."
+      },
+      "description": {
+        "zh": "同时提供 Cursor、Claude Code、Codex、Kimi 等十余种布局目录的工程闭环扩展，践行“每次开发都让下一次更快”。",
+        "en": "Full-cycle engineering workflow shipping multi-dialect manifests (Cursor, Claude Code, Codex, Kimi) so every task compounds team capability."
+      },
+      "highlights": {
+        "zh": ["内置 35 个核心工程技能与多角度审查专家", "同时兼容 Cursor / Claude Code / Codex / Kimi", "在 DSH 兼容性测试报告中实测通过"],
+        "en": [
+          "35 engineering skills paired with multi-perspective agents",
+          "Ships Cursor, Claude Code, Codex, and Kimi layouts together",
+          "Verified in DSH layout compatibility benchmarks"
+        ]
+      },
+      "tags": ["compound-engineering", "cursor", "claude-code", "review", "planning"],
+      "contextTokens": 5633,
+      "riskTier": "prompt-only",
+      "distribution": "git"
+    },
+    {
+      "id": "muratcankoylan-context-engineering",
+      "name": "muratcankoylan/Agent-Skills-for-Context-Engineering",
+      "author": "Muratcan Koylan",
+      "firstParty": false,
+      "featured": true,
+      "repoUrl": "https://github.com/muratcankoylan/Agent-Skills-for-Context-Engineering",
+      "sourceUrl": "https://github.com/muratcankoylan/Agent-Skills-for-Context-Engineering",
+      "pluginSelector": "agent-skills-for-context-engineering",
+      "dialect": "universal",
+      "dialects": ["universal", "skill-collection"],
+      "categories": ["docs", "workflow", "coding"],
+      "updatedAt": "2026-10-08",
+      "capabilities": {
+        "skills": 13,
+        "commands": 0,
+        "agents": 0,
+        "mcp": 0,
+        "lsp": 0,
+        "hooks": 0
+      },
+      "summary": {
+        "zh": "专注上下文工程（Context Engineering）的通用布局技能集，系统化覆盖记忆架构、工具设计、压缩与多代理编排。",
+        "en": "Universal `.plugin/` skill collection focused on Context Engineering: memory architecture, context compression, tool design, and multi-agent patterns."
+      },
+      "description": {
+        "zh": "采用通用 `.plugin/plugin.json` 布局的精选上下文工程知识库，帮助开发者设计高信噪比提示词与 Agent 系统。",
+        "en": "Curated context-engineering skill pack using the universal `.plugin/plugin.json` layout for designing high-signal prompts and agent architectures."
+      },
+      "highlights": {
+        "zh": ["标准通用 .plugin/plugin.json 布局代表仓库", "聚焦上下文窗口预算、记忆分层与检索优化", "纯技能零依赖，适配任意 DSH 会话"],
+        "en": [
+          "Reference repository for the universal `.plugin/plugin.json` layout",
+          "Covers context budgeting, memory layers, and tool ergonomics",
+          "Zero external dependencies; works across all sessions"
+        ]
+      },
+      "tags": ["context-engineering", "universal", "memory", "architecture", "skills"],
+      "contextTokens": 1236,
+      "riskTier": "prompt-only",
+      "distribution": "git"
+    },
+    {
+      "id": "saadeghi-daisyui",
+      "name": "saadeghi/daisyui",
+      "author": "Pouya Saadeghi",
+      "firstParty": false,
+      "featured": false,
+      "repoUrl": "https://github.com/saadeghi/daisyui",
+      "sourceUrl": "https://github.com/saadeghi/daisyui",
+      "pluginSelector": "daisyui",
+      "dialect": "agent-plugins",
+      "dialects": ["agent-plugins", "codex", "claude-code", "cursor"],
+      "categories": ["design", "coding"],
+      "updatedAt": "2026-09-17",
+      "capabilities": {
+        "skills": 1,
+        "commands": 0,
+        "agents": 0,
+        "mcp": 0,
+        "lsp": 0,
+        "hooks": 0
+      },
+      "summary": {
+        "zh": "daisyUI 官方内置 Agent Plugins v1 扩展，帮助模型精准编写符合 Tailwind CSS 与 daisyUI 组件规范的前端界面。",
+        "en": "Official daisyUI extension conforming to Agent Plugins v1 (`plugin.json`), guiding models on accurate Tailwind CSS and daisyUI component usage."
+      },
+      "description": {
+        "zh": "同时提供根目录 `plugin.json`（agent-plugins v1.0.0）、`.codex-plugin`、`.claude-plugin` 与 `.cursor-plugin` 的前端组件库官方扩展示例。",
+        "en": "Front-end library shipping root `plugin.json` (agent-plugins v1.0.0) alongside `.codex-plugin`, `.claude-plugin`, and `.cursor-plugin` manifests."
+      },
+      "highlights": {
+        "zh": ["通过 DSH agent-plugins v1.0.0 Schema 严格校验", "同时涵盖 Codex 与 Cursor 兼容声明", "减少前端组件类名与主题 Token 幻觉"],
+        "en": ["Validated against vendored agent-plugins v1.0.0 schema", "Also ships Codex and Cursor manifest layouts", "Prevents Tailwind/daisyUI class name hallucinations"]
+      },
+      "tags": ["daisyui", "tailwind", "frontend", "design", "agent-plugins", "codex"],
+      "contextTokens": 149,
+      "riskTier": "prompt-only",
+      "distribution": "git"
+    },
+    {
+      "id": "zenstory-oh-story",
+      "name": "zenstory-ai/oh-story-claudecode",
+      "author": "zenstory-ai",
+      "firstParty": false,
+      "featured": false,
+      "repoUrl": "https://github.com/zenstory-ai/oh-story-claudecode",
+      "sourceUrl": "https://github.com/zenstory-ai/oh-story-claudecode",
+      "pluginSelector": "oh-story",
+      "dialect": "zcode",
+      "dialects": ["zcode", "claude-code"],
+      "categories": ["workflow", "docs"],
+      "updatedAt": "2026-09-17",
+      "capabilities": {
+        "skills": 13,
+        "commands": 4,
+        "agents": 0,
+        "mcp": 0,
+        "lsp": 0,
+        "hooks": 2
+      },
+      "summary": {
+        "zh": "面向故事创作与叙事工作流的扩展包，包含 13 个创作技能，同时兼容 ZCode 与 Claude Code 布局。",
+        "en": "Narrative & story-authoring plugin with 13 skills, supporting both ZCode (`.zcode-plugin/`) and Claude Code layouts."
+      },
+      "description": {
+        "zh": "DSH 兼容性报告中的 ZCode 布局代表样本，展示自定义快捷指令目录与进程级钩子声明。",
+        "en": "Reference ZCode layout sample verified in DSH compatibility checks, demonstrating custom command paths and process hook configuration."
+      },
+      "highlights": {
+        "zh": ["ZCode 布局方言兼容参考仓库", "内置 13 个叙事结构与设定管理技能", "支持进程钩子与自定义指令目录"],
+        "en": ["Verified reference sample for ZCode layout dialect", "13 structured story and world-building skills", "Demonstrates custom commands and process hooks"]
+      },
+      "tags": ["zcode", "story", "writing", "hooks", "claude-code"],
+      "contextTokens": 1591,
+      "riskTier": "local-code",
+      "distribution": "git"
+    },
+    {
+      "id": "dietrichgebert-ponytail",
+      "name": "DietrichGebert/ponytail",
+      "author": "Dietrich Gebert",
+      "firstParty": false,
+      "featured": false,
+      "repoUrl": "https://github.com/DietrichGebert/ponytail",
+      "sourceUrl": "https://github.com/DietrichGebert/ponytail",
+      "pluginSelector": "ponytail",
+      "dialect": "qoder",
+      "dialects": ["qoder", "claude-code", "github-copilot"],
+      "categories": ["workflow", "coding"],
+      "updatedAt": "2026-09-17",
+      "capabilities": {
+        "skills": 6,
+        "commands": 0,
+        "agents": 0,
+        "mcp": 0,
+        "lsp": 0,
+        "hooks": 3
+      },
+      "summary": {
+        "zh": "多客户端钩子与工作流扩展，附带 6 个技能与 3 个自动化钩子，兼容 Qoder CLI、GitHub Copilot 与 Claude Code。",
+        "en": "Multi-client workflow plugin with 6 skills and 3 lifecycle hooks compatible with Qoder CLI, GitHub Copilot, and Claude Code."
+      },
+      "description": {
+        "zh": "DSH 兼容性审计中验证 Qoder 布局与 Copilot 原生钩子事件名的代表项目。",
+        "en": "Compatibility audit sample demonstrating Qoder `.qoder-plugin/` identity, declared `qoder-hooks.json`, and Copilot hook events."
+      },
+      "highlights": {
+        "zh": ["支持 Qoder CLI 与 GitHub Copilot 钩子映射", "包含 6 个可复用工作流技能与 3 个钩子", "通过 DSH 多布局优先级解析验证"],
+        "en": ["Exercises Qoder CLI and GitHub Copilot hook mappings", "Ships 6 skills and 3 lifecycle hooks", "Verified via DSH multi-dialect precedence resolution"]
+      },
+      "tags": ["qoder", "github-copilot", "hooks", "multi-dialect"],
+      "contextTokens": 761,
+      "riskTier": "local-code",
+      "distribution": "git"
+    },
+    {
+      "id": "headroomlabs-headroom",
+      "name": "headroomlabs-ai/headroom",
+      "author": "Headroom Labs",
+      "firstParty": false,
+      "featured": false,
+      "repoUrl": "https://github.com/headroomlabs-ai/headroom",
+      "sourceUrl": "https://github.com/headroomlabs-ai/headroom",
+      "pluginSelector": "headroom",
+      "dialect": "github-copilot",
+      "dialects": ["github-copilot", "claude-code"],
+      "categories": ["coding", "workflow"],
+      "updatedAt": "2026-09-17",
+      "capabilities": {
+        "skills": 0,
+        "commands": 0,
+        "agents": 0,
+        "mcp": 0,
+        "lsp": 0,
+        "hooks": 2
+      },
+      "summary": {
+        "zh": "上下文压缩与会话钩子优化扩展，通过自动钩子减少长对话冗余，同时支持 GitHub Copilot 与 Claude Code。",
+        "en": "Context optimization plugin using automated lifecycle hooks to trim long-session overhead across GitHub Copilot and Claude Code."
+      },
+      "description": {
+        "zh": "同时携带 `.github/plugin/marketplace.json` 与 `.claude-plugin/marketplace.json` 的钩子驱动型扩展仓库。",
+        "en": "Hook-driven optimization repository shipping both `.github/plugin/marketplace.json` and `.claude-plugin/marketplace.json`."
+      },
+      "highlights": {
+        "zh": ["GitHub Copilot 插件市场布局代表仓库", "提供 2 个上下文压缩与会话管理钩子", "在 DSH 兼容性报告中实测解析成功"],
+        "en": ["Reference sample for GitHub Copilot `.github/plugin/` layout", "Provides 2 automated context-management hooks", "Verified in DSH compatibility report"]
+      },
+      "tags": ["github-copilot", "hooks", "context", "optimization"],
+      "contextTokens": 164,
+      "riskTier": "local-code",
+      "distribution": "git"
+    },
+    {
+      "id": "cursor-plugins",
+      "name": "cursor/plugins",
+      "author": "Cursor",
+      "firstParty": false,
+      "featured": true,
+      "repoUrl": "https://github.com/cursor/plugins",
+      "sourceUrl": "https://github.com/cursor/plugins",
+      "pluginSelector": "plugins",
+      "dialect": "cursor",
+      "dialects": ["cursor"],
+      "categories": ["collection", "coding", "mcp"],
+      "updatedAt": "2026-11-12",
+      "capabilities": {
+        "skills": 24,
+        "commands": 6,
+        "agents": 8,
+        "mcp": 10,
+        "lsp": 0,
+        "hooks": 4
+      },
+      "summary": {
+        "zh": "Cursor 官方插件市场仓库，集中管理符合 `.cursor-plugin/` 规范的技能、专家、钩子与连接器扩展。",
+        "en": "Official Cursor plugin marketplace repository organizing `.cursor-plugin/` skills, agents, hooks, and MCP extensions."
+      },
+      "description": {
+        "zh": "通过根目录 `.cursor-plugin/marketplace.json` 索引各类开发工具与服务接入，DSH 可直接解析其 Cursor 布局并在本地挂载。",
+        "en": "Root `.cursor-plugin/marketplace.json` directory indexing developer extensions that DSH reads in place with zero manifest conversion."
+      },
+      "highlights": {
+        "zh": ["Cursor 官方插件生态标准市场仓库", "完整涵盖技能、专家、钩子与连接器声明", "免转换直接在 DSH 中安装启用"],
+        "en": ["Official Cursor plugin ecosystem marketplace", "Covers skills, agents, hooks, and MCP declarations", "Installed in place by DSH without conversion"]
+      },
+      "tags": ["cursor", "official", "marketplace", "mcp", "hooks"],
+      "contextTokens": 6098,
+      "riskTier": "local-code",
+      "distribution": "git"
+    },
+    {
+      "id": "vercel-plugin",
+      "name": "vercel/vercel-plugin",
+      "author": "Vercel",
+      "firstParty": false,
+      "featured": true,
+      "repoUrl": "https://github.com/vercel/vercel-plugin",
+      "sourceUrl": "https://github.com/vercel/vercel-plugin",
+      "pluginSelector": "vercel-plugin",
+      "dialect": "claude-code",
+      "dialects": ["claude-code", "cursor"],
+      "categories": ["devops", "coding", "design"],
+      "updatedAt": "2026-11-10",
+      "capabilities": {
+        "skills": 12,
+        "commands": 3,
+        "agents": 3,
+        "mcp": 1,
+        "lsp": 0,
+        "hooks": 2
+      },
+      "summary": {
+        "zh": "Vercel 官方全栈部署与架构扩展：提供 AI 架构师、部署专家、性能调优专家及 `/deploy`、`/env` 等快捷指令。",
+        "en": "Official Vercel plugin injecting platform best practices, AI Architect & Deployment agents, and `/bootstrap`, `/deploy`, `/env` commands."
+      },
+      "description": {
+        "zh": "专为 Next.js、AI SDK 与 Vercel 平台打造的官方扩展，附带弃用包检查钩子与实时架构知识库。",
+        "en": "Official plugin for Next.js, AI SDK, and Vercel workflows with specialist agents, validation hooks, and deployment commands."
+      },
+      "highlights": {
+        "zh": ["内置 AI 架构师、部署专家与性能优化专家", "支持 /bootstrap、/deploy、/env 一键快捷指令", "自动校验过时依赖包与 Next.js 最佳实践"],
+        "en": [
+          "Includes AI Architect, Deployment, and Performance agents",
+          "Provides /bootstrap, /deploy, and /env slash commands",
+          "Automated checks for deprecated packages and Next.js patterns"
+        ]
+      },
+      "tags": ["vercel", "nextjs", "deployment", "frontend", "official"],
+      "contextTokens": 2011,
+      "riskTier": "local-code",
+      "distribution": "git"
+    },
+    {
+      "id": "vercel-labs-agent-skills",
+      "name": "vercel-labs/agent-skills",
+      "author": "Vercel Labs",
+      "firstParty": false,
+      "featured": false,
+      "repoUrl": "https://github.com/vercel-labs/agent-skills",
+      "sourceUrl": "https://github.com/vercel-labs/agent-skills",
+      "pluginSelector": "agent-skills",
+      "dialect": "skill-collection",
+      "dialects": ["skill-collection"],
+      "categories": ["design", "coding"],
+      "updatedAt": "2026-11-05",
+      "capabilities": {
+        "skills": 10,
+        "commands": 0,
+        "agents": 0,
+        "mcp": 0,
+        "lsp": 0,
+        "hooks": 0
+      },
+      "summary": {
+        "zh": "Vercel Labs 开源前端技能合集，聚焦 React 最佳实践、Next.js App Router、视图过渡动画与即时部署指南。",
+        "en": "Vercel Labs skill collection featuring React best practices, Next.js App Router guidance, view transitions, and deployment workflows."
+      },
+      "description": {
+        "zh": "轻量级标准 `SKILL.md` 仓库，直接添加来源即可为前端会话注入 Vercel 工程团队验证的规范。",
+        "en": "Clean `SKILL.md` skill collection delivering Vercel engineering team conventions for React and Next.js directly into any session."
+      },
+      "highlights": {
+        "zh": ["包含 vercel-react-best-practices 等高口碑技能", "紧跟 Next.js 最新 App Router 与缓存语义", "纯技能仓库，零配置秒级导入"],
+        "en": ["Features vercel-react-best-practices and Next.js skills", "Up-to-date App Router and caching guidance", "Zero-config skill collection import"]
+      },
+      "tags": ["react", "nextjs", "vercel", "frontend", "skills"],
+      "contextTokens": 957,
+      "riskTier": "prompt-only",
+      "distribution": "git"
+    },
+    {
+      "id": "trailofbits-skills",
+      "name": "trailofbits/skills",
+      "author": "Trail of Bits",
+      "firstParty": false,
+      "featured": true,
+      "repoUrl": "https://github.com/trailofbits/skills",
+      "sourceUrl": "https://github.com/trailofbits/skills",
+      "pluginSelector": "skills",
+      "dialect": "claude-code",
+      "dialects": ["claude-code", "skill-collection"],
+      "categories": ["security", "testing", "coding"],
+      "updatedAt": "2026-11-02",
+      "capabilities": {
+        "skills": 18,
+        "commands": 0,
+        "agents": 2,
+        "mcp": 0,
+        "lsp": 0,
+        "hooks": 0
+      },
+      "summary": {
+        "zh": "顶级安全机构 Trail of Bits 开源的安全审计与漏洞分析技能包，覆盖智能合约审计、威胁建模与静态分析。",
+        "en": "Security auditing and vulnerability research skills curated by Trail of Bits covering smart contracts, threat modeling, and static analysis."
+      },
+      "description": {
+        "zh": "将世界一线安全研究团队的代码审计方法论、漏洞模式检查与模糊测试实践封装为可复用 Agent 技能。",
+        "en": "Packages Trail of Bits' security auditing playbooks, invariant checking, and vulnerability research practices into installable modules."
+      },
+      "highlights": {
+        "zh": ["涵盖漏洞挖掘、威胁建模与安全编码检查", "适合作为代码上线前的安全审查预设组合", "由知名安全公司 Trail of Bits 官方维护"],
+        "en": ["Covers vulnerability discovery, threat modeling, and auditing", "Ideal for security-review session presets", "Maintained by security research firm Trail of Bits"]
+      },
+      "tags": ["security", "audit", "smart-contracts", "static-analysis", "trailofbits"],
+      "contextTokens": 1894,
+      "riskTier": "prompt-only",
+      "distribution": "git"
+    },
+    {
+      "id": "wshobson-agents",
+      "name": "wshobson/agents",
+      "author": "wshobson",
+      "firstParty": false,
+      "featured": true,
+      "repoUrl": "https://github.com/wshobson/agents",
+      "sourceUrl": "https://github.com/wshobson/agents",
+      "pluginSelector": "agents",
+      "dialect": "claude-code",
+      "dialects": ["claude-code", "codex", "cursor", "github-copilot"],
+      "categories": ["collection", "coding", "workflow"],
+      "updatedAt": "2026-11-01",
+      "capabilities": {
+        "skills": 48,
+        "commands": 18,
+        "agents": 65,
+        "mcp": 0,
+        "lsp": 0,
+        "hooks": 0
+      },
+      "summary": {
+        "zh": "跨客户端多智能体扩展市场：一次编写 Markdown，覆盖全栈开发、架构、运维与测试的数十位专业专家。",
+        "en": "Multi-harness plugin marketplace packing dozens of specialized agents, skills, and commands across backend, DevOps, and QA."
+      },
+      "description": {
+        "zh": "规模庞大且结构清晰的工程专家与技能仓库，支持 Claude Code、Codex、Cursor 与 GitHub Copilot 等多种终端客户端。",
+        "en": "Comprehensive multi-harness marketplace generating native extensions for Claude Code, Codex, Cursor, and GitHub Copilot."
+      },
+      "highlights": {
+        "zh": ["收录 60+ 领域专家与 40+ 工程技能", "覆盖架构、数据库、云原生、安全与自动化测试", "支持多客户端布局，适合按需挑选子扩展"],
+        "en": [
+          "Includes 60+ domain agents and 40+ engineering skills",
+          "Covers backend, cloud-native, security, and QA workflows",
+          "Multi-harness compatibility across major coding agents"
+        ]
+      },
+      "tags": ["agents", "multi-agent", "devops", "fullstack", "marketplace"],
+      "contextTokens": 12688,
+      "riskTier": "prompt-only",
+      "distribution": "git"
+    },
+    {
+      "id": "affaan-m-everything-claude-code",
+      "name": "affaan-m/everything-claude-code",
+      "author": "affaan-m",
+      "firstParty": false,
+      "featured": true,
+      "repoUrl": "https://github.com/affaan-m/everything-claude-code",
+      "sourceUrl": "https://github.com/affaan-m/everything-claude-code",
+      "pluginSelector": "everything-claude-code",
+      "dialect": "claude-code",
+      "dialects": ["claude-code"],
+      "categories": ["workflow", "security", "coding", "collection"],
+      "updatedAt": "2026-11-14",
+      "capabilities": {
+        "skills": 28,
+        "commands": 16,
+        "agents": 14,
+        "mcp": 4,
+        "lsp": 0,
+        "hooks": 8
+      },
+      "summary": {
+        "zh": "高人气全能配置与工作流扩展集（ECC）：涵盖持久记忆优化、安全护栏钩子、专业子专家与快捷工作流。",
+        "en": "Popular all-in-one configuration and workflow pack (ECC) with persistent memory, security guardrail hooks, agents, and commands."
+      },
+      "description": {
+        "zh": "由社区黑客松优胜者打造的实战派扩展合集，内置安全拦截钩子、代码审查模板与跨会话记忆工作流。",
+        "en": "Battle-tested collection by an Anthropic hackathon winner delivering onboarding templates, security hooks, and memory optimization."
+      },
+      "highlights": {
+        "zh": ["涵盖技能、快捷指令、专家、连接器与钩子全能力", "内置生产级安全护栏与自动化校验钩子", "开箱提升代码质量与跨会话上下文连续性"],
+        "en": [
+          "Covers skills, commands, agents, MCP, and lifecycle hooks",
+          "Production-ready security guardrails and verification hooks",
+          "Improves multi-session memory and engineering consistency"
+        ]
+      },
+      "tags": ["ecc", "hooks", "memory", "security", "workflow"],
+      "contextTokens": 6552,
+      "riskTier": "local-code",
+      "distribution": "git"
+    },
+    {
+      "id": "davila7-claude-code-templates",
+      "name": "davila7/claude-code-templates",
+      "author": "Daniel Avila (davila7)",
+      "firstParty": false,
+      "featured": false,
+      "repoUrl": "https://github.com/davila7/claude-code-templates",
+      "sourceUrl": "https://github.com/davila7/claude-code-templates",
+      "pluginSelector": "claude-code-templates",
+      "dialect": "claude-code",
+      "dialects": ["claude-code"],
+      "categories": ["collection", "coding", "devops"],
+      "updatedAt": "2026-11-08",
+      "capabilities": {
+        "skills": 40,
+        "commands": 30,
+        "agents": 45,
+        "mcp": 12,
+        "lsp": 0,
+        "hooks": 10
+      },
+      "summary": {
+        "zh": "社区模块化扩展模板聚合仓库，汇集数百个开箱即用的专家、快捷指令、钩子与连接器配置模板。",
+        "en": "Open-source modular component registry aggregating community-built agents, slash commands, hooks, MCP configs, and skills."
+      },
+      "description": {
+        "zh": "覆盖前后端、数据工程、DevOps 与测试领域的庞大模板库，可从中挑选所需能力组合为 DSH 会话预设。",
+        "en": "Rich registry of modular templates spanning frontend, backend, data, DevOps, and testing ready to compose into DSH presets."
+      },
+      "highlights": {
+        "zh": ["覆盖 6 大运行时表面的海量模块化模板", "包含常见栈的钩子、快捷指令与专家配置", "适合作为扩展开发的灵感与参考库"],
+        "en": ["Hundreds of modular templates across core surfaces", "Ready-made hooks, commands, and agents by tech stack", "Great reference library for custom plugin authors"]
+      },
+      "tags": ["templates", "registry", "agents", "commands", "hooks"],
+      "contextTokens": 13979,
+      "riskTier": "local-code",
+      "distribution": "git"
+    },
+    {
+      "id": "composiohq-agent-skills",
+      "name": "ComposioHQ/agent-skills",
+      "author": "Composio",
+      "firstParty": false,
+      "featured": false,
+      "repoUrl": "https://github.com/ComposioHQ/agent-skills",
+      "sourceUrl": "https://github.com/ComposioHQ/agent-skills",
+      "pluginSelector": "agent-skills",
+      "dialect": "skill-collection",
+      "dialects": ["skill-collection", "claude-code"],
+      "categories": ["mcp", "workflow", "devops"],
+      "updatedAt": "2026-10-25",
+      "capabilities": {
+        "skills": 25,
+        "commands": 0,
+        "agents": 0,
+        "mcp": 1,
+        "lsp": 0,
+        "hooks": 0
+      },
+      "summary": {
+        "zh": "Composio 开源外部应用集成技能集，帮助 Agent 联动 GitHub、Slack、Jira、Gmail 等外部 SaaS 服务。",
+        "en": "Composio's integration skill catalog and MCP gateway connecting agents to external SaaS apps like GitHub, Slack, Jira, and Gmail."
+      },
+      "description": {
+        "zh": "结合标准化 SKILL.md 工作流与统一连接器认证网关，让 Agent 安全执行跨平台自动化操作。",
+        "en": "Pairs standardized `SKILL.md` playbooks with a managed MCP gateway for authenticated cross-app automation."
+      },
+      "highlights": {
+        "zh": ["对接主流办公、研发与工单 SaaS 平台", "技能指南 + 连接器工具双向配合", "内置安全权限边界与认证流程"],
+        "en": [
+          "Connects agents to popular SaaS engineering & ops tools",
+          "Combines SKILL.md playbooks with MCP tool execution",
+          "Supports managed authentication and permission scoping"
+        ]
+      },
+      "tags": ["composio", "saas", "mcp", "automation", "integrations"],
+      "contextTokens": 2546,
+      "riskTier": "remote-mcp",
+      "distribution": "git"
+    },
+    {
+      "id": "k-dense-scientific-skills",
+      "name": "K-Dense-AI/claude-scientific-skills",
+      "author": "K-Dense AI",
+      "firstParty": false,
+      "featured": false,
+      "repoUrl": "https://github.com/K-Dense-AI/claude-scientific-skills",
+      "sourceUrl": "https://github.com/K-Dense-AI/claude-scientific-skills",
+      "pluginSelector": "claude-scientific-skills",
+      "dialect": "skill-collection",
+      "dialects": ["skill-collection", "claude-code"],
+      "categories": ["science", "docs"],
+      "updatedAt": "2026-10-20",
+      "capabilities": {
+        "skills": 60,
+        "commands": 0,
+        "agents": 0,
+        "mcp": 0,
+        "lsp": 0,
+        "hooks": 0
+      },
+      "summary": {
+        "zh": "科研与科学计算专用技能库，覆盖生物信息学、化学分子、临床研究、文献检索与科学数据可视化。",
+        "en": "Open-source scientific agent skill library covering bioinformatics, chemistry, clinical research, literature review, and data science."
+      },
+      "description": {
+        "zh": "将科研数据库检索、实验数据分析与论文工作流沉淀为数十个经过验证的 `SKILL.md` 技能模块。",
+        "en": "Turns coding agents into scientific research assistants with dozens of validated skills for biology, chemistry, and data analysis."
+      },
+      "highlights": {
+        "zh": ["覆盖生信、化学、医疗与数据科学等垂直科研领域", "包含文献综述、实验脚本与统计分析规范", "直接作为 DSH 来源导入即可按学科启用"],
+        "en": [
+          "Covers bioinformatics, chemistry, clinical, and data science",
+          "Includes literature workflows and reproducible analysis",
+          "Import as a DSH Source and enable skills per research task"
+        ]
+      },
+      "tags": ["science", "bioinformatics", "research", "data-science", "skills"],
+      "contextTokens": 5454,
+      "riskTier": "prompt-only",
+      "distribution": "git"
+    },
+    {
+      "id": "voltagent-awesome-agent-skills",
+      "name": "VoltAgent/awesome-agent-skills",
+      "author": "VoltAgent",
+      "firstParty": false,
+      "featured": false,
+      "repoUrl": "https://github.com/VoltAgent/awesome-agent-skills",
+      "sourceUrl": "https://github.com/VoltAgent/awesome-agent-skills",
+      "pluginSelector": "awesome-agent-skills",
+      "dialect": "skill-collection",
+      "dialects": ["skill-collection"],
+      "categories": ["collection", "coding", "workflow"],
+      "updatedAt": "2026-11-01",
+      "capabilities": {
+        "skills": 30,
+        "commands": 0,
+        "agents": 0,
+        "mcp": 0,
+        "lsp": 0,
+        "hooks": 0
+      },
+      "summary": {
+        "zh": "VoltAgent 精选跨平台 Agent 技能聚合库，收录来自一线工程团队的真实生产级技能集合。",
+        "en": "Cross-platform curated collection of real-world agent skills from engineering teams, compatible with Claude Code, Cursor, and Codex."
+      },
+      "description": {
+        "zh": "聚合多团队开源的工程规范、代码审查与自动化技能索引，方便开发者一站式浏览与导入。",
+        "en": "Aggregates production-tested engineering skills contributed across multiple teams and compatible with major coding agents."
+      },
+      "highlights": {
+        "zh": ["聚合多支一线工程团队的实战技能", "遵循标准 SKILL.md 结构，跨工具通用", "适合搭配 DSH 扩展预设做场景切换"],
+        "en": ["Aggregates real-world skills from multiple engineering teams", "Follows portable SKILL.md conventions across tools", "Pairs well with DSH session presets"]
+      },
+      "tags": ["awesome", "collection", "skills", "engineering"],
+      "contextTokens": 2753,
+      "riskTier": "prompt-only",
+      "distribution": "git"
+    },
+    {
+      "id": "behisecc-awesome-claude-skills",
+      "name": "BehiSecc/awesome-claude-skills",
+      "author": "BehiSecc",
+      "firstParty": false,
+      "featured": false,
+      "repoUrl": "https://github.com/BehiSecc/awesome-claude-skills",
+      "sourceUrl": "https://github.com/BehiSecc/awesome-claude-skills",
+      "pluginSelector": "awesome-claude-skills",
+      "dialect": "skill-collection",
+      "dialects": ["skill-collection", "claude-code"],
+      "categories": ["collection", "workflow", "docs"],
+      "updatedAt": "2026-10-18",
+      "capabilities": {
+        "skills": 24,
+        "commands": 4,
+        "agents": 0,
+        "mcp": 0,
+        "lsp": 0,
+        "hooks": 0
+      },
+      "summary": {
+        "zh": "精选模块化提示词、推理方法论与工作流技能目录，聚焦日常编码、写作与结构化思考。",
+        "en": "Curated catalog of modular skills, reasoning methodologies, and custom slash workflows for coding and structured writing."
+      },
+      "description": {
+        "zh": "高口碑社区精选列表，整理了覆盖推理框架、文档编写与工程交付的实用技能入口。",
+        "en": "Community-curated index of high-utility skills covering structured reasoning, documentation, and engineering delivery."
+      },
+      "highlights": {
+        "zh": ["分类清晰、开箱可用的高频技能索引", "涵盖系统推理、文档写作与代码审查", "可作为团队入门技能库推荐来源"],
+        "en": [
+          "Well-organized catalog of everyday high-utility skills",
+          "Covers reasoning frameworks, docs, and code review",
+          "Great starter source for teams adopting Agent Skills"
+        ]
+      },
+      "tags": ["awesome", "claude-skills", "reasoning", "docs"],
+      "contextTokens": 2468,
+      "riskTier": "prompt-only",
+      "distribution": "git"
+    },
+    {
+      "id": "hesreallyhim-awesome-claude-code",
+      "name": "hesreallyhim/awesome-claude-code",
+      "author": "hesreallyhim",
+      "firstParty": false,
+      "featured": false,
+      "repoUrl": "https://github.com/hesreallyhim/awesome-claude-code",
+      "sourceUrl": "https://github.com/hesreallyhim/awesome-claude-code",
+      "pluginSelector": "awesome-claude-code",
+      "dialect": "claude-code",
+      "dialects": ["claude-code"],
+      "categories": ["collection", "workflow"],
+      "updatedAt": "2026-11-11",
+      "capabilities": {
+        "skills": 20,
+        "commands": 10,
+        "agents": 8,
+        "mcp": 6,
+        "lsp": 0,
+        "hooks": 6
+      },
+      "summary": {
+        "zh": "社区高星 Claude Code 生态精选导航，汇集优质技能、子专家、快捷指令、钩子与实用工作流。",
+        "en": "Highly starred curated directory of Claude Code plugins, skills, subagents, hooks, slash commands, and workflow tools."
+      },
+      "description": {
+        "zh": "长期追踪 Claude Code 生态高质量扩展与工具的社区索引仓库，帮助开发者快速发现细分场景工具。",
+        "en": "Continuously updated community hub indexing standout Claude Code extensions, hooks, commands, and workflows."
+      },
+      "highlights": {
+        "zh": ["全面收录技能、专家、快捷指令与钩子资源", "社区活跃度高，持续收录新兴生态工具", "适合一站式发掘垂直研发工作流"],
+        "en": ["Curates skills, subagents, commands, and hooks", "Actively maintained community discovery hub", "Great starting point for specialized workflows"]
+      },
+      "tags": ["awesome", "claude-code", "directory", "hooks", "commands"],
+      "contextTokens": 5150,
+      "riskTier": "local-code",
+      "distribution": "git"
+    },
+    {
+      "id": "danielmiessler-marketplace",
+      "name": "danielmiessler/marketplace",
+      "author": "Daniel Miessler",
+      "firstParty": false,
+      "featured": false,
+      "repoUrl": "https://github.com/danielmiessler/marketplace",
+      "sourceUrl": "https://github.com/danielmiessler/marketplace",
+      "pluginSelector": "marketplace",
+      "dialect": "claude-code",
+      "dialects": ["claude-code"],
+      "categories": ["security", "devops", "workflow"],
+      "updatedAt": "2026-10-12",
+      "capabilities": {
+        "skills": 16,
+        "commands": 8,
+        "agents": 6,
+        "mcp": 2,
+        "lsp": 0,
+        "hooks": 2
+      },
+      "summary": {
+        "zh": "Daniel Miessler 维护的实用扩展市场，覆盖 DevOps 运维、安全检查、测试与信息提炼工作流。",
+        "en": "Curated marketplace by Daniel Miessler organizing DevOps, security, code quality testing, and workflow orchestration plugins."
+      },
+      "description": {
+        "zh": "围绕个人安全、基础设施运维与高质量工程交付打造的精选市场源。",
+        "en": "Curated plugin marketplace focused on security hygiene, DevOps automation, and structured analytical workflows."
+      },
+      "highlights": {
+        "zh": ["涵盖安全、运维与质量测试等高频场景", "采用标准 Claude Code 市场清单组织", "支持在 DSH 中按子扩展按需安装"],
+        "en": ["Focused on security, DevOps, and quality testing", "Structured with standard Claude Code marketplace manifest", "Selectively installable inside DSH"]
+      },
+      "tags": ["danielmiessler", "security", "devops", "marketplace"],
+      "contextTokens": 3262,
+      "riskTier": "local-code",
+      "distribution": "git"
+    },
+    {
+      "id": "anthropics-claude-code",
+      "name": "anthropics/claude-code",
+      "author": "Anthropic",
+      "firstParty": false,
+      "featured": false,
+      "repoUrl": "https://github.com/anthropics/claude-code",
+      "sourceUrl": "https://github.com/anthropics/claude-code",
+      "pluginSelector": "claude-code",
+      "dialect": "claude-code",
+      "dialects": ["claude-code"],
+      "categories": ["coding", "workflow"],
+      "updatedAt": "2026-11-16",
+      "capabilities": {
+        "skills": 8,
+        "commands": 6,
+        "agents": 4,
+        "mcp": 0,
+        "lsp": 0,
+        "hooks": 3
+      },
+      "summary": {
+        "zh": "Anthropic 官方终端编码代理仓库，内置配套示例扩展、GitHub Actions 集成工作流与官方插件示范。",
+        "en": "Anthropic's official terminal coding agent repository shipping bundled example plugins, hooks, and workflow integrations."
+      },
+      "description": {
+        "zh": "提供官方插件格式规范、示例钩子脚本与多文件工程协作示例，是了解 Claude Code 生态基线的参考仓库。",
+        "en": "Reference home for Claude Code conventions, bundled plugin examples, and GitHub workflow integrations."
+      },
+      "highlights": {
+        "zh": ["官方源码与插件格式权威参考", "内置开箱即用的示例扩展与钩子脚本", "可直接作为来源扫描其中的示例扩展"],
+        "en": ["Official reference for Claude Code plugin conventions", "Includes bundled example plugins and hook scripts", "Scannable directly as a DSH source"]
+      },
+      "tags": ["anthropic", "official", "claude-code", "reference"],
+      "contextTokens": 1766,
+      "riskTier": "local-code",
+      "distribution": "git"
+    },
+    {
+      "id": "modelcontextprotocol-servers",
+      "name": "modelcontextprotocol/servers",
+      "author": "Model Context Protocol",
+      "firstParty": false,
+      "featured": true,
+      "repoUrl": "https://github.com/modelcontextprotocol/servers",
+      "sourceUrl": "https://github.com/modelcontextprotocol/servers",
+      "pluginSelector": "servers",
+      "dialect": "mcp",
+      "dialects": ["mcp"],
+      "categories": ["mcp", "coding", "devops"],
+      "updatedAt": "2026-11-15",
+      "capabilities": {
+        "skills": 0,
+        "commands": 0,
+        "agents": 0,
+        "mcp": 7,
+        "lsp": 0,
+        "hooks": 0
+      },
+      "summary": {
+        "zh": "MCP 官方参考连接器合集：涵盖 Filesystem、Git、Fetch、Memory、Sequential Thinking 与 Time 等核心服务。",
+        "en": "Official Model Context Protocol reference servers including Filesystem, Git, Fetch, Memory, Sequential Thinking, and Time."
+      },
+      "description": {
+        "zh": "Model Context Protocol 组织维护的标准连接器参考实现仓库，提供开箱即用的本地与外部工具接入能力。",
+        "en": "Core reference MCP servers maintained by the Model Context Protocol team for secure file, git, web fetch, and memory tools."
+      },
+      "highlights": {
+        "zh": ["包含 7 个官方标准参考连接器实现", "覆盖文件系统、Git 仓库、网页抓取与知识图谱记忆", "DSH 连接器面板支持逐个工具开关与超时控制"],
+        "en": [
+          "7 official reference MCP server implementations",
+          "Covers filesystem, git, web fetch, memory, and reasoning",
+          "Per-tool toggling & timeout control in DSH Connectors"
+        ]
+      },
+      "tags": ["mcp", "official", "filesystem", "git", "memory", "fetch"],
+      "contextTokens": 1737,
+      "riskTier": "remote-mcp",
+      "distribution": "git"
+    },
+    {
+      "id": "grafana-mcp-grafana",
+      "name": "grafana/mcp-grafana",
+      "author": "Grafana Labs",
+      "firstParty": false,
+      "featured": true,
+      "repoUrl": "https://github.com/grafana/mcp-grafana",
+      "sourceUrl": "https://github.com/grafana/mcp-grafana",
+      "pluginSelector": "grafana",
+      "dialect": "claude-code",
+      "dialects": ["claude-code", "mcp"],
+      "categories": ["mcp", "devops"],
+      "updatedAt": "2026-09-17",
+      "capabilities": {
+        "skills": 0,
+        "commands": 0,
+        "agents": 0,
+        "mcp": 1,
+        "lsp": 0,
+        "hooks": 0
+      },
+      "summary": {
+        "zh": "Grafana 官方连接器与 Claude Code 扩展，让 Agent 直接查询仪表盘、Prometheus 指标、Loki 日志与告警状态。",
+        "en": "Official Grafana MCP server & Claude Code plugin enabling agents to query dashboards, Prometheus metrics, Loki logs, and alerts."
+      },
+      "description": {
+        "zh": "在 `.claude-plugin/plugin.json` 内直接声明连接器配置的经典样本，DSH 可直接解析并引导凭据配置。",
+        "en": "Reference Claude Code plugin declaring its MCP server inline in `.claude-plugin/plugin.json`, verified in DSH compatibility checks."
+      },
+      "highlights": {
+        "zh": ["在 plugin.json 中内联声明 Grafana 连接器", "支持仪表盘检索、指标查询、日志排查与告警分析", "DSH 兼容性报告 Claude Code 布局已实测通过"],
+        "en": ["Declares Grafana MCP server inline in plugin.json", "Supports dashboards, Prometheus, Loki, and alerts", "Integrated and verified in DSH compatibility report"]
+      },
+      "tags": ["grafana", "observability", "prometheus", "loki", "mcp", "claude-code"],
+      "contextTokens": 295,
+      "riskTier": "remote-mcp",
+      "distribution": "git"
+    },
+    {
+      "id": "microsoft-playwright-mcp",
+      "name": "microsoft/playwright-mcp",
+      "author": "Microsoft",
+      "firstParty": false,
+      "featured": true,
+      "repoUrl": "https://github.com/microsoft/playwright-mcp",
+      "sourceUrl": "https://github.com/microsoft/playwright-mcp",
+      "pluginSelector": "playwright-mcp",
+      "dialect": "mcp",
+      "dialects": ["mcp"],
+      "categories": ["mcp", "testing", "coding"],
+      "updatedAt": "2026-11-12",
+      "capabilities": {
+        "skills": 0,
+        "commands": 0,
+        "agents": 0,
+        "mcp": 1,
+        "lsp": 0,
+        "hooks": 0
+      },
+      "summary": {
+        "zh": "微软官方 Playwright 浏览器自动化连接器，基于无障碍快照实现精准网页导航、点击填表与端到端调试。",
+        "en": "Official Microsoft Playwright MCP server giving agents fast, deterministic browser automation via structured accessibility snapshots."
+      },
+      "description": {
+        "zh": "无需依赖视觉大模型即可驱动 Chromium/Firefox/WebKit 完成页面验证、表单交互、控制台排查与截图。",
+        "en": "Equips coding agents to navigate pages, inspect DOM accessibility trees, run interactions, and capture screenshots reliably."
+      },
+      "highlights": {
+        "zh": ["基于结构化无障碍树，交互稳定且省 Token", "支持跨浏览器自动化测试与控制台错误排查", "通过 npx @playwright/mcp@latest 即可一键挂载"],
+        "en": [
+          "Uses lightweight accessibility snapshots instead of vision",
+          "Supports Chromium, Firefox, and WebKit automation",
+          "Mounts effortlessly via `@playwright/mcp@latest`"
+        ]
+      },
+      "tags": ["playwright", "microsoft", "browser", "e2e", "testing", "mcp"],
+      "contextTokens": 293,
+      "riskTier": "remote-mcp",
+      "distribution": "git"
+    },
+    {
+      "id": "upstash-context7",
+      "name": "upstash/context7",
+      "author": "Upstash",
+      "firstParty": false,
+      "featured": true,
+      "repoUrl": "https://github.com/upstash/context7",
+      "sourceUrl": "https://github.com/upstash/context7",
+      "pluginSelector": "context7",
+      "dialect": "mcp",
+      "dialects": ["mcp"],
+      "categories": ["mcp", "docs", "coding"],
+      "updatedAt": "2026-11-15",
+      "capabilities": {
+        "skills": 0,
+        "commands": 0,
+        "agents": 0,
+        "mcp": 1,
+        "lsp": 0,
+        "hooks": 0
+      },
+      "summary": {
+        "zh": "实时版本化开源文档连接器（Context7），按当前项目依赖版本拉取最新 API 文档与代码示例，杜绝过时幻觉。",
+        "en": "Up-to-date, version-specific library documentation MCP server fetching real API references and code examples into the prompt."
+      },
+      "description": {
+        "zh": "广受编码助手欢迎的文档增强连接器，在编写 React、Next.js、Tailwind 或后端库代码前实时注入准确文档。",
+        "en": "Eliminates stale API hallucinations by pulling targeted, version-matched library documentation directly during coding sessions."
+      },
+      "highlights": {
+        "zh": ["精准匹配指定框架与依赖版本的官方文档", "显著减少 API 幻觉与废弃用法生成", "高频必备编码辅助连接器"],
+        "en": ["Version-accurate library documentation lookup", "Prevents deprecated API usage and hallucinations", "Essential everyday coding companion MCP"]
+      },
+      "tags": ["context7", "upstash", "documentation", "mcp", "libraries"],
+      "contextTokens": 290,
+      "riskTier": "remote-mcp",
+      "distribution": "git"
+    },
+    {
+      "id": "cloudflare-mcp-server",
+      "name": "cloudflare/mcp-server-cloudflare",
+      "author": "Cloudflare",
+      "firstParty": false,
+      "featured": false,
+      "repoUrl": "https://github.com/cloudflare/mcp-server-cloudflare",
+      "sourceUrl": "https://github.com/cloudflare/mcp-server-cloudflare",
+      "pluginSelector": "mcp-server-cloudflare",
+      "dialect": "mcp",
+      "dialects": ["mcp"],
+      "categories": ["mcp", "devops"],
+      "updatedAt": "2026-11-04",
+      "capabilities": {
+        "skills": 0,
+        "commands": 0,
+        "agents": 0,
+        "mcp": 1,
+        "lsp": 0,
+        "hooks": 0
+      },
+      "summary": {
+        "zh": "Cloudflare 官方远程连接器，支持管理 Workers、KV、R2、D1 数据库、DNS 记录与可观测性日志。",
+        "en": "Official Cloudflare MCP server for managing Workers, KV, R2, D1 databases, DNS records, and observability logs."
+      },
+      "description": {
+        "zh": "支持标准 OAuth 远程端点接入，结合 DSH 零配置 OAuth 自动发现机制即可安全授权管理边缘基础设施。",
+        "en": "Supports remote Streamable HTTP endpoints with OAuth discovery, pairing seamlessly with DSH's automatic MCP OAuth flow."
+      },
+      "highlights": {
+        "zh": ["原生支持 OAuth 认证，DSH 无需额外声明即可拉起授权", "覆盖 Workers、D1、R2、KV 与 DNS 全栈管理", "支持线上日志诊断与文档查询"],
+        "en": [
+          "Native OAuth discovery supported automatically by DSH",
+          "Manages Workers, D1, R2, KV, and DNS infrastructure",
+          "Includes observability log inspection and docs lookup"
+        ]
+      },
+      "tags": ["cloudflare", "workers", "oauth", "devops", "mcp"],
+      "contextTokens": 291,
+      "riskTier": "remote-mcp",
+      "distribution": "git"
+    },
+    {
+      "id": "supabase-mcp",
+      "name": "supabase/mcp",
+      "author": "Supabase",
+      "firstParty": false,
+      "featured": false,
+      "repoUrl": "https://github.com/supabase/mcp",
+      "sourceUrl": "https://github.com/supabase/mcp",
+      "pluginSelector": "supabase-mcp",
+      "dialect": "mcp",
+      "dialects": ["mcp"],
+      "categories": ["mcp", "devops", "coding"],
+      "updatedAt": "2026-11-06",
+      "capabilities": {
+        "skills": 0,
+        "commands": 0,
+        "agents": 0,
+        "mcp": 1,
+        "lsp": 0,
+        "hooks": 0
+      },
+      "summary": {
+        "zh": "Supabase 官方数据库与后端连接器，让 Agent 安全检查表结构、执行 SQL 迁移、读取日志与部署 Edge Functions。",
+        "en": "Official Supabase MCP server enabling agents to inspect schemas, run SQL migrations, read logs, and manage Edge Functions."
+      },
+      "description": {
+        "zh": "同时支持托管远程 OAuth 端点与本地 Supabase CLI 连接，适合全栈开发与数据库调试会话。",
+        "en": "Supports both hosted OAuth endpoints and local Supabase CLI instances for rapid full-stack database workflows."
+      },
+      "highlights": {
+        "zh": ["直接检查 Postgres 表结构与执行只读/迁移 SQL", "支持 Edge Functions 管理与项目日志读取", "兼顾远程 OAuth 与本地开发模式"],
+        "en": ["Inspect Postgres schemas and run migrations safely", "Manage Edge Functions and project logs", "Supports hosted OAuth and local CLI workflows"]
+      },
+      "tags": ["supabase", "postgres", "database", "sql", "mcp"],
+      "contextTokens": 291,
+      "riskTier": "remote-mcp",
+      "distribution": "git"
+    },
+    {
+      "id": "makenotion-notion-mcp",
+      "name": "makenotion/notion-mcp-server",
+      "author": "Notion",
+      "firstParty": false,
+      "featured": false,
+      "repoUrl": "https://github.com/makenotion/notion-mcp-server",
+      "sourceUrl": "https://github.com/makenotion/notion-mcp-server",
+      "pluginSelector": "notion-mcp-server",
+      "dialect": "mcp",
+      "dialects": ["mcp"],
+      "categories": ["mcp", "docs", "workflow"],
+      "updatedAt": "2026-10-28",
+      "capabilities": {
+        "skills": 0,
+        "commands": 0,
+        "agents": 0,
+        "mcp": 1,
+        "lsp": 0,
+        "hooks": 0
+      },
+      "summary": {
+        "zh": "Notion 官方连接器实现，支持安全检索、读取、创建并更新 Notion 页面、知识库与数据库条目。",
+        "en": "Official Notion MCP server enabling AI agents to search, read, create, and update Notion pages and databases securely."
+      },
+      "description": {
+        "zh": "打通团队知识库、PRD 文档与研发上下文，让编码代理在工作区直接读写 Notion 文档。",
+        "en": "Connects team wikis, PRDs, and project databases directly into your coding session for seamless spec-to-code workflows."
+      },
+      "highlights": {
+        "zh": ["支持 Notion 页面检索、块读写与数据库查询", "适合研发需求同步与文档自动归档", "官方维护并支持标准连接器协议"],
+        "en": ["Search pages, read blocks, and query Notion databases", "Bridges PRDs and engineering tasks directly in chat", "Officially maintained by Notion"]
+      },
+      "tags": ["notion", "docs", "wiki", "knowledge-base", "mcp"],
+      "contextTokens": 290,
+      "riskTier": "remote-mcp",
+      "distribution": "git"
+    },
+    {
+      "id": "yamadashy-repomix",
+      "name": "yamadashy/repomix",
+      "author": "Kazuki Yamada (yamadashy)",
+      "firstParty": false,
+      "featured": false,
+      "repoUrl": "https://github.com/yamadashy/repomix",
+      "sourceUrl": "https://github.com/yamadashy/repomix",
+      "pluginSelector": "repomix",
+      "dialect": "mcp",
+      "dialects": ["mcp", "claude-code"],
+      "categories": ["mcp", "coding", "docs"],
+      "updatedAt": "2026-11-09",
+      "capabilities": {
+        "skills": 2,
+        "commands": 0,
+        "agents": 0,
+        "mcp": 1,
+        "lsp": 0,
+        "hooks": 0
+      },
+      "summary": {
+        "zh": "代码库打包与分析连接器（Repomix），自动遵循 `.gitignore` 并将仓库压缩为 AI 友好的上下文摘要。",
+        "en": "Repository packer and MCP server (Repomix) bundling local or remote codebases into clean, token-counted AI context."
+      },
+      "description": {
+        "zh": "过滤二进制与敏感文件后快速生成结构化仓库视图，帮助模型全局理解跨模块代码架构。",
+        "en": "Respects `.gitignore` and strips binary noise so agents can inspect entire repositories with accurate token accounting."
+      },
+      "highlights": {
+        "zh": ["自动过滤忽略文件并统计各文件 Token 占用", "支持本地与远程 GitHub 仓库打包读取", "非常适合大型代码库跨模块架构分析"],
+        "en": ["Respects .gitignore with per-file token metrics", "Packs both local directories and remote GitHub repos", "Great for cross-module architecture reviews"]
+      },
+      "tags": ["repomix", "context", "codebase", "mcp"],
+      "contextTokens": 468,
+      "riskTier": "remote-mcp",
+      "distribution": "git"
+    },
+    {
+      "id": "punkpeye-awesome-mcp-servers",
+      "name": "punkpeye/awesome-mcp-servers",
+      "author": "Frank Fiegel (punkpeye)",
+      "firstParty": false,
+      "featured": false,
+      "repoUrl": "https://github.com/punkpeye/awesome-mcp-servers",
+      "sourceUrl": "https://github.com/punkpeye/awesome-mcp-servers",
+      "pluginSelector": "awesome-mcp-servers",
+      "dialect": "mcp",
+      "dialects": ["mcp"],
+      "categories": ["collection", "mcp"],
+      "updatedAt": "2026-11-17",
+      "capabilities": {
+        "skills": 0,
+        "commands": 0,
+        "agents": 0,
+        "mcp": 12,
+        "lsp": 0,
+        "hooks": 0
+      },
+      "summary": {
+        "zh": "社区权威 MCP 连接器大全索引，按数据库、浏览器自动化、云平台、版本控制与开发者工具分类收录数千款连接器。",
+        "en": "The definitive community directory of MCP servers categorized across databases, browser automation, cloud platforms, and dev tools."
+      },
+      "description": {
+        "zh": "连接器生态最全面的开源导航仓库之一，方便开发者按行业与协议特性检索社区高质量连接器。",
+        "en": "Comprehensive community index of production and experimental MCP servers across every engineering vertical."
+      },
+      "highlights": {
+        "zh": ["覆盖数据库、云服务、浏览器与开发工具全分类", "社区高频更新，标注传输协议与授权方式", "按图索骥发现垂直领域连接器的首选导航"],
+        "en": [
+          "Covers databases, cloud, browser, and dev tool servers",
+          "Actively maintained with protocol & transport tags",
+          "Go-to community index for discovering specialized MCPs"
+        ]
+      },
+      "tags": ["awesome", "mcp", "directory", "connectors", "collection"],
+      "contextTokens": 2934,
+      "riskTier": "remote-mcp",
+      "distribution": "git"
+    }
+  ]
+}

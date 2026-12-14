@@ -3,12 +3,6 @@ node_modules/
 # matched source under a nested `src/lib/`, which skipped it silently.
 /lib/
 /client/
-docs-site/dist/
-docs-site/node_modules/
-docs-site/.vitepress/cache/
-# generated from docs/user by docs-site/scripts/copy-guide.mjs before each build
-docs-site/guide/
-packages/market-bundle/test/integration/fixtures/
 pnpm-lock.yaml
 *.tgz
 # release-please maintains this file in its own format
@@ -26,10 +20,6 @@ CHANGELOG.md
 docs/reference/compat-report.md
 docs/reference/compat-report.json
 
-# scratch: review artifacts kept byte-for-byte so the rendered bytes match what was approved
-docs/scratch/hook-detail-prototypes/
-docs/scratch/agent-teams-lead-rca-2026-10-09.html
-
 # first-party plugin collection: content ships as authored, not reformatted
 plugins/
 
@@ -37,8 +27,4 @@ plugins/
 # edit a sealed artifact
 .agents/notes/archived/
 
-# search-engine verification: must stay byte-for-byte as issued
-docs-site/public/googlede2463be9a1dd823.html
-
 .pnpm-store/
-docs/scratch/prompt-research/captures/index.json
