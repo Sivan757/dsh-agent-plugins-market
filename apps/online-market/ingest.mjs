@@ -14,7 +14,7 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const APP_DIR = dirname(fileURLToPath(import.meta.url))
@@ -114,9 +114,9 @@ export function classifyTreePaths(paths) {
     const sm = /^(?:.*\/)?skills\/([^/]+)\/SKILL\.md$/i.exec(p)
     if (sm) skillDirs.add(sm[1])
     const cm = /^(?:.*\/)?commands\/([^/]+)\.md$/i.exec(p)
-    if (cm) commandFiles.add(cm[1])
+    if (cm && !/^(?:readme|index)$/i.test(cm[1])) commandFiles.add(cm[1])
     const am = /^(?:.*\/)?agents\/([^/]+)\.md$/i.exec(p)
-    if (am) agentFiles.add(am[1])
+    if (am && !/^(?:readme|index)$/i.test(am[1])) agentFiles.add(am[1])
   }
 
   return {
@@ -538,9 +538,11 @@ async function main() {
   }
 }
 
-try {
-  await main()
-} catch (error) {
-  console.error('ingest failed:', error?.message ?? error)
-  process.exit(1)
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    await main()
+  } catch (error) {
+    console.error('ingest failed:', error?.message ?? error)
+    process.exit(1)
+  }
 }

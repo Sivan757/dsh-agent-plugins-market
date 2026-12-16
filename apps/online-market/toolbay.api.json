@@ -1,0 +1,97 @@
+{
+  "version": "1",
+  "title": "DSH Extension Market API",
+  "description": "Declarative ToolBay v1 REST and per-app MCP API for the DSH Extension Market.",
+  "actions": [
+    {
+      "name": "list_catalog_entries",
+      "kind": "list_rows",
+      "table": "catalog_entries",
+      "description": "List enabled extension catalog entries.",
+      "fixed": {
+        "enabled": true
+      },
+      "params": [
+        { "name": "q", "type": "string" },
+        { "name": "limit", "type": "integer", "default": 100 }
+      ]
+    },
+    {
+      "name": "list_upstream_sources",
+      "kind": "list_rows",
+      "table": "upstream_sources",
+      "description": "List configured upstream GitHub repository sources and sync status.",
+      "params": [{ "name": "limit", "type": "integer", "default": 100 }]
+    },
+    {
+      "name": "list_pending_submissions",
+      "kind": "list_rows",
+      "table": "submissions",
+      "description": "List community plugin submissions waiting for review.",
+      "fixed": {
+        "status": "pending"
+      },
+      "params": [{ "name": "limit", "type": "integer", "default": 50 }]
+    },
+    {
+      "name": "approve_submission",
+      "kind": "update_row",
+      "table": "submissions",
+      "description": "Approve a pending community plugin submission with optimistic status check.",
+      "allow_expected_updated": true,
+      "expect": {
+        "status": "pending"
+      },
+      "fixed": {
+        "status": "approved"
+      },
+      "params": [
+        { "name": "id", "type": "string", "required": true },
+        { "name": "reviewedBy", "type": "string" }
+      ]
+    },
+    {
+      "name": "list_published_policies",
+      "kind": "list_rows",
+      "table": "team_policies",
+      "description": "List published team governance policies.",
+      "fixed": {
+        "status": "published"
+      },
+      "params": [{ "name": "limit", "type": "integer", "default": 50 }]
+    },
+    {
+      "name": "list_shared_packs",
+      "kind": "list_rows",
+      "table": "shared_packs",
+      "description": "List shared extension loadout packs.",
+      "params": [{ "name": "limit", "type": "integer", "default": 50 }]
+    },
+    {
+      "name": "get_catalog_entry",
+      "kind": "get_row",
+      "table": "catalog_entries",
+      "id_param": "id",
+      "description": "Fetch a single extension catalog entry by row ID.",
+      "params": [{ "name": "id", "type": "string", "required": true }]
+    },
+    {
+      "name": "list_catalog_stacks",
+      "kind": "list_rows",
+      "table": "catalog_stacks",
+      "description": "List curated starter extension stacks and context token totals.",
+      "params": [{ "name": "limit", "type": "integer", "default": 50 }]
+    },
+    {
+      "name": "get_published_policy",
+      "kind": "get_row",
+      "table": "team_policies",
+      "id_param": "id",
+      "description": "Fetch a published team governance policy row by ID.",
+      "fixed": {
+        "status": "published"
+      },
+      "params": [{ "name": "id", "type": "string", "required": true }]
+    }
+  ]
+}

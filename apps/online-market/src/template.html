@@ -3,10 +3,11 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Agent 扩展市场 · DeepSeek Harness</title>
+    <link rel="icon" href="data:," />
+    <title>DSH 在线扩展市场 · Agent Plugins Market</title>
     <meta
       name="description"
-      content="面向 DeepSeek Harness (DSH) 的双语 Agent 扩展市场：按场景方案包浏览技能与连接器，查看上下文 Token 估算与安全分级，支持技术栈推荐、团队策略生成与一键导入本机 DSH。"
+      content="面向 DeepSeek Harness (DSH) 的双语扩展协作市场：按来源与安全分级发现扩展、通过组合与 .zip 零 Git 托管分享给同事，并支持企业团队基线策略生成与一键下发。"
     />
     <style>
       /*__INLINE_CSS__*/
@@ -16,15 +17,44 @@
     <div id="app" class="shell">
       <header class="topbar">
         <div class="topbar-inner">
-          <div class="brand">
-            <span class="brand-icon" aria-hidden="true">DSH</span>
-            <h1>Agent 扩展市场</h1>
+          <div class="topbar-left">
+            <button type="button" class="icon-btn nav-drawer-btn" id="btnNavDrawer" aria-label="打开导航菜单">
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.75"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <line x1="4" x2="20" y1="6" y2="6" />
+                <line x1="4" x2="20" y1="12" y2="12" />
+                <line x1="4" x2="20" y1="18" y2="18" />
+              </svg>
+            </button>
+            <div class="brand">
+              <span class="brand-mark" aria-hidden="true">DSH</span>
+              <h1 class="brand-title">在线扩展市场</h1>
+            </div>
           </div>
         </div>
       </header>
+      <div class="app-shell">
+        <div id="navDrawer" class="nav-drawer">
+          <aside id="sideRail" class="side-rail" aria-label="主导航"></aside>
+        </div>
+        <div class="main-workspace">
+          <main class="page-shell"></main>
+          <footer class="footer"></footer>
+        </div>
+      </div>
     </div>
-    <div id="detail-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="detail-title"></div>
-    <div id="feedback-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="feedback-title"></div>
+    <div id="detail-modal" class="modal-backdrop hidden"></div>
+    <div id="admin-modal" class="modal-backdrop hidden"></div>
+    <div id="loadout-drawer" class="drawer-backdrop hidden"></div>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
     <script id="catalog-data" type="application/json">
       __CATALOG_JSON__

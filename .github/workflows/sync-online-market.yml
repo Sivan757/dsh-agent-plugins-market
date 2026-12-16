@@ -1,0 +1,41 @@
+name: sync-online-market
+
+on:
+  schedule:
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-online-market
+  cancel-in-progress: true
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24.22.3
+      - name: Run upstream sync self-test
+        run: node apps/online-market/sync-upstream.mjs --self-test
+      - name: Validate ToolBay token and run upstream sync
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TOOLBAY_TOKEN: ${{ secrets.TOOLBAY_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [ -z "$TOOLBAY_TOKEN" ]; then
+            if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+              echo "::error::TOOLBAY_TOKEN secret is required for manual sync runs."
+              exit 1
+            fi
+            echo "::warning::TOOLBAY_TOKEN secret is not configured; skipping ToolBay push."
+            exit 0
+          fi
+          node apps/online-market/sync-upstream.mjs --push-toolbay
