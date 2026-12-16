@@ -30,6 +30,11 @@ export interface HooksMountDiagnostic {
   reason: string
 }
 
+/** Whether a suite represents a direct user/project customization layer rather than an installed plugin suite. */
+export function isDirectCustomizationSuite(suite: Pick<Suite, 'sourceId' | 'manifest'>): boolean {
+  return suite.manifest.layout === 'project-native' || suite.sourceId === '@user-hooks' || suite.sourceId === '@user-mcp' || suite.sourceId === 'user'
+}
+
 export class HooksMountRegistry {
   private readonly live = new Map<string, MountPluginHandle>()
   private readonly fingerprints = new Map<string, string>()
@@ -67,6 +72,12 @@ export class HooksMountRegistry {
       const blocked = policy?.blockedReason(suite.sourceId, suite.id)
       if (blocked !== undefined) {
         if (content !== undefined) diagnostics.push({ suiteId: key, reason: `Blocked by enterprise policy: ${blocked}` })
+        continue
+      }
+      if (policy !== undefined && isDirectCustomizationSuite(suite) && policy.blocksDirectCustomization('hooks')) {
+        if (content !== undefined) {
+          diagnostics.push({ suiteId: key, reason: 'Blocked by enterprise policy: direct hooks customization is disabled (strictPluginOnlyCustomization)' })
+        }
         continue
       }
       if (policy !== undefined && !policy.allowsHooksForSuite(suite.sourceId)) {

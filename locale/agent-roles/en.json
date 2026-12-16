@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Agent Role Routing",
+    "description": "Expose the subagent role tool and role catalog so agents can delegate specialized tasks."
+  }
+}

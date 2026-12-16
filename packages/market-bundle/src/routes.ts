@@ -11,10 +11,12 @@ import { queryOf, readJsonBody, sendJson } from './route-http.js'
 import { isAbsolute } from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { MARKET_ROUTES, userPanelRoute, type UserPanelKind } from '../../market-contracts/src/contracts/market.js'
+import { DEFAULT_MARKET_CAPABILITIES, type MarketCapabilities } from '../../market-contracts/src/contracts/settings.js'
 import type { EnterprisePolicyBindInput } from '../../market-contracts/src/contracts/policy.js'
 import { expandHome } from '../../market-catalog/src/index.js'
 import { sanitizeOverridePatch } from '../../market-mcp/src/index.js'
 import { routeFailurePayload, type RouteLogger } from './route-errors.js'
+import { fetchOnlineMarketHtml, normalizeOnlineMarketLang } from './platform/online-market-fetch.js'
 import type { MarketService } from '../../market-contracts/src/ports/queries.js'
 import type { SourcePatch } from '../../market-contracts/src/ports/ports.js'
 import type { SourceKind, SuiteSurfaceKey } from '../../market-contracts/src/model/types.js'
@@ -72,7 +74,7 @@ export interface SuiteRouteSessionResolver {
    * the panel stores but not the panel sources or the full catalog they are read
    * over. Omitted means session-scoped reads stay unavailable, never global.
    */
-  project?(agent: Agent): ProjectExtensionReader
+  project?(agent: Agent): ProjectExtensionReader | undefined
 }
 /** Where one read answers from: the global user catalog, or one live session's workspace. */
 type ReadSource = { reader?: ProjectExtensionReader } | { error: string }
@@ -86,7 +88,8 @@ export function mountSuiteRoutes(
     currentToggles(): import('../../market-contracts/src/contracts/surface-toggles.js').SurfaceToggles
     set(key: import('../../market-contracts/src/contracts/surface-toggles.js').SurfaceToggleKey, enabled: boolean): Promise<unknown>
   },
-  session?: SuiteRouteSessionResolver
+  session?: SuiteRouteSessionResolver,
+  capabilities?: () => MarketCapabilities
 ): () => void {
   const host = hostCtx as RouteHost
   const disposers: Array<() => void> = []
@@ -172,19 +175,27 @@ export function mountSuiteRoutes(
     sendJson(response, 200, await manager.overview())
   })
 
+  get(MARKET_ROUTES.onlineMarket, async (request, response) => {
+    const query = queryOf(request)
+    const lang = normalizeOnlineMarketLang(query.get('lang'))
+    const refresh = query.get('refresh') === '1'
+    try {
+      const html = await fetchOnlineMarketHtml(lang, refresh)
+      sendJson(response, 200, { ok: true, html })
+    } catch (error) {
+      sendJson(response, 502, routeFailurePayload(error, 'GET ' + MARKET_ROUTES.onlineMarket, host.logger))
+    }
+  })
+
+  get(MARKET_ROUTES.capabilities, (_request, response) => {
+    sendJson(response, 200, capabilities?.() ?? DEFAULT_MARKET_CAPABILITIES)
+  })
+
   // The slash menu's row faces. The menu asks on mount and on a locale change;
   // translation stays lazy, so this reads the cache the panels filled and never
   // starts a provider round of its own.
   get(MARKET_ROUTES.menuRowFaces, async (_request, response) => {
     sendJson(response, 200, await manager.menuRowFaces())
-  })
-
-  // The reset control in the plugin's configuration card. Dropping the cache is
-  // the whole operation: translation is lazy, so the next overview read
-  // repopulates it and the panel shows the authored text until it lands.
-  post(MARKET_ROUTES.clearTranslations, async () => {
-    await manager.clearTranslations()
-    return {}
   })
 
   get(MARKET_ROUTES.modelCatalog, async (request, response) => {
@@ -226,25 +237,6 @@ export function mountSuiteRoutes(
     if (body.kind !== 'mcp' && body.kind !== 'lsp') throw new Error('invalid service kind')
     if (typeof body.id !== 'string' || body.id === '') throw new Error('missing service id')
     await manager.saveServerConfig(body.kind, body.id, body.config, body.policy)
-    return {}
-  })
-
-  post(MARKET_ROUTES.addMcpServer, async body => {
-    if (typeof body.name !== 'string') throw new Error('MCP server name is required')
-    await manager.addMcpServer(body.name, body.config, body.policy)
-    return {}
-  })
-
-  // Remove one user-owned MCP server. Addressed by the same source-qualified
-  // suite id the status rows carry, so the card names the server it shows. A
-  // suite-declared server is refused by the service, not by this parser: the
-  // rule lives with the code that owns the declaration file.
-  post(MARKET_ROUTES.removeMcpServer, async body => {
-    const suiteKey = textField(body['suiteId'] ?? '', 'MCP suite id')
-    const serverKey = textField(body['serverKey'] ?? '', 'MCP server key')
-    if (suiteKey === '') throw new Error('missing MCP suite id')
-    if (serverKey === '') throw new Error('missing MCP server key')
-    await manager.removeMcpServer(suiteKey, serverKey)
     return {}
   })
 
@@ -297,6 +289,7 @@ export function mountSuiteRoutes(
     if (body['filePath'] !== undefined) input.filePath = textField(body['filePath'], 'policy filePath').trim()
     if (body['inlinePolicy'] !== undefined) input.inlinePolicy = body['inlinePolicy']
     if (body['pubkey'] !== undefined) input.pubkey = textField(body['pubkey'], 'policy pubkey').trim()
+    if (body['authToken'] !== undefined) input.authToken = textField(body['authToken'], 'policy authToken').trim()
     const policy = await manager.policyBind(input)
     return { policy }
   })
@@ -308,6 +301,13 @@ export function mountSuiteRoutes(
 
   post(MARKET_ROUTES.policySync, async () => {
     const policy = await manager.policySync()
+    return { policy }
+  })
+
+  post(MARKET_ROUTES.policyApprove, async body => {
+    const fingerprint = textField(body['fingerprint'] ?? '', 'policy fingerprint').trim()
+    if (fingerprint === '') throw new Error('missing policy fingerprint')
+    const policy = await manager.policyApprove(fingerprint)
     return { policy }
   })
 
@@ -549,13 +549,25 @@ export function mountSuiteRoutes(
     return {}
   })
 
-  // Drop one server's OAuth grant record: the next mount re-runs the browser
-  // authorization, which is how a user widens a too-narrow scope.
+  post(MARKET_ROUTES.mcpRestart, async body => {
+    const serverName = textField(body['serverName'] ?? '', 'serverName')
+    if (serverName === '') throw new Error('serverName is required')
+    await manager.restartMcpServer(serverName)
+    return {}
+  })
+
+  post(MARKET_ROUTES.mcpProbe, async body => {
+    const serverName = textField(body['serverName'] ?? '', 'serverName')
+    if (serverName === '') throw new Error('serverName is required')
+    const result = await manager.probeMcpServer(serverName)
+    return { result }
+  })
+
   post(MARKET_ROUTES.mcpReauthorize, async body => {
     const serverName = body['serverName']
     if (typeof serverName !== 'string' || serverName === '') throw new Error('serverName is required')
-    await manager.reauthorizeMcpServer(serverName)
-    return {}
+    const authorization = await manager.reauthorizeMcpServer(serverName)
+    return { ...authorization }
   })
 
   // The MCP backend block: which client mounts suite servers, and whether the

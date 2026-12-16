@@ -8,11 +8,11 @@ export const MARKET_API_PREFIX = '/api/agent-plugins/' as const
 /** Fixed Agent Plugins Market HTTP routes. */
 export const MARKET_ROUTES = {
   overview: `${MARKET_API_PREFIX}overview`,
+  onlineMarket: `${MARKET_API_PREFIX}online-market`,
+  capabilities: `${MARKET_API_PREFIX}capabilities`,
   surfaceToggles: `${MARKET_API_PREFIX}surface-toggles`,
   setSurfaceToggle: `${MARKET_API_PREFIX}surface-toggles/set`,
   mcpStatus: `${MARKET_API_PREFIX}mcp-status`,
-  addMcpServer: `${MARKET_API_PREFIX}mcp-servers/add`,
-  removeMcpServer: `${MARKET_API_PREFIX}mcp-servers/remove`,
   lspStatus: `${MARKET_API_PREFIX}lsp-status`,
   lspServers: `${MARKET_API_PREFIX}lsp-servers`,
   addLspServer: `${MARKET_API_PREFIX}lsp-servers/add`,
@@ -55,6 +55,8 @@ export const MARKET_ROUTES = {
   setMcpServerEnabled: `${MARKET_API_PREFIX}set-mcp-server-enabled`,
   setMcpServerTool: `${MARKET_API_PREFIX}set-mcp-server-tool`,
   mcpRetry: `${MARKET_API_PREFIX}mcp-retry`,
+  mcpRestart: `${MARKET_API_PREFIX}mcp-restart`,
+  mcpProbe: `${MARKET_API_PREFIX}mcp-probe`,
   mcpReauthorize: `${MARKET_API_PREFIX}mcp-reauthorize`,
   mcpBackend: `${MARKET_API_PREFIX}mcp-backend`,
   userPanel: `${MARKET_API_PREFIX}user-panel`,
@@ -71,7 +73,8 @@ export const MARKET_ROUTES = {
   policyStatus: `${MARKET_API_PREFIX}policy`,
   policyBind: `${MARKET_API_PREFIX}policy/bind`,
   policyUnbind: `${MARKET_API_PREFIX}policy/unbind`,
-  policySync: `${MARKET_API_PREFIX}policy/sync`
+  policySync: `${MARKET_API_PREFIX}policy/sync`,
+  policyApprove: `${MARKET_API_PREFIX}policy/approve`
 } as const
 
 /** One timeout's three layers: the user's value, the suite declaration, and the value in force. */
@@ -118,6 +121,13 @@ export interface ServerPolicyPayload {
   auth: ServerAuthPolicy
 }
 
+/** Result returned by an explicit MCP authorization request. */
+export interface McpAuthorizeResult {
+  authorizationUrl?: string
+  phase?: string
+  lastError?: string
+}
+
 /** Editable service configuration; masked values are preserved when unchanged. */
 export interface ServerConfigPayload {
   kind: 'mcp' | 'lsp'
@@ -128,8 +138,8 @@ export interface ServerConfigPayload {
   config: Record<string, unknown>
   /** The stored policy and the suite declaration behind it; present for MCP services. */
   policy?: ServerPolicyPayload
-  /** The MCP mount backend; `host` cannot enforce startup timeouts or tool filters. */
-  backend?: 'builtin' | 'host'
+  /** Active MCP mount backend. */
+  backend?: 'host'
 }
 
 /** The policy a service-config save sets (`number`/value) or clears back to inheritance (`null`). */
@@ -140,6 +150,8 @@ export interface ServerPolicyRequest {
   disabledTools?: string[] | null
   /** The user's OAuth opt-in; null clears it back to the suite's declaration. */
   auth?: { enabled: boolean } | null
+  /** Override prompt tool loading mode (`eager` or `on-demand`); null clears back to default. */
+  toolLoading?: 'eager' | 'on-demand' | null
 }
 
 /** One rejected value as the API reports it: the field it belongs to and why. */
@@ -188,7 +200,7 @@ export function userPanelMutationRoute(kind: UserPanelKind, mutation: UserPanelM
 
 /** The MCP mount backend state reported to the settings page. */
 export type McpBackendInfo = {
-  backend: 'builtin' | 'host'
+  backend: 'host'
   /** Whether the host `dsh-mcp-client` resolves from the plugin context. */
   hostClient: { available: boolean; version?: string }
   /** Download region: the persisted setting and its locale-resolved route. */

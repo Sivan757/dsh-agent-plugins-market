@@ -29,6 +29,7 @@ import type { RenderExtensionDetail } from './details.js'
 import { useExtensionWindow, type ExtensionWindowObserver } from './use-window.js'
 import { canonicalPresetSelection, presetCoverage, presetSuggestionCandidates, resourceSelected, uniquePresetName } from './resource.js'
 import { presetRowFacts } from './row-facts.js'
+import { useAssistantEnabled } from '../../ui/capabilities.js'
 import { useTranslationEnabled } from '../../ui/translation-enabled.js'
 import { AiSelectionModal } from '../../ui/AiSelectionModal.js'
 import { DetailModal } from '../../ui/DetailModal.js'
@@ -56,7 +57,7 @@ export function ExtensionPresetEntry(props: ExtensionPresetEntryProps): ReactNod
   return h(SessionEntry, { ...props, key: props.sessionId })
 }
 function SessionEntry({ sessionId, t, renderDetail, observer, useProjection }: ExtensionPresetEntryProps): ReactNode {
-  const { data, error, mutate, retry } = useExtensionWindow(sessionId, observer)
+  const { data, error, mutate, retry, refresh } = useExtensionWindow(sessionId, observer)
   const selected = data?.intendedSelection ?? data?.state.selection
   const [menu, setMenu] = useState(false),
     [manager, setManager] = useState(false)
@@ -83,6 +84,7 @@ function SessionEntry({ sessionId, t, renderDetail, observer, useProjection }: E
   // toolbar, so the cards and the detail dialog behind them flip together.
   const [showOriginal, setShowOriginal] = useState(false)
   const translationEnabled = useTranslationEnabled()
+  const assistantEnabled = useAssistantEnabled()
   const [clipboard, setClipboard] = useState<'copy' | 'paste' | null>(null),
     [clipText, setClipText] = useState('')
   const [leave, setLeave] = useState<{ action: () => void }>()
@@ -232,6 +234,7 @@ function SessionEntry({ sessionId, t, renderDetail, observer, useProjection }: E
   const openManager = () => {
     if (!data || manager) return
     setMenu(false)
+    refresh()
     loadEditor(data.library, selected?.presetId ?? null)
     setManager(true)
   }
@@ -364,7 +367,10 @@ function SessionEntry({ sessionId, t, renderDetail, observer, useProjection }: E
                 aria-haspopup="menu"
                 aria-expanded={menu}
                 disabled={manager}
-                onClick={() => setMenu(value => !value)}
+                onClick={() => {
+                  if (!menu) refresh()
+                  setMenu(value => !value)
+                }}
               >
                 <span className={entryCss.entryIcon} aria-hidden>
                   <AgentExtensionIcon />
@@ -515,11 +521,13 @@ function SessionEntry({ sessionId, t, renderDetail, observer, useProjection }: E
                   )}
                 </div>
               </div>
-              <button type="button" className={rc.iconBtn} aria-label={t('aiSelectTitle')} title={t('aiSelectTitle')} disabled={writes > 0} onClick={() => setSuggesting(true)}>
-                <IconSparkleMedium size={14} />
-              </button>
+              {assistantEnabled && (
+                <button type="button" className={rc.iconBtn} aria-label={t('aiSelectTitle')} title={t('aiSelectTitle')} disabled={writes > 0} onClick={() => setSuggesting(true)}>
+                  <IconSparkleMedium size={16} />
+                </button>
+              )}
               <button type="button" className={rc.iconBtn} aria-label={t('epSaveAs')} title={t('epSaveAs')} disabled={writes > 0 || savedDirty} onClick={() => beginName('save')}>
-                <IconPlusOutlineMedium />
+                <IconPlusOutlineMedium size={16} />
               </button>
               <Menu
                 open={actionsOpen}
@@ -712,7 +720,7 @@ function SessionEntry({ sessionId, t, renderDetail, observer, useProjection }: E
           </Button>
         }
       />
-      {suggesting
+      {assistantEnabled && suggesting
         ? h(AiSelectionModal, {
             t,
             // The rows a preset can carry: everything the manager lists that the runtime

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Feedback Reporter",
+    "description": "Allows the agent to compose a GitHub issue with diagnostic snapshots when market issues occur; leave off to keep toolsets lean."
+  }
+}

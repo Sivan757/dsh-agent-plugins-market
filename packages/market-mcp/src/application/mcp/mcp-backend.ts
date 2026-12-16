@@ -1,14 +1,8 @@
 /**
- * MCP backend selection: whether suite MCP servers mount through the
- * market's self-built bridge (default — stdio, Streamable HTTP with OAuth,
- * and legacy SSE) or through the host's `@deepseek-ai/dsh-mcp-client`
- * (compatibility mode: no OAuth, no SSE, but the host-native implementation).
- *
- * The choice is the `mcpEnhanced` field of the market's host settings
- * namespace (see `contracts/settings.ts`) registered by the plugin's node half:
- * the registration is what makes the host 插件配置 tab serve our card, the
- * client card binds it for state, and the node half watches it to remount
- * servers when the switch flips.
+ * MCP backend reporting: DSH 0.3.0+ uses host `ctx.mcpManager` and
+ * `@deepseek-ai/dsh-mcp-client` exclusively (`backend: 'host'`).
+ * This module probes the host client version and combines it with the
+ * market's resolved download region for the plugin settings card.
  *
  * @module application/mcp-backend
  */

@@ -75,6 +75,7 @@ export function sanitizeOverrides(raw: unknown): McpSuiteOverrides {
     if (startupTimeoutMs !== undefined) override.startupTimeoutMs = startupTimeoutMs
     const disabledTools = toolNames(record['disabledTools'])
     if (disabledTools !== undefined) override.disabledTools = disabledTools
+    if (record['toolLoading'] === 'eager' || record['toolLoading'] === 'on-demand') override.toolLoading = record['toolLoading']
     if (Object.keys(override).length > 0) result[serverKey] = override
   }
   return result
@@ -143,6 +144,8 @@ export interface McpPolicyPatch {
   disabledTools?: string[] | null
   /** The user's OAuth opt-in; null clears it, an absent field keeps it. */
   auth?: { enabled: boolean; scope?: string } | null
+  /** Prompt tool-loading mode; null clears it back to default. */
+  toolLoading?: 'eager' | 'on-demand' | null
 }
 
 /**
@@ -172,6 +175,11 @@ export function parseMcpPolicyPatch(raw: unknown): McpPolicyPatch {
       if (auth === undefined) throw new Error('auth must be an object with a boolean "enabled"')
       patch.auth = auth
     }
+  }
+  if (record['toolLoading'] !== undefined) {
+    if (record['toolLoading'] === null) patch.toolLoading = null
+    else if (record['toolLoading'] === 'eager' || record['toolLoading'] === 'on-demand') patch.toolLoading = record['toolLoading']
+    else throw new Error('toolLoading must be "eager" or "on-demand"')
   }
   return patch
 }
@@ -214,7 +222,8 @@ export function mergeOverridePatch(existing: McpServerOverride, patch: McpServer
       : existing.startupTimeoutMs === undefined
         ? {}
         : { startupTimeoutMs: existing.startupTimeoutMs }),
-    ...(patch.disabledTools !== undefined ? { disabledTools: patch.disabledTools } : existing.disabledTools === undefined ? {} : { disabledTools: existing.disabledTools })
+    ...(patch.disabledTools !== undefined ? { disabledTools: patch.disabledTools } : existing.disabledTools === undefined ? {} : { disabledTools: existing.disabledTools }),
+    ...(patch.toolLoading !== undefined ? { toolLoading: patch.toolLoading } : existing.toolLoading === undefined ? {} : { toolLoading: existing.toolLoading })
   }
 }
 
@@ -278,7 +287,8 @@ function policyFields(override: McpServerOverride): Record<string, unknown> {
   return {
     ...(override.toolCallTimeoutMs === undefined ? {} : { toolCallTimeoutMs: override.toolCallTimeoutMs }),
     ...(override.startupTimeoutMs === undefined ? {} : { startupTimeoutMs: override.startupTimeoutMs }),
-    ...(override.disabledTools === undefined ? {} : { disabledTools: override.disabledTools })
+    ...(override.disabledTools === undefined ? {} : { disabledTools: override.disabledTools }),
+    ...(override.toolLoading === undefined ? {} : { toolLoading: override.toolLoading })
   }
 }
 
@@ -293,6 +303,7 @@ export function withoutPolicyFields<T extends McpServerStdio | McpServerHttp>(se
   delete portable['disabledTools']
   delete portable['startupTimeoutMs']
   delete portable['toolCallTimeoutMs']
+  delete portable['toolLoading']
   return portable as T
 }
 

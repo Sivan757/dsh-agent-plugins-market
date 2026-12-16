@@ -240,13 +240,6 @@
 /* The market card's switches use the platform Switch primitive; only the
    field chrome around them is styled here. */
 
-.pluginCardError {
-  color: var(--dsw-alias-state-error-primary, #dc2626);
-  font-size: 12px;
-  line-height: 1.5;
-  margin: 0;
-}
-
 .pluginFieldHead {
   display: flex;
   align-items: center;
@@ -298,20 +291,68 @@
   font-size: 12px;
 }
 
+.discoverStage {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 .discoverHint {
-  margin: 0 0 8px;
+  margin: 0;
   font-size: 12px;
   line-height: 18px;
-  color: var(--dsw-alias-label-secondary, #57606a);
+  color: var(--dsw-alias-label-secondary);
+}
+
+.discoverFrameWrap {
+  position: relative;
+  width: 100%;
+  height: 520px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-1);
+  overflow: hidden;
 }
 
 .discoverFrame {
   width: 100%;
-  height: 520px;
-  border: 1px solid var(--dsw-alias-border-l2, #d9dde3);
-  border-radius: var(--dsw-radius-md);
-  background: var(--dsw-alias-bg-layer-1, #fff);
+  height: 100%;
+  border: none;
+  background: transparent;
+  color-scheme: normal;
   display: block;
+}
+
+.discoverOverlay,
+.discoverFallback {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px;
+  text-align: center;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+}
+
+.discoverOverlay {
+  position: absolute;
+  inset: 0;
+  background: var(--dsw-alias-bg-layer-1);
+}
+
+.discoverFallback {
+  height: 520px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-2);
+}
+
+.discoverError {
+  margin: 0;
+  color: var(--dsw-alias-state-error-primary);
+  font-weight: 500;
 }
 
 /* --- enterprise team policy banner & modal ---------------------------------------- */
@@ -371,4 +412,143 @@
 
 .policyFileInput {
   display: none;
+}
+
+.policyTabs {
+  align-self: flex-start;
+}
+
+.policyApprovalCard {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--dsw-alias-state-warn-primary, #d97706);
+  border-radius: var(--dsw-radius-lg);
+  background: var(--dsw-alias-state-warn-tertiary, rgba(217, 119, 6, 0.08));
+}
+
+.policyApprovalHead {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.policyApprovalTitle {
+  color: var(--dsw-alias-label-primary, #1f2328);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.policyApprovalDesc {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary, #57606a);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.policyApprovalFingerprint {
+  color: var(--dsw-alias-label-tertiary, #8b93a1);
+  font-family: var(--ds-font-family-code);
+  font-size: 11px;
+}
+
+.policyApprovalList {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--dsw-alias-label-primary, #1f2328);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.policyApprovalActions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.policyTrustBanner {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--dsw-alias-state-warn-primary, #d97706);
+  border-left-width: 3px;
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-state-warn-tertiary, rgba(217, 119, 6, 0.08));
+}
+
+.policyTrustTitle {
+  color: var(--dsw-alias-state-warn-label, #b45309);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.policyTrustBody {
+  margin: 0;
+  color: var(--dsw-alias-label-primary, #1f2328);
+  font-size: 12px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.policyPathList {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--dsw-alias-border-l2, #d9dde3);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-2, #f6f8fa);
+  list-style: none;
+}
+
+.policyPathItem {
+  color: var(--dsw-alias-label-primary, #1f2328);
+  font-family: var(--ds-font-family-code);
+  font-size: 11.5px;
+  line-height: 17px;
+  overflow-wrap: anywhere;
+}
+
+.policyDiagTableWrap {
+  overflow-x: auto;
+  border: 1px solid var(--dsw-alias-border-l2, #d9dde3);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-1, #fff);
+}
+
+.policyDiagTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  line-height: 17px;
+}
+
+.policyDiagTable th,
+.policyDiagTable td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--dsw-alias-border-l2, #d9dde3);
+  text-align: left;
+  vertical-align: top;
+}
+
+.policyDiagTable th {
+  background: var(--dsw-alias-bg-layer-2, #f6f8fa);
+  color: var(--dsw-alias-label-secondary, #57606a);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.policyDiagTable tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.policyDiagMono {
+  font-family: var(--ds-font-family-code);
+  font-size: 11.5px;
+  color: var(--dsw-alias-label-secondary, #57606a);
+  overflow-wrap: anywhere;
 }

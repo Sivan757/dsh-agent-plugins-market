@@ -26,6 +26,7 @@ import {
   extensionWorkspace,
   hookRunFailure,
   hookRunShellOf,
+  isDirectCustomizationSuite,
   projectExtensionSuites,
   readExtensionSuiteDeclarations,
   runHookDryRun,
@@ -52,6 +53,23 @@ function dedupeSuites(suites: readonly Suite[]): Suite[] {
   const byOwner = new Map<string, Suite>()
   for (const suite of suites) byOwner.set(suite.sourceId + '/' + suite.id, suite)
   return [...byOwner.values()]
+}
+
+function policyAllowsDirectResource(policy: RuntimePolicyFilter | undefined, resourceId: string, suiteId?: string): boolean {
+  if (policy === undefined) return true
+  if (policy.blocksDirectCustomization('skills') && resourceId.startsWith('skills:') && (!resourceId.startsWith('skills:[') || resourceId.startsWith('skills:["native",'))) {
+    return false
+  }
+  if (policy.blocksDirectCustomization('agents') && resourceId.startsWith('agents:') && (!resourceId.startsWith('agents:[') || resourceId.startsWith('agents:["native",'))) {
+    return false
+  }
+  if (policy.blocksDirectCustomization('hooks') && (resourceId.startsWith('hooks:@user-hooks/') || resourceId.startsWith('hooks:native/'))) {
+    return false
+  }
+  if (policy.blocksDirectCustomization('mcp') && (resourceId.startsWith('mcp:plugin:native/') || resourceId.startsWith('mcp:direct/') || suiteId?.startsWith('native/') === true)) {
+    return false
+  }
+  return true
 }
 
 interface SessionExtensionOptions {
@@ -194,7 +212,8 @@ export function createSessionExtensions({ ctx, dataRoot, runtime, hostLocale, in
           },
           {
             ready: candidate => extensionRuntime.ready(candidate),
-            allows: (candidate, resourceId, suiteId) => extensionRuntime.allows(candidate, resourceId, suiteId),
+            allows: (candidate, resourceId, suiteId) =>
+              extensionRuntime.allows(candidate, resourceId, suiteId) && policyAllowsDirectResource(policyFilter?.(), resourceId, suiteId),
             // A pending catalog read denies every managed capability, and the
             // model's failure reason must say so rather than telling it to ask
             // the user to enable a resource that is already enabled.
@@ -217,19 +236,33 @@ export function createSessionExtensions({ ctx, dataRoot, runtime, hostLocale, in
       const selectedSuites = async (agent: Agent, selection?: ExtensionSelection) => {
         const chosen = selection ?? pendingSelections.get(agent) ?? extensionRuntime.state.read(agent)?.selection
         if (!chosen) return []
-        const enabledIds = [...chosen.enabledIds]
-        if (enabledIds.some(id => id.startsWith('mcp:plugin:@user-mcp/user-mcp/'))) enabledIds.push('market:@user-mcp/user-mcp')
-        const projected = projectExtensionSuites(await readCandidates(agent), { ...chosen, enabledIds }).map(row => row.suite)
+        const projected = projectExtensionSuites(await readCandidates(agent), chosen).map(row => row.suite)
         const policy = policyFilter?.()
         if (policy === undefined) return projected
         return projected.flatMap(suite => {
           if (policy.blockedReason(suite.sourceId, suite.id) !== undefined) return []
-          if (!policy.allowsHooksForSuite(suite.sourceId) && suite.hooks !== undefined) {
-            const copy = { ...suite, activeSurfaces: { ...suite.activeSurfaces, hooks: false } }
-            delete copy.hooks
-            return [copy]
+          const direct = isDirectCustomizationSuite(suite)
+          const blockHooks = (direct && policy.blocksDirectCustomization('hooks')) || !policy.allowsHooksForSuite(suite.sourceId)
+          const blockMcp = direct && policy.blocksDirectCustomization('mcp')
+          const blockSkills = direct && policy.blocksDirectCustomization('skills')
+          const blockAgents = direct && policy.blocksDirectCustomization('agents')
+          if (!blockHooks && !blockMcp && !blockSkills && !blockAgents) return [suite]
+          const copy: Suite = {
+            ...suite,
+            activeSurfaces: {
+              ...suite.activeSurfaces,
+              ...(blockHooks ? { hooks: false } : {}),
+              ...(blockMcp ? { mcp: false } : {}),
+              ...(blockSkills ? { skills: false } : {}),
+              ...(blockAgents ? { agents: false } : {})
+            },
+            ...(blockSkills ? { skills: [] } : {}),
+            ...(blockAgents && suite.resources !== undefined ? { resources: { ...suite.resources, agents: [] } } : {})
           }
-          return [suite]
+          if (blockHooks) delete copy.hooks
+          if (blockMcp) delete copy.mcp
+          if (blockSkills) delete copy.systemPrompt
+          return [copy]
         })
       }
       const extensionRuntime = new ExtensionRuntime(hostCtx, {
@@ -254,12 +287,7 @@ export function createSessionExtensions({ ctx, dataRoot, runtime, hostLocale, in
         // across reads, so every caller shares the same instance.
         inventory: async agent => {
           const project = getProjectReader(agent)
-          const [projectSuites, candidates, backend, lspDisabledIds] = await Promise.all([
-            project.suites(),
-            readCandidates(agent),
-            catalog.mcpBackend(),
-            loadDisabledLspServers(dataRoot)
-          ])
+          const [projectSuites, candidates, lspDisabledIds] = await Promise.all([project.suites(), readCandidates(agent), loadDisabledLspServers(dataRoot)])
           const listedSuites = [...projectSuites, ...candidates.map(row => row.suite).filter(suite => suite.sourceId === '@user-hooks')]
           // Hook rows search one more list than the suite rows: an installed
           // user-dimension suite publishes no hook row of its own, so the
@@ -297,7 +325,7 @@ export function createSessionExtensions({ ctx, dataRoot, runtime, hostLocale, in
                 }
               })()
             },
-            { projectSuites: listedSuites, hookSuites, candidates, mcpOverrides, lspDisabledIds, sessionId: agent.id, mcpSessionControl: backend === 'builtin' }
+            { projectSuites: listedSuites, hookSuites, candidates, mcpOverrides, lspDisabledIds, sessionId: agent.id, mcpSessionControl: true }
           )
         },
         // The settings Hooks tab: hook declarations belong to the user Agent
@@ -322,6 +350,15 @@ export function createSessionExtensions({ ctx, dataRoot, runtime, hostLocale, in
           }
           const resolved = await resolveHookDeclaration(catalog, suites, input)
           if ('error' in resolved) return hookRunFailure(resolved.error)
+          const policy = policyFilter?.()
+          if (
+            policy !== undefined &&
+            (policy.blockedReason(resolved.suite.sourceId, resolved.suite.id) !== undefined ||
+              (isDirectCustomizationSuite(resolved.suite) && policy.blocksDirectCustomization('hooks')) ||
+              !policy.allowsHooksForSuite(resolved.suite.sourceId))
+          ) {
+            return hookRunFailure('Blocked by enterprise policy')
+          }
           const shell = hookRunShellOf(shellSeamOf(hostCtx))
           if (shell === undefined) return hookRunFailure(HOOK_RUN_SHELL_UNAVAILABLE)
           const root = pluginRootOf(resolved.suite)
@@ -344,19 +381,12 @@ export function createSessionExtensions({ ctx, dataRoot, runtime, hostLocale, in
           pendingSelections.set(agent, selection)
           let receipt: Awaited<ReturnType<typeof runtime.stageSessionDemand>> | undefined
           try {
-            const [candidates, globalSuites, suites, backend] = await Promise.all([
-              readUserDeclarations(),
-              catalog.enabledUserSuites(),
-              selectedSuites(agent, selection),
-              catalog.mcpBackend()
-            ])
+            const [candidates, globalSuites, suites] = await Promise.all([readUserDeclarations(), catalog.enabledUserSuites(), selectedSuites(agent, selection)])
             // Seed only: this read belongs to one session, and publishing it as
             // the process-wide authority would let it narrow what every other
             // session still has mounted. The catalog pipeline owns replacement.
             runtime.ensureCatalogAuthority(candidates, globalSuites)
-            const shared = suites
-              .filter(suite => suite.dimension === 'user')
-              .map(suite => (backend === 'builtin' ? suite : { ...suite, mcp: undefined, activeSurfaces: { ...suite.activeSurfaces, mcp: false } }))
+            const shared = suites.filter(suite => suite.dimension === 'user')
             receipt = await runtime.stageSessionDemand(
               agent,
               shared,
@@ -390,16 +420,23 @@ export function createSessionExtensions({ ctx, dataRoot, runtime, hostLocale, in
       const contributors = new ScopedExtensionContributors({
         mcpMounts: (mountCtx, root) => {
           const port = createMcpMount(mountCtx, root)
-          if (policyFilter !== undefined) port.setPolicyFilter?.(policyFilter)
-          return port
+          if (policyFilter === undefined) return port
+          port.setPolicyFilter?.(policyFilter)
+          return {
+            ...port,
+            reconcile: suites => {
+              const policy = policyFilter()
+              return port.reconcile(policy?.blocksDirectCustomization('mcp') ? suites.filter(suite => !isDirectCustomizationSuite(suite)) : suites)
+            }
+          }
         },
         dataRoot,
         catalog,
         // Resolved lazily: the seam reader below is declared later in this scope,
         // and the agents fiber can activate before that declaration runs.
         shell: () => shellSeamOf(ctx),
-        allows: (agent, resourceId, suiteId) => extensionRuntime.allows(agent, resourceId, suiteId),
-        registrationAllows: (agent, resourceId) => extensionRuntime.registrationAllows(agent, resourceId),
+        allows: (agent, resourceId, suiteId) => extensionRuntime.allows(agent, resourceId, suiteId) && policyAllowsDirectResource(policyFilter?.(), resourceId, suiteId),
+        registrationAllows: (agent, resourceId) => extensionRuntime.registrationAllows(agent, resourceId) && policyAllowsDirectResource(policyFilter?.(), resourceId),
         panels,
         suites: agent => selectedSuites(agent),
         hostContext: hostCtx,
@@ -463,9 +500,12 @@ export function createSessionExtensions({ ctx, dataRoot, runtime, hostLocale, in
       // published catalog. A read failure propagates for the same reason, and
       // the catalog publisher turns both into "no new information".
       if (!agent || !extensionPresets?.ready(agent)) return { entries: [], complete: false }
-      const user = (await resources.agents.list(true))
-        .filter(entry => entry.origin === 'user' && extensionPresets?.allows(agent, 'agents:' + (entry.id ?? entry.name)))
-        .map(entry => ({ ...entry, title: entry.name, name: entry.id ?? entry.name, selectionEnabled: true }))
+      const blocksDirectAgents = policyFilter?.()?.blocksDirectCustomization('agents') === true
+      const user = blocksDirectAgents
+        ? []
+        : (await resources.agents.list(true))
+            .filter(entry => entry.origin === 'user' && extensionPresets?.allows(agent, 'agents:' + (entry.id ?? entry.name)))
+            .map(entry => ({ ...entry, title: entry.name, name: entry.id ?? entry.name, selectionEnabled: true }))
       const project = await projectAgentRoles(catalog, parent, {
         suites: () => selectedRoleSuites?.(agent) ?? Promise.resolve([]),
         selected: role => extensionPresets?.allows(agent, 'agents:' + role.name) === true

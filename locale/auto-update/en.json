@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Background Source Updates",
+    "description": "Periodically refresh all configured marketplace sources silently in the background."
+  }
+}

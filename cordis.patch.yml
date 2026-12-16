@@ -1,4 +1,18 @@
-# dsh bundle patch: inserts this plugin into a profile's layer stack.
+# dsh bundle patch: inserts the Agent Plugins Market components into a profile's layer stack.
 - insert:
     - id: dsh-agent-plugins-market
       name: 'dsh-agent-plugins-market'
+    - id: market-presets
+      name: 'dsh-agent-plugins-market/presets'
+    - id: market-agent-roles
+      name: 'dsh-agent-plugins-market/agent-roles'
+    - id: market-translation
+      name: 'dsh-agent-plugins-market/translation'
+    - id: market-assistant
+      name: 'dsh-agent-plugins-market/assistant'
+    - id: market-auto-update
+      name: 'dsh-agent-plugins-market/auto-update'
+      disabled: true
+    - id: market-feedback
+      name: 'dsh-agent-plugins-market/feedback'
+      disabled: true

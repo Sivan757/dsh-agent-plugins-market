@@ -20,12 +20,11 @@
  * server instead of becoming empty strings.
  */
 import { createHash } from 'node:crypto'
-import type { Config, SseConfig } from './mcp-bridge-config.js'
+import type { Config } from './mcp-bridge-config.js'
 import { DEFAULT_STARTUP_TIMEOUT_MS, DEFAULT_TOOL_CALL_TIMEOUT_MS } from './mcp-bridge-config.js'
 import { resolveCwd } from '../../../../market-catalog/src/index.js'
 import { qualifiedSuiteId, suiteDataDir } from '../../../../market-catalog/src/index.js'
 import { applyOverride, type McpServerOverride, type McpSuiteOverrides } from './mcp-overrides.js'
-import { isUserMcpSuite } from './mcp-direct-config.js'
 import type { McpStatusCode } from '../../../../market-contracts/src/contracts/mcp-status.js'
 import type { HarnessMcpPolicy, McpServer, McpServerPolicy, McpServerSse, McpServerStdio, McpServerStreamableHttp, Suite } from '../../../../market-contracts/src/model/types.js'
 import { PLUGIN_ROOT_VARIABLES, PLUGIN_DATA_VARIABLES } from '../../../../market-contracts/src/model/layouts.js'
@@ -154,6 +153,8 @@ export interface ResolvedMcpPolicy {
   toolCallTimeout: McpTimeoutResolution
   /** Startup timeout. */
   startupTimeout: McpTimeoutResolution
+  /** Resolved prompt tool-loading mode (`on-demand` by default unless configured otherwise). */
+  toolLoading: 'eager' | 'on-demand'
 }
 
 export type McpMountFailureCode = Extract<
@@ -284,11 +285,13 @@ export function declaredMcpPolicy(server: McpServerPolicy, policy: HarnessMcpPol
   const disabledTools = policy?.disabledTools ?? server.disabledTools
   const startupTimeoutMs = policy?.startupTimeoutMs ?? server.startupTimeoutMs
   const toolCallTimeoutMs = policy?.toolCallTimeoutMs ?? server.toolCallTimeoutMs
+  const toolLoading = policy?.toolLoading ?? server.toolLoading
   return {
     ...(enabledTools === undefined ? {} : { enabledTools }),
     ...(disabledTools === undefined ? {} : { disabledTools }),
     ...(startupTimeoutMs === undefined ? {} : { startupTimeoutMs }),
-    ...(toolCallTimeoutMs === undefined ? {} : { toolCallTimeoutMs })
+    ...(toolCallTimeoutMs === undefined ? {} : { toolCallTimeoutMs }),
+    ...(toolLoading === undefined ? {} : { toolLoading })
   }
 }
 
@@ -305,12 +308,14 @@ export function resolveMcpPolicy(declared: McpServerPolicy, override: McpServerO
   const enabledTools = dedupe(declared.enabledTools)
   const suiteDisabledTools = dedupe(declared.disabledTools)
   const disabledTools = dedupe([...(declared.disabledTools ?? []), ...(override?.disabledTools ?? [])])
+  const toolLoading = override?.toolLoading ?? declared.toolLoading ?? 'on-demand'
   return {
     ...(enabledTools === undefined ? {} : { enabledTools }),
     ...(suiteDisabledTools === undefined ? {} : { suiteDisabledTools }),
     ...(disabledTools === undefined ? {} : { disabledTools }),
     toolCallTimeout: timeoutResolution(override?.toolCallTimeoutMs, declared.toolCallTimeoutMs, DEFAULT_TOOL_CALL_TIMEOUT_MS),
-    startupTimeout: timeoutResolution(override?.startupTimeoutMs, declared.startupTimeoutMs, DEFAULT_STARTUP_TIMEOUT_MS)
+    startupTimeout: timeoutResolution(override?.startupTimeoutMs, declared.startupTimeoutMs, DEFAULT_STARTUP_TIMEOUT_MS),
+    toolLoading
   }
 }
 
@@ -324,14 +329,12 @@ function timeoutResolution(user: number | undefined, suite: number | undefined, 
   }
 }
 
-/** Apply one resolved policy onto a server, in the shape the bridge reads. */
+/** Apply one resolved policy onto a server, in the shape the host mount reads. */
 function applyMcpPolicy<T extends McpServer>(server: T, policy: ResolvedMcpPolicy): T {
   return {
     ...server,
     toolCallTimeoutMs: policy.toolCallTimeout.effective,
-    // An undeclared startup timeout stays absent: the built-in bridge applies
-    // its own default at connect time, and host compatibility mode, which
-    // cannot enforce one, keeps accepting the server.
+    toolLoading: policy.toolLoading,
     ...(policy.startupTimeout.source === 'default' ? {} : { startupTimeoutMs: policy.startupTimeout.effective }),
     ...(policy.enabledTools === undefined ? {} : { enabledTools: policy.enabledTools }),
     ...(policy.disabledTools === undefined ? {} : { disabledTools: policy.disabledTools })
@@ -384,22 +387,13 @@ async function toResolvedMount(
   const portable = isPortableMcp(suite)
   const dataDir = suiteDataDir(pluginDataRoot, suite.sourceId, suite.id)
   if (server.type === 'sse') {
-    // The market bridge supports the legacy HTTP+SSE transport natively.
-    const expand = expander(suite, dataDir, resolver, portable)
-    const url = await expand.one(server.url)
-    const headers = await expand.map(server.headers ?? {})
-    const missing = unique([...url.missing, ...headers.missing])
-    if (missing.length > 0) return { failure: missingFailure(serverKey, missing) }
-    const sseConfig: SseConfig = {
-      transport: 'sse',
-      serverName: deriveServerName(suite, serverKey),
-      url: url.value,
-      headers: headers.values,
-      ...(server.auth === undefined ? {} : { auth: mapAuth(server.auth) }),
-      ...bridgePolicy(server),
-      failOnStartupError: true
+    return {
+      failure: {
+        serverKey,
+        code: 'unsupported-transport',
+        reason: 'legacy SSE transport is not supported by the host MCP runtime; migrate this server to streamable-http'
+      }
     }
-    return { request: { suiteId: qualifiedSuiteId(suite.sourceId, suite.id), serverKey, config: sseConfig } }
   }
   const expand = expander(suite, dataDir, resolver, portable)
   const serverName = deriveServerName(suite, serverKey)
@@ -465,12 +459,10 @@ function mapAuth(auth: { enabled: boolean; scope?: string }): { enabled: boolean
 function bridgePolicy(server: McpServer) {
   return {
     toolCallTimeoutMs: server.toolCallTimeoutMs ?? DEFAULT_TOOL_CALL_TIMEOUT_MS,
-    // Only a DECLARED startup timeout is a policy: host compatibility mode
-    // cannot enforce one, so an undeclared server stays enforceable there and
-    // the built-in bridge applies its own default at connect time.
     ...(server.startupTimeoutMs === undefined ? {} : { startupTimeoutMs: server.startupTimeoutMs }),
     ...(server.enabledTools === undefined ? {} : { enabledTools: server.enabledTools }),
-    ...(server.disabledTools === undefined ? {} : { disabledTools: server.disabledTools })
+    ...(server.disabledTools === undefined ? {} : { disabledTools: server.disabledTools }),
+    toolLoading: server.toolLoading ?? 'on-demand'
   }
 }
 
@@ -604,7 +596,7 @@ function sanitizeToken(raw: string): string {
  * carries in every other MCP client.
  */
 export function deriveServerName(suite: Pick<Suite, 'sourceId' | 'id'>, serverKey: string): string {
-  const candidate = isUserMcpSuite(suite) ? sanitizeToken(serverKey) : `${sanitizeToken(suite.id)}__${sanitizeToken(serverKey)}`
+  const candidate = `${sanitizeToken(suite.id)}__${sanitizeToken(serverKey)}`
   if (candidate.length <= SERVER_NAME_MAX) return candidate
   const hash = createHash('sha256').update(`${suite.id}\u0000${serverKey}`).digest('hex').slice(0, 12)
   return `${candidate.slice(0, SERVER_NAME_MAX - 13)}-${hash}`

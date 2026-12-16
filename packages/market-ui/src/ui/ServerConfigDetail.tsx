@@ -1,7 +1,7 @@
 import { createElement as h, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ServerConfigPayload, ServerPolicyPayload } from '../../../market-contracts/src/contracts/market.js'
-import { addLspServer, addMcpServer, fetchServerConfig, fetchServerConfigDefaults, saveServerConfig } from '../api.js'
+import { addLspServer, fetchServerConfig, saveServerConfig } from '../api.js'
 import type { CredentialApi } from '../credentials.js'
 import type { Translate } from '../i18n.js'
 import { ServerConfigEditor } from './ServerConfigEditor.js'
@@ -10,7 +10,6 @@ import {
   fieldErrorsOf,
   parseServerConfig,
   parseServerDocument,
-  readDraftServerDocument,
   policyDocumentOfDraft,
   policyDraftOfDocument,
   policyRequestOfDocuments,
@@ -23,7 +22,6 @@ import css from './detail.module.css'
 import { DetailFooterAction } from './DetailModal.js'
 import { clientErrorMessage } from './error-message.js'
 
-const NEW_MCP_NAME = 'my-mcp-server'
 const NEW_LSP_DOCUMENT = '{"command":"","extensionToLanguage":{}}'
 
 /** The name field's copy: one form, each kind's own wording. */
@@ -67,15 +65,14 @@ export function ServerConfigDetail({
   const localCreate = create && kind === 'lsp'
   const [text, setText] = useState<string | undefined>(localCreate ? NEW_LSP_DOCUMENT : undefined)
   const [initialText, setInitialText] = useState<string | undefined>(localCreate ? NEW_LSP_DOCUMENT : undefined)
-  const [name, setName] = useState(create && kind === 'mcp' ? NEW_MCP_NAME : '')
-  const [serverKey, setServerKey] = useState(create && kind === 'mcp' ? NEW_MCP_NAME : '')
-  const [editable, setEditable] = useState(create)
+  const [name, setName] = useState('')
+  const [serverKey, setServerKey] = useState('')
+  const [editable, setEditable] = useState(localCreate)
   const [valid, setValid] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const [loading, setLoading] = useState(!localCreate)
   const [policy, setPolicy] = useState<ServerPolicyPayload>()
-  const [backend, setBackend] = useState<'builtin' | 'host'>()
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>()
   // A late response from an earlier kind/id must not land on this editor, and
   // the reload after a save invalidates whatever read was still in flight.
@@ -85,13 +82,7 @@ export function ServerConfigDetail({
     onDirtyChange?.(dirty)
   }, [dirty, onDirtyChange])
 
-  /**
-   * Read the document in the mode this editor is in. Creating adopts the key
-   * the document names — the document is the source of truth there — while
-   * editing keeps the declared key, because a renamed seat would silently
-   * point the save at a different service.
-   */
-  const readDocument = (source: string): ServerDocument => (create && kind === 'mcp' ? readDraftServerDocument(source, serverKey) : parseServerDocument(source, serverKey))
+  const readDocument = (source: string): ServerDocument => parseServerDocument(source, serverKey)
 
   /** The document's policy half, as the string drafts the timeout fields edit. */
   const policyDraft = (): ServerPolicyDraft => {
@@ -125,27 +116,10 @@ export function ServerConfigDetail({
    */
   const changeText = (next: string): void => {
     setText(next)
-    if (!(create && kind === 'mcp')) return
-    try {
-      const draft = readDraftServerDocument(next, serverKey)
-      // A form edit under the key already in force changes nothing here; only a
-      // document that names a different service moves the key and the name.
-      if (!draft.keyed || draft.key === serverKey) return
-      setServerKey(draft.key)
-      setName(draft.key)
-    } catch {
-      /* An unreadable document keeps the key it was already being edited under. */
-    }
   }
 
-  /**
-   * Read the service again and rebuild every derived value from the response.
-   * `silent` keeps the editor mounted for the read-back that follows a save, so
-   * the user stays in the section they were editing. A service being created has
-   * no saved declaration; MCP creation reads only backend defaults.
-   */
   const load = async (silent = false): Promise<void> => {
-    if (localCreate || (!create && id === undefined)) return
+    if (localCreate || id === undefined) return
     const token = ++requestToken.current
     setError(undefined)
     setFieldErrors(undefined)
@@ -156,16 +130,15 @@ export function ServerConfigDetail({
       setPolicy(undefined)
     }
     try {
-      const result: ServerConfigPayload = create ? await fetchServerConfigDefaults(kind) : await fetchServerConfig(kind, id!)
+      const result: ServerConfigPayload = await fetchServerConfig(kind, id)
       if (requestToken.current !== token) return
-      const key = create ? NEW_MCP_NAME : result.key
+      const key = result.key
       const next = kind === 'mcp' ? composeServerDocument(key, result.config, serverPolicyDocument(result.policy)) : JSON.stringify(result.config, null, 2)
       setEditable(result.editable)
       setServerKey(key)
       setText(next)
       setInitialText(next)
       setPolicy(result.policy)
-      setBackend(result.backend)
     } catch (reason) {
       if (requestToken.current === token) setError(String(reason))
     } finally {
@@ -179,7 +152,7 @@ export function ServerConfigDetail({
     return () => {
       requestToken.current += 1
     }
-  }, [kind, id, create])
+  }, [kind, id, localCreate])
 
   const save = async (): Promise<void> => {
     setBusy(true)
@@ -188,22 +161,16 @@ export function ServerConfigDetail({
     try {
       if (kind === 'mcp') {
         const document = readDocument(text ?? '')
-        if (create) {
-          const policy = policyRequestOfDocuments({}, document.policy)
-          if (Object.keys(policy).length === 0) await addMcpServer(name.trim(), document.config)
-          else await addMcpServer(name.trim(), document.config, policy)
-        } else {
-          const initial = initialText === undefined ? {} : parseServerDocument(initialText, serverKey).policy
-          await saveServerConfig(kind, id ?? '', document.config, policyRequestOfDocuments(initial, document.policy))
-        }
-      } else if (create) {
+        const initial = initialText === undefined ? {} : parseServerDocument(initialText, serverKey).policy
+        await saveServerConfig(kind, id ?? '', document.config, policyRequestOfDocuments(initial, document.policy))
+      } else if (localCreate) {
         await addLspServer(name.trim(), parseServerConfig(text ?? ''))
       } else {
         await saveServerConfig(kind, id ?? '', parseServerConfig(text ?? ''))
       }
       // Read back so the policy view, the placeholders and the dirty baseline
       // all describe what was stored, not what the form remembered.
-      if (!create) await load(true)
+      if (!localCreate) await load(true)
       onSaved?.()
     } catch (reason) {
       setError(clientErrorMessage(t, reason))
@@ -212,25 +179,9 @@ export function ServerConfigDetail({
       setBusy(false)
     }
   }
-  // Creating asks for the name the declaration key comes from, so an empty one
-  // blocks the save; editing needs a change to save, as it always did.
-  const saveable = valid && (create ? name.trim() !== '' : dirty)
+  const saveable = valid && (localCreate ? name.trim() !== '' : dirty)
   const nameCopy = NAME_COPY[kind]
   const changeName = (next: string): void => {
-    const key = next.trim()
-    // Renaming writes the new key into a keyed document. A bare definition has
-    // no seat to rename, so there the field only decides the key the save
-    // declares; either way an unreadable document keeps its text and the save
-    // reports why, so the field never locks the editor.
-    if (kind === 'mcp' && key !== '' && text !== undefined) {
-      setServerKey(key)
-      try {
-        const document = readDraftServerDocument(text, key)
-        if (document.keyed) setText(composeServerDocument(key, document.config, document.policy))
-      } catch {
-        /* The editor already reports the document as it stands. */
-      }
-    }
     setName(next)
   }
   return h(
@@ -246,27 +197,25 @@ export function ServerConfigDetail({
             text,
             t,
             serverKey,
-            create,
             disabled: busy || !editable,
             onValidityChange: setValid,
             ...(credentials === undefined ? {} : { credentials }),
             nameField: {
               label: t(nameCopy.label),
               control: h('input', {
-                value: create ? name : serverKey,
+                value: localCreate ? name : serverKey,
                 placeholder: t(nameCopy.placeholder),
                 'aria-label': t(nameCopy.label),
-                readOnly: !create,
+                readOnly: !localCreate,
                 disabled: busy,
                 onChange: (event: { target: { value: string } }) => {
-                  if (create) changeName(event.target.value)
+                  if (localCreate) changeName(event.target.value)
                 }
               })
             },
             ...(policy === undefined ? {} : { policy }),
             policyDraft: policyDraft(),
             onPolicyDraftChange: updatePolicy,
-            ...(backend === undefined ? {} : { backend }),
             ...(fieldErrors === undefined ? {} : { fieldErrors }),
             onChange: changeText
           }),
@@ -283,7 +232,7 @@ export function ServerConfigDetail({
                   void save()
                 }
               },
-              busy ? t('loading') : t(create ? 'editorCreate' : 'save')
+              busy ? t('loading') : t(localCreate ? 'editorCreate' : 'save')
             )
           })
         : h('p', null, t('serverConfigReadOnly'))

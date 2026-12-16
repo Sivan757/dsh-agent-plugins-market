@@ -5,11 +5,13 @@ export * from './contracts/refresh-cadence.js'
 export * from './contracts/extension-presets.js'
 export { parseImportLink, type MarketImportIntent } from './contracts/import-link.js'
 export {
+  computePolicyHighRiskSummary,
   createPolicyEvaluator,
   DEFAULT_ENTERPRISE_GOVERNANCE,
   DEFAULT_POLICY_SYNC_INTERVAL_MINUTES,
   mergeEnterprisePolicies,
   parseEnterprisePolicyDocument,
+  parseEnterprisePolicyWithDiagnostics,
   parsePolicyLink,
   type EnterprisePolicyBinding,
   type EnterprisePolicyBindInput,
@@ -17,6 +19,7 @@ export {
   type EnterprisePolicyOverview,
   type EnterprisePolicyPreset,
   type EnterprisePolicySource,
+  type PolicyDiagnostic,
   type PolicyEvaluator,
   type PolicyLayerEntry,
   type PolicyLayerOrigin,

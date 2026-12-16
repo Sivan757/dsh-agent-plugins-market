@@ -24,7 +24,7 @@ export function ServerConfigModal({
 }): ReactNode {
   const create = id === undefined
   return h(FormDialog, {
-    title: t(kind === 'mcp' ? (create ? 'mcpAddTitle' : 'mcpEditTitle') : create ? 'lspAddTitle' : 'lspEditTitle'),
+    title: t(kind === 'mcp' ? 'mcpEditTitle' : create ? 'lspAddTitle' : 'lspEditTitle'),
     size: 'md',
     height: 'regular',
     onClose,

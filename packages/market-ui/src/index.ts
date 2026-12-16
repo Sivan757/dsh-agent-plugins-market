@@ -14,16 +14,26 @@ import { createRoot } from 'react-dom/client'
 import { BusyOverlay } from './ui/BusyOverlay.js'
 import * as primitives from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'
-import { MARKET_SETTINGS_NAMESPACE, type MarketSettings } from '../../market-contracts/src/contracts/settings.js'
-import { fetchMcpBackend, fetchMenuRowFaces } from './api.js'
+import {
+  AUTO_UPDATE_SETTINGS_NAMESPACE,
+  MARKET_COMPONENT_IDS,
+  MARKET_SETTINGS_NAMESPACE,
+  type AutoUpdateSettings,
+  type MarketSettings
+} from '../../market-contracts/src/contracts/settings.js'
+import { fetchCapabilities, fetchMcpBackend, fetchMenuRowFaces } from './api.js'
 import { createMenuRowFaces, type MenuRowFaces } from './menu-row-faces.js'
 import { en, zh } from './locales.js'
 import type { Translate } from './i18n.js'
 import { PluginWorkspace } from './workspace/PluginWorkspace.js'
-import { McpPluginCard } from './features/settings-card/McpPluginCard.js'
-import { bindMarketCardForm, type MarketCardFace } from './features/settings-card/market-card-form.js'
-import { bindTranslationEnabled, translationEnabled } from './ui/translation-enabled.js'
-import { bindAgentPresetsEnabled, useAgentPresetsEnabled } from './ui/agent-presets-enabled.js'
+import { CoreConfigCard } from './features/settings-card/CoreConfigCard.js'
+import { bindCoreConfigForm } from './features/settings-card/core-config-form.js'
+import { TranslationConfigCard } from './features/settings-card/TranslationConfigCard.js'
+import { AutoUpdateConfigCard } from './features/settings-card/AutoUpdateConfigCard.js'
+import { bindAutoUpdateConfigForm } from './features/settings-card/auto-update-config-form.js'
+import { bindMarketCapabilities, marketCapabilities } from './ui/capabilities.js'
+import { translationEnabled } from './ui/translation-enabled.js'
+import { useAgentPresetsEnabled } from './ui/agent-presets-enabled.js'
 import { createElement as slotH } from 'react'
 import { ExtensionDetailView } from './workspace/ExtensionResourceDetail.js'
 import { ExtensionPresetEntry } from './features/extension-presets/ExtensionPresetEntry.js'
@@ -67,7 +77,10 @@ interface SuiteClientContext {
   configForms?: ConfigFormsService
   locale: LocaleService
   slots: SlotsService
-  remote: { credentials: CredentialRemote }
+  remote: {
+    credentials: CredentialRemote
+    $on?(event: 'plugin-manager/changed', listener: () => void): () => void
+  }
 }
 
 export const name = 'dsh-agent-plugins-market'
@@ -205,6 +218,18 @@ export function apply(ctx: SuiteClientContext): void {
       }),
     'dsh-agent-plugins: dictionaries'
   )
+  ctx.effect(
+    () =>
+      bindMarketCapabilities(fetchCapabilities, listener => {
+        const offChanged = ctx.remote.$on?.('plugin-manager/changed', listener)
+        const offReset = ctx.on?.('connection/reset', listener)
+        return () => {
+          offChanged?.()
+          offReset?.()
+        }
+      }),
+    'dsh-agent-plugins-market: capabilities'
+  )
   const t = ctx.locale.bind(NS)
   const credentials = credentialApi(ctx.remote.credentials)
 
@@ -238,53 +263,71 @@ export function apply(ctx: SuiteClientContext): void {
     'dsh-agent-plugins-market: legacy page mode'
   )
 
-  // Bundle configuration belongs to the installed package's detail page. The
-  // host settings namespace controls the form binding's served lifetime.
+  // Component-scoped row configuration on the Plugins page. Each row stays
+  // mounted only while its owning component's settings namespace or live
+  // capability is active.
   ctx.inject?.(['configForms'], (scoped: { configForms?: ConfigFormsService; slots?: SlotsService }) => {
     const service = scoped.configForms
-    const slots = scoped.slots
-    if (service === undefined) return
-    // One host form supplies both the read-only preference and the editable card.
-    let card: MarketCardFace | undefined
-    // The translation preference is a global read of the namespace, not a seat
-    // on the settings page: every document surface asks whether a translation is
-    // shown, the composer entry's dialog included. It therefore follows the
-    // configForms service's lifetime, the way the host's own pages take
-    // `configForms.get(NS)` at apply time and leave only the slot registration
-    // inside whileServed — `get` has no served precondition. Binding it inside
-    // the watch would tie the preference to a surface-scoped lifetime that is
-    // not its own.
-    const form = service.get<MarketSettings>(NS)
-    // The read-only preference and the card resolve the same stored value
-    // through the contract, so neither needs a second form.
-    const unbindTranslation = bindTranslationEnabled(form)
-    // The preset switch drives the composer entry's visibility from the same form.
-    const unbindPresets = bindAgentPresetsEnabled(form)
-    const stopServed = service.whileServed([NS], () => {
-      if (slots === undefined) return () => {}
-      const bound = bindMarketCardForm(form, fetchMcpBackend)
-      card = bound.face
-      const dispose = slots.register(
-        {
-          name: 'plugins.bundle.config',
-          key: name,
-          locale: NS,
-          inject: () => card!
-        },
-        McpPluginCard
-      )
-      return () => {
-        bound.dispose()
-        card = undefined
-        if (typeof dispose === 'function') dispose()
-      }
-    })
+    const slots = scoped.slots ?? ctx.slots
+    if (service === undefined || slots === undefined) return
+    const registerRow = <F>(componentId: string, bind: () => { face: F; dispose: () => void }, component: (props: never) => unknown): (() => void) => {
+      let face: F | undefined
+      return service.whileServed([componentId], () => {
+        const bound = bind()
+        face = bound.face
+        const dispose = slots.register(
+          {
+            name: 'plugins.row.config',
+            key: `${name}#${componentId}`,
+            locale: NS,
+            inject: () => face!
+          },
+          component
+        )
+        return () => {
+          bound.dispose()
+          face = undefined
+          if (typeof dispose === 'function') dispose()
+        }
+      })
+    }
+    const coreForm = service.get<MarketSettings>(NS)
+    const stopCore = registerRow(MARKET_COMPONENT_IDS.core, () => bindCoreConfigForm(coreForm, fetchMcpBackend), CoreConfigCard)
+    const autoUpdateForm = service.get<AutoUpdateSettings>(AUTO_UPDATE_SETTINGS_NAMESPACE)
+    const stopAutoUpdate = registerRow(MARKET_COMPONENT_IDS.autoUpdate, () => bindAutoUpdateConfigForm(autoUpdateForm), AutoUpdateConfigCard)
     return () => {
-      unbindTranslation()
-      unbindPresets()
-      stopServed()
+      stopCore()
+      stopAutoUpdate()
     }
   })
+
+  ctx.effect(() => {
+    let disposeRow: (() => void) | undefined
+    const sync = (): void => {
+      if (!marketCapabilities.getSnapshot().translation) {
+        disposeRow?.()
+        disposeRow = undefined
+        return
+      }
+      if (disposeRow !== undefined) return
+      const registered = ctx.slots.register(
+        {
+          name: 'plugins.row.config',
+          key: `${name}#${MARKET_COMPONENT_IDS.translation}`,
+          locale: NS
+        },
+        TranslationConfigCard
+      )
+      disposeRow = typeof registered === 'function' ? registered : () => {}
+    }
+    const unsubscribe = marketCapabilities.subscribe(sync)
+    sync()
+    return () => {
+      unsubscribe()
+      disposeRow?.()
+      disposeRow = undefined
+    }
+  }, 'dsh-agent-plugins-market: translation row config')
 
   // The `/` menu's rows: our commands and skills carry the same translated
   // title and description the panels show. Wrapping is the whole feature, so it

@@ -177,6 +177,7 @@ export interface McpServerPolicy {
   disabledTools?: string[]
   startupTimeoutMs?: number
   toolCallTimeoutMs?: number
+  toolLoading?: 'eager' | 'on-demand'
 }
 
 export interface McpServerStdio extends McpServerPolicy {

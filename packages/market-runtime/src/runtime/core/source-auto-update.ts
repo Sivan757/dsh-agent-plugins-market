@@ -25,11 +25,25 @@ export class SourceAutoUpdater {
   /** The pass in flight, or undefined. Disposal joins it, so no write outlives the fiber. */
   private pass: Promise<void> | undefined
 
+  private intervalMs: number
+
   constructor(
     private readonly ctx: Context,
     private readonly refresh: SourceRefresh,
-    private readonly intervalMs: number = AUTO_UPDATE_INTERVAL_MS
-  ) {}
+    intervalMs: number = AUTO_UPDATE_INTERVAL_MS
+  ) {
+    this.intervalMs = intervalMs
+  }
+
+  /** Update the polling interval; re-arms the timer immediately if currently active. */
+  setIntervalMs(intervalMs: number): void {
+    if (!Number.isFinite(intervalMs) || intervalMs <= 0 || intervalMs === this.intervalMs) return
+    this.intervalMs = intervalMs
+    if (this.stop === undefined) return
+    this.stop()
+    this.stop = repeat(this.ctx, () => void this.start(), this.intervalMs)
+    this.ctx.logger?.info?.(`[dsh-agent-plugins-market] background source update interval changed: every ${Math.round(this.intervalMs / 60_000)} minutes`)
+  }
 
   /** Whether a refresh timer is currently armed. */
   get enabled(): boolean {

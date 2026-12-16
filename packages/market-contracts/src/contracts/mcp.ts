@@ -7,8 +7,8 @@
  */
 import type { McpStatusCode } from './mcp-status.js'
 
-/** The MCP mount backend the market uses for suite servers. */
-export type McpBackend = 'builtin' | 'host'
+/** The MCP mount backend the market uses: the host 0.3.0 `mcp-manager` / `dsh-mcp-client` runtime. */
+export type McpBackend = 'host'
 
 /**
  * What a secret-shaped value reads as once it crosses a status or editor

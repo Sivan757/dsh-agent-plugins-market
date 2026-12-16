@@ -8,7 +8,6 @@ import type { UserPanelEntryWire, UserPanelKind } from '../../../market-contract
 import type { OutputStylesPayload } from '../../../market-contracts/src/contracts/output-styles.js'
 import type { InstructionsPayload } from '../../../market-contracts/src/contracts/instructions.js'
 import { SUITE_SURFACE_KEYS, type Suite, type SuiteSurfaceKey } from '../../../market-contracts/src/model/types.js'
-import { USER_MCP_SOURCE, USER_MCP_SUITE } from '../../../market-mcp/src/index.js'
 import type { McpSuiteOverrides } from '../../../market-mcp/src/index.js'
 import { qualifiedSuiteId } from '../../../market-catalog/src/index.js'
 import { deriveServerName } from '../../../market-mcp/src/index.js'
@@ -16,9 +15,8 @@ import type { ExtensionSuiteCandidate } from '../../../market-runtime/src/index.
 import { USER_HOOKS_SOURCE, USER_HOOKS_SUITE, exposesIndividualHooks } from '../../../market-runtime/src/index.js'
 import { DIRECT_LSP_SUITE_ID } from '../../../market-lsp/src/index.js'
 
-/** User-owned configuration is not a market offering. Its direct MCP servers have no suite parent. */
-const isOwnedSentinel = (sourceId: string, id: string): boolean =>
-  (sourceId === USER_MCP_SOURCE && id === USER_MCP_SUITE) || (sourceId === USER_HOOKS_SOURCE && id === USER_HOOKS_SUITE)
+/** User-owned configuration is not a market offering. */
+const isOwnedSentinel = (sourceId: string, id: string): boolean => sourceId === USER_HOOKS_SOURCE && id === USER_HOOKS_SUITE
 
 /** Classification does not change the identifiers used by existing preset and session records. */
 function localConfiguration(suite: Suite): Pick<ExtensionResource, 'configuration' | 'name'> | undefined {
@@ -340,7 +338,7 @@ export async function readExtensionInventory(ports: ExtensionInventoryPorts, opt
     }
   }
   for (const entry of mcp.entries) {
-    const owner = entry.suiteId === undefined || entry.suiteId === USER_MCP_SOURCE + '/' + USER_MCP_SUITE ? undefined : 'market:' + entry.suiteId
+    const owner = entry.suiteId === undefined ? undefined : 'market:' + entry.suiteId
     const row: ExtensionResource = {
       id: 'mcp:' + entry.id,
       face: 'mcp',

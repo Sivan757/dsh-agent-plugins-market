@@ -2,6 +2,7 @@ import type { TranslationFields } from '../../../../market-contracts/src/contrac
 import type { McpSuiteOverrides } from './mcp-overrides.js'
 import { credentialRefsInServer, effectiveMcpServers, deriveServerName } from './mcp-config.js'
 import type {
+  HostMcpServerSnapshot,
   McpConnectionObservation,
   McpDemandedMount,
   McpStatusEntry,
@@ -72,11 +73,13 @@ export function buildMcpStatus(
   overrides: Map<string, McpSuiteOverrides> = new Map(),
   localization?: Localization,
   demanded: readonly McpDemandedMount[] = [],
-  connections: readonly McpConnectionObservation[] = []
+  connections: readonly McpConnectionObservation[] = [],
+  hostServers: readonly HostMcpServerSnapshot[] = []
 ): McpStatusPayload {
   // Keyed by the derived serverName, which is also what the bridge publishes:
   // the suite/server key the row carries is a different identity.
   const connectionByServer = new Map(connections.map(observation => [observation.serverName, observation]))
+  const hostByServer = new Map(hostServers.map(item => [item.name, item]))
   const entries: McpStatusEntry[] = []
   // Counted so a caller can re-read until the translated text lands, exactly as
   // the market overview reports its own pending count.
@@ -101,6 +104,7 @@ export function buildMcpStatus(
       knownDefinitions.set(serverName, { suite, serverKey, server })
     }
   }
+  for (const hostEntry of hostServers) knownServerNames.add(hostEntry.name)
   const diagnosticsByKey = new Map(diagnostics.map(diagnostic => [`${diagnostic.suiteId}\u0000${diagnostic.serverKey}`, diagnostic]))
   // One demand identity per suite/server, joined the same way diagnostics are:
   // suite ids carry a slash, so the separator cannot be one.
@@ -137,31 +141,41 @@ export function buildMcpStatus(
       // would otherwise read as connected with stale tools. A mount diagnostic
       // still wins — that row never came up at all.
       const connection = diagnostic === undefined && !orphaned && !disabled ? connectionByServer.get(serverName) : undefined
+      const hostView = hostByServer.get(serverName)
+      const hostStatus = diagnostic === undefined && !orphaned && !disabled ? hostView?.status : undefined
       const connectionLost = connection !== undefined && connection.phase !== 'connected'
-      // A live mount is connected even when it exposes no tool: denying every
-      // tool of a server is a supported choice, and reporting that row as
-      // degraded left the panel asking the user to repair a service that runs
-      // exactly as configured. Zero tools with no connection is the state that
-      // means the mount is not there.
-      const state: McpStatusState = connectionLost
-        ? connection.phase === 'connecting'
-          ? 'connecting'
-          : connection.phase === 'reconnecting'
-            ? 'degraded'
-            : 'failed'
-        : orphaned
-          ? 'orphaned'
-          : diagnostic?.code === 'missing-credential'
-            ? 'needs-credentials'
-            : servedElsewhere || diagnostic?.code === 'foreign-mount'
-              ? 'foreign'
-              : diagnostic !== undefined
+      const authorizationPending = hostStatus?.state === 'waiting-authorization'
+      const authorizationUrl = hostView?.authorization?.authorizationUrl
+      const state: McpStatusState =
+        hostStatus?.state === 'waiting-authorization' || hostStatus?.state === 'waiting-credentials'
+          ? 'needs-credentials'
+          : hostStatus?.state === 'connecting'
+            ? 'connecting'
+            : hostStatus?.state === 'reconnecting'
+              ? 'degraded'
+              : hostStatus?.state === 'failed'
                 ? 'failed'
-                : disabled
-                  ? 'disabled'
-                  : connection !== undefined || tools.length > 0
-                    ? 'connected'
-                    : 'degraded'
+                : hostStatus?.state === 'connected'
+                  ? 'connected'
+                  : connectionLost
+                    ? connection.phase === 'connecting'
+                      ? 'connecting'
+                      : connection.phase === 'reconnecting'
+                        ? 'degraded'
+                        : 'failed'
+                    : orphaned
+                      ? 'orphaned'
+                      : diagnostic?.code === 'missing-credential'
+                        ? 'needs-credentials'
+                        : servedElsewhere || diagnostic?.code === 'foreign-mount'
+                          ? 'foreign'
+                          : diagnostic !== undefined
+                            ? 'failed'
+                            : disabled
+                              ? 'disabled'
+                              : connection !== undefined || tools.length > 0
+                                ? 'connected'
+                                : 'degraded'
       // A diagnostic's reason keeps the code the mount pipeline gave it. The
       // notes this builder adds describe the declaration's own state — an
       // override switched it off, an override rewrote it, its surface is gone
@@ -176,9 +190,13 @@ export function buildMcpStatus(
         ? 'this service is selected by the active session preset, which keeps it mounted; the panel switch cannot unmount it while that preset is active'
         : undefined
       const overrideNote = override === undefined || (state !== 'disabled' && tools.length > 0) ? undefined : disabled ? 'disabled by override' : 'modified by override'
-      // The supervisor's last error is the one thing the row can say about a
-      // drop; when it has none, the panel writes the phase from `connection`.
-      const reason = connectionLost ? connection.error : (orphanNote ?? presetDemandNote ?? diagnostic?.reason ?? overrideNote)
+      const hostReason =
+        hostStatus?.state === 'waiting-authorization' || hostStatus?.state === 'waiting-credentials'
+          ? hostStatus.lastError
+          : hostStatus?.state === 'reconnecting' || hostStatus?.state === 'failed'
+            ? hostStatus.lastError
+            : undefined
+      const reason = hostReason ?? (connectionLost ? connection.error : (orphanNote ?? presetDemandNote ?? diagnostic?.reason ?? overrideNote))
       // A first connect is not a retry: it carries no retry code and nothing to
       // retry, so the panel shows the row as starting instead of offering it a
       // repair.
@@ -204,14 +222,19 @@ export function buildMcpStatus(
         transport: effective.type,
         endpoint: endpointOf(effective),
         config: redactMcpConfig(effective) as Record<string, unknown>,
+        toolLoading: policy.toolLoading,
+        ...(hostView !== undefined ? { hostManaged: true } : {}),
+        ...(authorizationPending ? { authorizationPending: true } : {}),
+        ...(authorizationUrl === undefined ? {} : { authorizationUrl }),
         // A demanded server keeps its tools on the row: they are live, and the
         // row says why. Only a plain override-off server has none to show.
         tools: disabled && !orphaned && !presetDemand ? [] : observedTools(tools, serverName, localization === undefined ? undefined : localize),
         ...(localization === undefined ? {} : localize(serverName, { name: serverName })),
-        advertisedTools: tools.length > 0,
+        advertisedTools: hostStatus?.state === 'connected' ? hostStatus.toolCount > 0 : tools.length > 0,
         // A bridge that is still starting has nothing to retry: it is not an
         // outage, and the row clears by itself once the handshake lands.
-        retryable: diagnostic?.code === 'mount-failed' || diagnostic?.code === 'unmount-failed' || (connectionLost && connection.phase !== 'connecting'),
+        retryable:
+          diagnostic?.code === 'mount-failed' || diagnostic?.code === 'unmount-failed' || hostStatus?.state === 'failed' || (connectionLost && connection.phase !== 'connecting'),
         ...(connectionLost ? { connection } : {}),
         ...(effective.type === 'stdio' || effective.auth !== undefined ? {} : { oauthDefault: true }),
         ...(policy.enabledTools === undefined ? {} : { suiteEnabledTools: policy.enabledTools }),
@@ -224,6 +247,34 @@ export function buildMcpStatus(
         ...(credentialRefs.length === 0 ? {} : { credentialRefs })
       })
     }
+  }
+
+  // First-class host-configured MCP servers read from `ctx.mcpManager.list()`.
+  for (const hostEntry of hostServers) {
+    if (claimedServers.has(hostEntry.name)) continue
+    claimedServers.add(hostEntry.name)
+    const tools = observedByServer.get(hostEntry.name) ?? []
+    const connection = connectionByServer.get(hostEntry.name)
+    const hostState = mapHostEntryState(hostEntry.status)
+    const hostReason = hostEntryReason(hostEntry.status)
+    const authUrl = hostEntry.authorization?.authorizationUrl
+    entries.push({
+      id: `host:${hostEntry.name}`,
+      name: hostEntry.name,
+      kind: 'direct',
+      hostManaged: true,
+      state: hostState,
+      transport: 'host',
+      tools: observedTools(tools, hostEntry.name, localization === undefined ? undefined : localize),
+      ...(localization === undefined ? {} : localize(hostEntry.name, { name: hostEntry.name })),
+      ...(hostEntry.status.state === 'connected' ? { advertisedTools: hostEntry.status.toolCount > 0 } : {}),
+      ...(hostEntry.status.state === 'waiting-authorization' ? { authorizationPending: true } : {}),
+      ...(authUrl === undefined ? {} : { authorizationUrl: authUrl }),
+      ...(hostEntry.authorization !== undefined || hostEntry.status.state === 'waiting-authorization' ? { canReauthorize: true } : {}),
+      ...(hostState === 'failed' || hostState === 'degraded' ? { retryable: true } : {}),
+      ...(connection !== undefined ? { connection } : {}),
+      ...(hostReason === undefined ? {} : { reason: hostReason })
+    })
   }
 
   for (const [serverName, tools] of observedByServer) {
@@ -340,6 +391,40 @@ function groupObservedTools(observed: readonly McpToolSnapshot[], knownServerNam
     grouped.set(serverName, list)
   }
   return grouped
+}
+
+function mapHostEntryState(status: HostMcpServerSnapshot['status']): McpStatusState {
+  switch (status.state) {
+    case 'disabled':
+      return 'disabled'
+    case 'connected':
+      return 'connected'
+    case 'connecting':
+      return 'connecting'
+    case 'reconnecting':
+      return 'degraded'
+    case 'waiting-authorization':
+    case 'waiting-credentials':
+      return 'needs-credentials'
+    case 'failed':
+    case 'closed':
+      return 'failed'
+  }
+}
+
+function hostEntryReason(status: HostMcpServerSnapshot['status']): string | undefined {
+  switch (status.state) {
+    case 'waiting-authorization':
+    case 'waiting-credentials':
+    case 'reconnecting':
+      return status.lastError
+    case 'failed':
+      return status.lastError
+    case 'closed':
+      return status.cleanupError
+    default:
+      return undefined
+  }
 }
 
 function endpointOf(server: McpServer): string {

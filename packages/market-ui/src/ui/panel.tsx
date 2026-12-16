@@ -41,21 +41,21 @@ export function PanelActions(props: {
   return h(
     'div',
     { className: css.headerActions },
+    props.extra,
     props.onAdd === undefined
       ? null
       : h(
           'button',
           { type: 'button', className: cardCss.iconBtn, disabled: props.busy, title: props.addLabel, 'aria-label': props.addLabel, onClick: props.onAdd },
-          h(IconPlusOutlineMedium)
+          h(IconPlusOutlineMedium, { size: 16 })
         ),
     props.onRefresh === undefined
       ? null
       : h(
           'button',
           { type: 'button', className: cardCss.iconBtn, disabled: props.busy, title: props.refreshLabel, 'aria-label': props.refreshLabel, onClick: props.onRefresh },
-          h(IconRefreshOutlineMedium)
-        ),
-    props.extra
+          h(IconRefreshOutlineMedium, { size: 16 })
+        )
   )
 }
 

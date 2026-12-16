@@ -13,7 +13,7 @@ import type { OverviewPayload, SuiteOverviewCard } from '../../../../market-cont
 import type { McpStatusPayload } from '../../../../market-contracts/src/contracts/mcp-status.js'
 import type { SourceRef } from '../../../../market-contracts/src/model/types.js'
 import type { SourceInput } from '../../../../market-contracts/src/ports/ports.js'
-import { isSensitiveKey, redactErrorMessage, redactMcpConfig, redactUrl } from '../../../../market-contracts/src/redaction.js'
+import { redactErrorMessage } from '../../../../market-contracts/src/redaction.js'
 import { skillEntryRejection } from '../../../../market-catalog/src/index.js'
 import { parseAgentRole } from '../../application/agent-roles.js'
 import { entryDocumentPath, parseFrontmatterRecord, serializeFrontmatter, USER_ENTRY_NAME, userEntryDir } from '../../application/panels/user-store.js'
@@ -24,8 +24,6 @@ export const MARKET_MANAGE_TOOL_NAME = 'market_manage'
 
 const MAX_SEARCH_RESULTS = 25
 const STRICT_RESOURCE_NAME = /^[a-z0-9][a-z0-9-]{1,48}[a-z0-9]$/
-const MCP_SERVER_KEY = /^[a-zA-Z0-9._-]+$/
-const ENV_VAR_PLACEHOLDER = /^\$\{[A-Za-z_][A-Za-z0-9_]*\}$/
 const CAPABILITY_KEYS = ['skills', 'commands', 'agents', 'mcp', 'lsp', 'hooks'] as const
 
 type CapabilityKey = (typeof CAPABILITY_KEYS)[number]
@@ -42,7 +40,6 @@ export interface MarketAssistantPorts {
   install(sourceId: string, pluginId: string): Promise<void>
   setEnabled(sourceId: string, pluginId: string, enabled: boolean): Promise<void>
   createPersonalResource(input: { kind: 'skill' | 'command' | 'agent'; name: string; markdown: string }): Promise<{ path: string; name: string }>
-  addMcpServer(name: string, server: unknown, policy?: unknown): Promise<void>
   mcpStatus(installedOnly?: boolean): Promise<McpStatusPayload>
   listPresets(workspace: string): Promise<ExtensionPresetLibrary>
   savePreset(workspace: string, input: ExtensionPresetInput): Promise<ExtensionPresetLibrary>
@@ -90,16 +87,9 @@ const CreatePersonalResourceArgsSchema = z.object({
   confirm: z.boolean().optional()
 })
 
-const ConfigureMcpArgsSchema = z.object({
-  action: z.literal('configure_mcp'),
-  serverKey: z.string().min(1),
-  transport: z.enum(['stdio', 'http', 'sse']),
-  command: z.string().optional(),
-  args: z.array(z.string()).optional(),
-  url: z.string().optional(),
-  env: z.record(z.string(), z.unknown()).optional(),
-  headers: z.record(z.string(), z.unknown()).optional(),
-  confirm: z.boolean().optional()
+const McpStatusArgsSchema = z.object({
+  action: z.literal('mcp_status'),
+  installedOnly: z.boolean().optional()
 })
 
 const ManagePresetArgsSchema = z.object({
@@ -115,7 +105,7 @@ const MarketManageArgsSchema = z.discriminatedUnion('action', [
   SearchArgsSchema,
   InstallPluginArgsSchema,
   CreatePersonalResourceArgsSchema,
-  ConfigureMcpArgsSchema,
+  McpStatusArgsSchema,
   ManagePresetArgsSchema
 ])
 
@@ -389,161 +379,26 @@ async function handleCreatePersonalResource(args: z.infer<typeof CreatePersonalR
   }
 }
 
-function isAllowedPlaceholderValue(value: string): boolean {
-  const trimmed = value.trim()
-  if (ENV_VAR_PLACEHOLDER.test(trimmed)) return true
-  const withoutScheme = trimmed.replace(/^(?:Bearer|Basic|Token)\s+/i, '')
-  return withoutScheme !== trimmed && ENV_VAR_PLACEHOLDER.test(withoutScheme)
-}
-
-function findPlaintextSecretFields(input: { url?: string; args?: readonly string[]; env?: Record<string, unknown>; headers?: Record<string, unknown> }): string[] {
-  const violations: string[] = []
-  if (input.env !== undefined) {
-    for (const [key, value] of Object.entries(input.env)) {
-      if (isSensitiveKey(key) && (typeof value !== 'string' || !isAllowedPlaceholderValue(value))) {
-        violations.push(`env.${key}`)
-      }
-    }
-  }
-  if (input.headers !== undefined) {
-    for (const [key, value] of Object.entries(input.headers)) {
-      if (isSensitiveKey(key) && (typeof value !== 'string' || !isAllowedPlaceholderValue(value))) {
-        violations.push(`headers.${key}`)
-      }
-    }
-  }
-  if (input.url !== undefined) {
-    const trimmed = input.url.trim()
-    if (redactUrl(trimmed) !== trimmed) {
-      violations.push('url.query')
-    } else {
-      try {
-        const parsed = new URL(trimmed)
-        if ((parsed.username !== '' && !isAllowedPlaceholderValue(parsed.username)) || (parsed.password !== '' && !isAllowedPlaceholderValue(parsed.password))) {
-          violations.push('url.credentials')
-        }
-        for (const [paramKey, paramValue] of parsed.searchParams.entries()) {
-          if (isSensitiveKey(paramKey) && !isAllowedPlaceholderValue(paramValue)) {
-            if (!violations.includes('url.query')) violations.push('url.query')
-          }
-        }
-      } catch {
-        // Invalid URL is reported separately by transport validation.
-      }
-    }
-  }
-  if (input.args !== undefined) {
-    let expectFlagValue = false
-    for (let index = 0; index < input.args.length; index++) {
-      const token = input.args[index]!
-      if (expectFlagValue) {
-        expectFlagValue = false
-        if (!isAllowedPlaceholderValue(token)) violations.push(`args[${index}]`)
-        continue
-      }
-      const eq = token.indexOf('=')
-      if (eq !== -1) {
-        const flag = token.slice(0, eq).replace(/^-+/, '')
-        const flagValue = token.slice(eq + 1)
-        if (isSensitiveKey(flag) && !isAllowedPlaceholderValue(flagValue)) {
-          violations.push(`args[${index}]`)
-        }
-      } else if (token.startsWith('-')) {
-        const flag = token.replace(/^-+/, '')
-        if (isSensitiveKey(flag)) expectFlagValue = true
-      }
-    }
-  }
-  return violations
-}
-
-function validateStringMap(map: Record<string, unknown> | undefined, label: string): string | undefined {
-  if (map === undefined) return undefined
-  for (const [key, value] of Object.entries(map)) {
-    if (typeof value !== 'string') return `${label}.${key} must be a string`
-  }
-  return undefined
-}
-
-async function handleConfigureMcp(args: z.infer<typeof ConfigureMcpArgsSchema>, ports: MarketAssistantPorts): Promise<MarketManageOutput> {
-  if (!MCP_SERVER_KEY.test(args.serverKey) || args.serverKey.includes('..')) {
-    return failClosed('configure_mcp', 'serverKey must match ^[a-zA-Z0-9._-]+$ without ".."')
-  }
-
-  if (args.transport === 'stdio') {
-    const command = args.command?.trim() ?? ''
-    if (command === '') return failClosed('configure_mcp', 'stdio transport requires a non-empty command')
-    if (command.includes('..') || /[;&|`$<>()\n\r\0]/.test(command)) {
-      return failClosed('configure_mcp', 'command contains disallowed path traversal or shell metacharacters')
-    }
-  } else {
-    const rawUrl = args.url?.trim() ?? ''
-    if (rawUrl === '') return failClosed('configure_mcp', `${args.transport} transport requires a non-empty url`)
-    let parsed: URL
-    try {
-      parsed = new URL(rawUrl)
-    } catch {
-      return failClosed('configure_mcp', 'url is not a valid HTTP/HTTPS URL')
-    }
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-      return failClosed('configure_mcp', `unsupported url protocol "${parsed.protocol}"; expected https: or http:`)
-    }
-  }
-
-  const secretFields = findPlaintextSecretFields({
-    ...(args.url === undefined ? {} : { url: args.url }),
-    ...(args.args === undefined ? {} : { args: args.args }),
-    ...(args.env === undefined ? {} : { env: args.env }),
-    ...(args.headers === undefined ? {} : { headers: args.headers })
-  })
-  if (secretFields.length > 0) {
-    return failClosed('configure_mcp', `Refused plaintext secret in ${secretFields.join(', ')}. Replace raw secrets with \${ENV_VAR} placeholders (for example, \${MY_API_KEY}).`, {
-      blocked: 'plaintext-secret',
-      fields: secretFields
-    })
-  }
-
-  const envMapError = validateStringMap(args.env, 'env')
-  if (envMapError !== undefined) return failClosed('configure_mcp', envMapError)
-  const headerMapError = validateStringMap(args.headers, 'headers')
-  if (headerMapError !== undefined) return failClosed('configure_mcp', headerMapError)
-
-  const serverConfig: Record<string, unknown> =
-    args.transport === 'stdio'
-      ? {
-          command: args.command!.trim(),
-          ...(args.args !== undefined && args.args.length > 0 ? { args: args.args } : {}),
-          ...(args.env !== undefined && Object.keys(args.env).length > 0 ? { env: args.env } : {})
-        }
-      : {
-          type: args.transport === 'http' ? 'streamable-http' : 'sse',
-          url: args.url!.trim(),
-          ...(args.headers !== undefined && Object.keys(args.headers).length > 0 ? { headers: args.headers } : {}),
-          ...(args.env !== undefined && Object.keys(args.env).length > 0 ? { env: args.env } : {})
-        }
-
-  const previewConfig = redactMcpConfig(serverConfig) as { [key: string]: MarketJson }
-  if (args.confirm !== true) {
-    return {
-      ok: true,
-      action: 'configure_mcp',
-      dryRun: true,
-      requiresConfirmation: true,
-      serverKey: args.serverKey,
-      previewConfig
-    }
-  }
-
-  await ports.addMcpServer(args.serverKey, serverConfig)
-  const status = await ports.mcpStatus(false)
-  const entry = status.entries.find(row => row.serverKey === args.serverKey || row.name === args.serverKey)
+async function handleMcpStatus(args: z.infer<typeof McpStatusArgsSchema>, ports: MarketAssistantPorts): Promise<MarketManageOutput> {
+  const status = await ports.mcpStatus(args.installedOnly === true)
   return {
     ok: true,
-    action: 'configure_mcp',
-    dryRun: false,
-    serverKey: args.serverKey,
-    config: previewConfig,
-    ...(entry === undefined ? {} : { status: { state: entry.state, transport: entry.transport, ...(entry.reason === undefined ? {} : { reason: entry.reason }) } })
+    action: 'mcp_status',
+    backend: status.backend ?? 'host',
+    totals: status.totals,
+    servers: status.entries.map(entry => ({
+      id: entry.id,
+      name: entry.name,
+      kind: entry.kind,
+      hostManaged: entry.hostManaged === true,
+      state: entry.state,
+      transport: entry.transport,
+      toolCount: entry.tools.length,
+      ...(entry.toolLoading === undefined ? {} : { toolLoading: entry.toolLoading }),
+      ...(entry.authorizationPending === true ? { authorizationPending: true } : {}),
+      ...(entry.reason === undefined ? {} : { reason: entry.reason })
+    })),
+    hint: 'Plugin-provided MCP servers are registered with the host mcpManager; standalone personal MCP servers are configured in Host Settings (Plugins / Connectors).'
   }
 }
 
@@ -651,10 +506,10 @@ async function handleManagePreset(args: z.infer<typeof ManagePresetArgsSchema>, 
 }
 
 const MARKET_MANAGE_DESCRIPTION = [
-  'Manage Agent Plugins marketplace items conversationally: search plugins (扩展), install from HTTPS sources (来源), draft/create personal Skills (技能), Commands (快捷指令), or Agents (专家), configure MCP connectors (连接器), and manage workspace presets (预设).',
+  'Manage Agent Plugins marketplace items conversationally: search plugins (扩展), install from HTTPS sources (来源), draft/create personal Skills (技能), Commands (快捷指令), or Agents (专家), inspect host & plugin MCP connector status (连接器), and manage workspace presets (预设).',
   '',
-  ' - All mutating actions (`install_plugin`, `create_personal_resource`, `configure_mcp`, `manage_preset` save) default to dry-run (`confirm` omitted or `false`) and return a preview requiring explicit user confirmation before setting `confirm: true`.',
-  ' - `configure_mcp` never accepts literal raw secrets: use `${ENV_VAR}` placeholders in `env`, `headers`, URL query params, and CLI flags.'
+  ' - All mutating actions (`install_plugin`, `create_personal_resource`, `manage_preset` save) default to dry-run (`confirm` omitted or `false`) and return a preview requiring explicit user confirmation before setting `confirm: true`.',
+  ' - Personal standalone MCP servers are configured in Host Settings (`Plugins / Connectors`); plugin-bundled MCP servers install with their plugins.'
 ].join('\n')
 
 /** Register the cohesive `market_manage` tool on `ctx.tools` when available. */
@@ -669,7 +524,7 @@ export function mountMarketAssistantTools(ctx: Context, ports: MarketAssistantPo
       action: {
         type: 'string',
         required: true,
-        enum: ['search', 'install_plugin', 'create_personal_resource', 'configure_mcp', 'manage_preset'],
+        enum: ['search', 'install_plugin', 'create_personal_resource', 'mcp_status', 'manage_preset'],
         description: 'Operation to run.'
       },
       confirm: {
@@ -687,7 +542,7 @@ export function mountMarketAssistantTools(ctx: Context, ports: MarketAssistantPo
       },
       installedOnly: {
         type: 'boolean',
-        description: 'For search: restrict to installed plugins.'
+        description: 'For search or mcp_status: restrict to installed plugins.'
       },
       sourceUrl: {
         type: 'string',
@@ -730,38 +585,6 @@ export function mountMarketAssistantTools(ctx: Context, ports: MarketAssistantPo
         type: 'string',
         description: 'For create_personal_resource (agent): optional provider id.'
       },
-      serverKey: {
-        type: 'string',
-        description: 'For configure_mcp: server identifier matching ^[a-zA-Z0-9._-]+$.'
-      },
-      transport: {
-        type: 'string',
-        enum: ['stdio', 'http', 'sse'],
-        description: 'For configure_mcp: server transport.'
-      },
-      command: {
-        type: 'string',
-        description: 'For configure_mcp (stdio): executable command.'
-      },
-      args: {
-        type: 'array',
-        items: { type: 'string' },
-        description: 'For configure_mcp (stdio): argument array.'
-      },
-      url: {
-        type: 'string',
-        description: 'For configure_mcp (http/sse): HTTP or HTTPS endpoint URL.'
-      },
-      env: {
-        type: 'object',
-        additionalProperties: true,
-        description: 'For configure_mcp: environment variables (credentials must use ${ENV_VAR}).'
-      },
-      headers: {
-        type: 'object',
-        additionalProperties: true,
-        description: 'For configure_mcp (http/sse): HTTP headers (credentials must use ${ENV_VAR}).'
-      },
       subAction: {
         type: 'string',
         enum: ['list', 'save'],
@@ -788,7 +611,7 @@ export function mountMarketAssistantTools(ctx: Context, ports: MarketAssistantPo
       },
       render: (_args, value) => [{ type: 'text' as const, text: JSON.stringify(value) }]
     },
-    isConcurrencySafe: args => args.action === 'search' || (args.action === 'manage_preset' && args.subAction === 'list'),
+    isConcurrencySafe: args => args.action === 'search' || args.action === 'mcp_status' || (args.action === 'manage_preset' && args.subAction === 'list'),
     async execute(args, exec) {
       const parsed = MarketManageArgsSchema.safeParse(args)
       if (!parsed.success) {
@@ -805,8 +628,8 @@ export function mountMarketAssistantTools(ctx: Context, ports: MarketAssistantPo
             return await handleInstallPlugin(data, ports)
           case 'create_personal_resource':
             return await handleCreatePersonalResource(data, ports)
-          case 'configure_mcp':
-            return await handleConfigureMcp(data, ports)
+          case 'mcp_status':
+            return await handleMcpStatus(data, ports)
           case 'manage_preset':
             return await handleManagePreset(data, exec.agent, ports)
         }

@@ -1,14 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createElement as h } from 'react'
-import { IconTrashOutlineMedium } from '@deepseek-ai/dsh-client-ui-primitives'
-import { ConfirmModal, PanelActions, PanelHeader, ReadFailed, type PanelConfirmState } from '../../ui/panel.js'
+import { PanelActions, PanelHeader, ReadFailed } from '../../ui/panel.js'
 import type { Translate } from '../../i18n.js'
 import type { CredentialApi } from '../../credentials.js'
-import { fetchMcpStatus, reauthorizeMcpServer, removeMcpServer, retryMcpMounts, setMcpServerEnabled, type McpStatusEntry, type McpStatusPayload } from '../../api.js'
+import { fetchMcpStatus, probeMcpServer, reauthorizeMcpServer, restartMcpServer, setMcpServerEnabled, type McpStatusEntry, type McpStatusPayload } from '../../api.js'
 import { ResourceSurface } from '../../ui/ResourceSurface.js'
 import { buildFaceEntry, type FaceRowFacts } from '../../ui/face-entry.js'
 import { mcpRuntimeState } from '../../../../market-contracts/src/contracts/mcp-status.js'
-import panelCss from '../../ui/panel.module.css'
 import { pollUntilTranslated } from '../../ui/translation-settle.js'
 import { nextConnectionRead } from './mcp-status-view-model.js'
 import { surfaceProviderCuts } from '../../ui/surface-facets.js'
@@ -19,7 +17,6 @@ import { BilingualToggle } from '../../ui/BilingualToggle.js'
 import { useTranslationRefresh } from '../../ui/translation-enabled.js'
 import { McpDetailModal } from './McpDetailModal.js'
 import { McpConfigModal } from './McpConfigModal.js'
-import { McpAddModal } from './McpAddModal.js'
 import css from './mcp-status.module.css'
 
 interface McpStatusPanelProps {
@@ -41,8 +38,6 @@ export function McpStatusPanel({ t, credentials }: McpStatusPanelProps): ReactNo
   const [error, setError] = useState<string | undefined>(undefined)
   const [selected, setSelected] = useState<McpStatusEntry | undefined>(undefined)
   const [editing, setEditing] = useState<McpStatusEntry>()
-  const [confirmDelete, setConfirmDelete] = useState<PanelConfirmState>()
-  const [adding, setAdding] = useState(false)
   // One reading mode for the whole panel: the switch lifts to this surface so a
   // single click re-reads every card and the detail dialog under it.
   const [showOriginal, setShowOriginal] = useState(false)
@@ -60,15 +55,19 @@ export function McpStatusPanel({ t, credentials }: McpStatusPanelProps): ReactNo
     setSelected(current)
     return current
   }
-  const retry = (id: string): Promise<McpStatusEntry> =>
+  const retry = (entry: McpStatusEntry): Promise<McpStatusEntry> =>
     withBusyOperation(async () => {
-      await retryMcpMounts()
-      return observe(id)
+      await restartMcpServer(entry.name)
+      return observe(entry.id)
     })
-  const reauthorize = (id: string, serverName: string): Promise<McpStatusEntry> =>
+  const reauthorize = (id: string, serverName: string): Promise<{ entry: McpStatusEntry; authorizationUrl?: string }> =>
     withBusyOperation(async () => {
-      await reauthorizeMcpServer(serverName)
-      return observe(id)
+      const auth = await reauthorizeMcpServer(serverName)
+      if (auth.authorizationUrl !== undefined) {
+        window.open(auth.authorizationUrl, '_blank', 'noopener,noreferrer')
+      }
+      const entry = await observe(id)
+      return { entry, ...(auth.authorizationUrl === undefined ? {} : { authorizationUrl: auth.authorizationUrl }) }
     })
 
   // One settle poll at a time: every refresh restarts it, and the effect's
@@ -115,41 +114,6 @@ export function McpStatusPanel({ t, credentials }: McpStatusPanelProps): ReactNo
   }
 
   useTranslationRefresh(t, refresh)
-
-  /**
-   * Delete one user-owned server. A suite-declared server belongs to its
-   * source, so the backend refuses it and the card offers no such action; the
-   * row disappears from the re-read list because its declaration is gone.
-   * The failure is reported in the panel rather than thrown, so the shared
-   * confirmation closes the same way whether or not the request succeeded.
-   */
-  const remove = async (entry: McpStatusEntry): Promise<void> => {
-    const suiteId = entry.suiteId
-    const serverKey = entry.serverKey
-    if (suiteId === undefined || serverKey === undefined) return
-    setError(undefined)
-    try {
-      await removeMcpServer(suiteId, serverKey)
-      setPayload(await fetchMcpStatus())
-      // A deleted row must not stay open behind the list.
-      setSelected(current => (current?.id === entry.id ? undefined : current))
-    } catch (caught) {
-      // Close the dialog so the panel's own error line, with its retry, is
-      // visible: the failure would otherwise sit behind the dialog that asked.
-      setError(clientErrorMessage(t, caught))
-      setSelected(current => (current?.id === entry.id ? undefined : current))
-    }
-  }
-
-  /** Deleting is irreversible, so the detail asks through the shared confirmation. */
-  const askDelete = (entry: McpStatusEntry): void => {
-    const name = mcpDisplayName(entry)
-    setConfirmDelete({
-      title: t('mcpDeleteTitle', { name }),
-      description: t('mcpDeleteDesc', { name }),
-      onConfirm: () => remove(entry)
-    })
-  }
 
   // Written through the suite's override record, so the suite's own `mcp.json`
   // stays source-owned. Disabled servers are not mounted at all.
@@ -225,9 +189,9 @@ export function McpStatusPanel({ t, credentials }: McpStatusPanelProps): ReactNo
       ...(entry.name === mcpDisplayName(entry) ? {} : { hint: entry.name }),
       mono: true,
       monoBody: connectionNote === undefined,
-      tag: entry.kind === 'plugin' ? t('mcpPlugin') : t('mcpDirect'),
+      tag: entry.kind === 'plugin' ? t('mcpPlugin') : entry.hostManaged ? t('mcpHostManaged') : t('mcpDirect'),
       description: connectionNote ?? entry.endpoint ?? t('mcpObservedEndpoint'),
-      meta: entry.transport,
+      meta: entry.toolLoading === 'on-demand' ? `${entry.transport} · ${t('mcpOnDemand')}` : entry.transport,
       counts: [{ label: entry.tools.length === 1 ? t('mcpTool') : t('mcpTools'), count: entry.tools.length }],
       keywords: [entry.name, entry.endpoint ?? '', entry.transport, entry.reason ?? '', ...(entry.credentialRefs ?? [])].join(' '),
       showSwitch: switchable,
@@ -248,35 +212,13 @@ export function McpStatusPanel({ t, credentials }: McpStatusPanelProps): ReactNo
     return {
       ...buildFaceEntry(t, factsOf(entry), 'settings'),
       chip: true,
-      source: entry.kind === 'plugin' ? (entry.suiteId ?? entry.source ?? '—') : t('mcpDirect'),
-      // The row that failed carries the action that fixes it: the state word names the
-      // problem, and the retry used to live only in the row's dialog. The retry checks every
-      // managed service (its own hint says so), which is what the detail offers too.
+      source: entry.kind === 'plugin' ? (entry.suiteId ?? entry.source ?? '—') : entry.hostManaged ? t('mcpHostManaged') : t('mcpDirect'),
       ...(entry.state === 'failed' || entry.state === 'degraded'
-        ? { primary: { label: t('mcpRetryConnection'), title: t('mcpRetryPreservesCredentials'), onSelect: () => void retry(entry.id) } }
+        ? { primary: { label: t('mcpRetryConnection'), title: t('mcpRetryPreservesCredentials'), onSelect: () => void retry(entry) } }
         : {}),
       canEdit: switchable,
       ...(switchable ? {} : { hideToggle: true }),
-      ...(disabled ? {} : {}),
-      // The card is the panel's entry point to the one irreversible action: a flat
-      // danger icon that opens the shared confirmation, never the removal itself.
-      // Only a user-owned declaration qualifies — the same rule the detail used.
-      ...(deletable(entry)
-        ? {
-            actions: [
-              {
-                id: 'delete',
-                // The accessible name says the verb and the row; the tooltip is
-                // the bare verb, the way the switch and the edit button do it.
-                label: t('mcpDelete') + ' ' + mcpDisplayName(entry),
-                title: t('mcpDelete'),
-                icon: h(IconTrashOutlineMedium),
-                danger: true,
-                onSelect: () => askDelete(entry)
-              }
-            ]
-          }
-        : {})
+      ...(disabled ? {} : {})
     }
   })
   return h(
@@ -286,12 +228,8 @@ export function McpStatusPanel({ t, credentials }: McpStatusPanelProps): ReactNo
     // says something the tab does not.
     h(PanelHeader, {
       subtitle: t('mcpStatusSubtitle'),
-      actions: h(PanelActions, { addLabel: t('panelAdd'), onAdd: () => setAdding(true), refreshLabel: t('refresh'), onRefresh: refresh, busy: loading })
+      actions: h(PanelActions, { refreshLabel: t('refresh'), onRefresh: refresh, busy: loading })
     }),
-    // Which backend mounts these servers is a setting this page cannot change, but it
-    // decides whether a startup timeout or a tool filter is enforced at all. Saying it
-    // here keeps a reader from configuring a policy the backend silently ignores.
-    payload.backend === 'host' ? h('p', { className: panelCss.subtitle, 'data-mcp-backend': 'host' }, t('mcpHostToolsUnsupported')) : null,
     // The last read's failure stays visible above the list: a stale row is
     // still worth seeing, and the retry sits where the failure is.
     error === undefined ? null : h(ReadFailed, { message: error, retryLabel: t('readRetry'), onRetry: refresh }),
@@ -331,38 +269,23 @@ export function McpStatusPanel({ t, credentials }: McpStatusPanelProps): ReactNo
         return row === undefined || row.suiteId === undefined || row.serverKey === undefined || row.state === 'foreign'
       }
     }),
-    adding
-      ? h(McpAddModal, {
-          t,
-          credentials,
-          onClose: () => setAdding(false),
-          onSaved: () => {
-            setAdding(false)
-            refresh()
-          }
-        })
-      : null,
     selected === undefined
       ? null
       : h(McpDetailModal, {
           entry: selected,
           now,
           t,
-          backend: payload.backend ?? 'builtin',
           showOriginal: showOriginal || payloadLanguage !== language,
           onClose: () => {
             setSelected(undefined)
             refresh()
           },
-          onRetry: retry,
+          onRetry: () => retry(selected),
           onReauthorize: reauthorize,
-          onRefresh: observe,
-          // The detail keeps its own delete button, so the action still has a path
-          // from inside the dialog; the card's icon opens the same confirmation.
-          ...(deletable(selected) ? { onDelete: () => askDelete(selected) } : {})
+          onProbe: probeMcpServer,
+          onRefresh: observe
         }),
-    // The editor is the dialog the add flow uses, opened from the card's own
-    // edit action rather than from inside the detail report.
+    // The editor opens from the card's own edit action rather than from inside the detail report.
     editing === undefined
       ? null
       : h(McpConfigModal, {
@@ -371,24 +294,8 @@ export function McpStatusPanel({ t, credentials }: McpStatusPanelProps): ReactNo
           credentials,
           onClose: () => setEditing(undefined),
           onSaved: refresh
-        }),
-    // The shared danger confirmation: the card's delete and nothing else opens it.
-    h(ConfirmModal, {
-      state: confirmDelete,
-      confirmLabel: t('mcpDeleteConfirm'),
-      cancelLabel: t('cancel'),
-      onClose: () => setConfirmDelete(undefined)
-    })
+        })
   )
-}
-
-/**
- * Whether this row is the user's own declaration. A suite declares its servers
- * in its own `mcp.json`, and an observed mount has no declaration here at all,
- * so only a user-owned direct server is this panel's to delete.
- */
-function deletable(entry: McpStatusEntry): boolean {
-  return entry.kind === 'direct' && entry.suiteId !== undefined && entry.serverKey !== undefined
 }
 
 /**

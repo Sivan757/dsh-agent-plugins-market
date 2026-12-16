@@ -175,7 +175,7 @@ export function InstructionsPanel({ t, sessionId }: InstructionsPanelProps): Rea
               disabled: missingRows.length === 0,
               onClick: () => setCreateOpen(value => !value)
             },
-            h(IconPlusOutlineMedium)
+            h(IconPlusOutlineMedium, { size: 16 })
           ),
           items: missingRows.map(row => ({ id: `${row.scope}:${row.directory}:${row.candidate}`, label: row.displayPath + ' · ' + scopeName(t, row) })),
           onSelect: (id: string) => {

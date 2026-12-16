@@ -60,13 +60,6 @@
   justify-content: space-between;
   gap: 12px;
 }
-/* A line of context under a block heading, dimmer than the rows it introduces. */
-.blockSub {
-  margin: 0 0 6px;
-  color: var(--dsw-alias-label-tertiary, #8b93a1);
-  font-size: 11px;
-  line-height: 16px;
-}
 
 /* The tool list's search field, above a long capability list. */
 .toolSearch {

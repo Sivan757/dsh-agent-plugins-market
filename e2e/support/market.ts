@@ -17,7 +17,7 @@ export interface Market {
  * get-started gate; the preview notice, when it appears, carries the same
  * close control. Both are host surfaces, not the market's.
  */
-async function dismissHostPrompts(page: Page): Promise<void> {
+export async function dismissHostPrompts(page: Page): Promise<void> {
   const dialogs = page.locator('[role="dialog"]:visible')
   let quiet = 0
   for (let attempt = 0; attempt < 12; attempt += 1) {

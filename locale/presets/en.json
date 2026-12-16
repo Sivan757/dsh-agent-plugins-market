@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Session Presets",
+    "description": "Pick skills, commands, MCP servers, and agent roles per session and save reusable presets; when off, all enabled plugins apply globally."
+  }
+}

@@ -50,6 +50,7 @@ test('the composer preset entry suggests a preset from the installed suite', asy
     expect(managerBox?.width ?? 0).toBeGreaterThan(840)
     expect(managerBox?.width ?? 0).toBeLessThanOrEqual(900)
     expect(managerBox?.height ?? 0).toBeGreaterThan(740)
+    await expect(manager.locator('[data-resource-id]').first()).toBeVisible()
     const ids = await manager.locator('[data-resource-id]').evaluateAll(list => list.map(card => card.getAttribute('data-resource-id')))
     expect(ids.length).toBeGreaterThan(0)
     await page.route('**/api/agent-plugins/ai-preset', route =>

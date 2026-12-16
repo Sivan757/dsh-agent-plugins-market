@@ -38,6 +38,7 @@ import { surfaceCuts } from '../../ui/surface-facets.js'
 import { AiSelectionModal } from '../../ui/AiSelectionModal.js'
 import cardCss from '../../ui/resource-card.module.css'
 import { BilingualToggle } from '../../ui/BilingualToggle.js'
+import { useAssistantEnabled } from '../../ui/capabilities.js'
 import { useTranslationEnabled, useTranslationRefresh } from '../../ui/translation-enabled.js'
 import { BusyIndicator } from '../../ui/panel.js'
 import css from './market.module.css'
@@ -105,6 +106,7 @@ export function MarketSection({ t, mode = 'settings', pendingImport, onConsumeIm
   languageRef.current = language
   const [overviewLanguage, setOverviewLanguage] = useState<string | undefined>()
   const translationEnabled = useTranslationEnabled()
+  const assistantEnabled = useAssistantEnabled()
   const refreshSequence = useRef(0)
   // The irreversible uninstall is gated behind the host's risk acknowledgement.
   const [uninstallAck, setUninstallAck] = useState(false)
@@ -405,7 +407,16 @@ export function MarketSection({ t, mode = 'settings', pendingImport, onConsumeIm
     }
   }
   const activePolicy = overview.policy
-  const showPolicyBanner = activePolicy !== undefined && (activePolicy.active || activePolicy.binding !== undefined || activePolicy.lastSyncError !== undefined)
+  const showPolicyBanner =
+    activePolicy !== undefined &&
+    (activePolicy.active ||
+      activePolicy.binding !== undefined ||
+      activePolicy.lastSyncError !== undefined ||
+      activePolicy.approvalRequired === true ||
+      activePolicy.failClosedBlocked === true)
+  const trustMessage = activePolicy?.governance?.trustMessage
+  const isConfirmManaged = installConfirm !== undefined && activePolicy?.managedSources?.some(source => source.id === installConfirm.suite.sourceId) === true
+  const showInstallTrustBanner = installConfirm !== undefined && trustMessage !== undefined && trustMessage !== '' && !isConfirmManaged
   return h(ErrorBoundary, {
     fallback: error => h('div', { className: panelCss.empty }, `${t('actionFail')}: ${error.message}`),
     children: h(
@@ -437,18 +448,20 @@ export function MarketSection({ t, mode = 'settings', pendingImport, onConsumeIm
                   'aria-label': t('policyButton'),
                   onClick: () => setPolicyModal({ open: true })
                 },
-                h(IconShieldOutlineMedium, { size: 14 })
+                h(IconShieldOutlineMedium, { size: 16 })
               ),
               h(
                 'button',
                 { type: 'button', className: cardCss.iconBtn, title: t('discoverMarketButton'), 'aria-label': t('discoverMarketButton'), onClick: () => setDiscoverOpen(true) },
-                h(IconGlobeOutlineMedium, { size: 14 })
+                h(IconGlobeOutlineMedium, { size: 16 })
               ),
-              h(
-                'button',
-                { type: 'button', className: cardCss.iconBtn, title: t('marketSuggest'), 'aria-label': t('marketSuggest'), onClick: () => setSuggesting(true) },
-                h(IconSparkleMedium, { size: 14 })
-              )
+              assistantEnabled
+                ? h(
+                    'button',
+                    { type: 'button', className: cardCss.iconBtn, title: t('marketSuggest'), 'aria-label': t('marketSuggest'), onClick: () => setSuggesting(true) },
+                    h(IconSparkleMedium, { size: 16 })
+                  )
+                : null
             ),
             busy: busy !== undefined
           })
@@ -486,6 +499,8 @@ export function MarketSection({ t, mode = 'settings', pendingImport, onConsumeIm
                       )
                     )
                   : h('span', null, t('policyStatusInactive')),
+                activePolicy.approvalRequired === true ? h(Tag, { tone: 'warning' }, t('policyApprovalBadge')) : null,
+                activePolicy.failClosedBlocked === true ? h(Tag, { tone: 'danger' }, t('policyDoctorFailClosedBlocked')) : null,
                 activePolicy.lastSyncError === undefined ? null : h(Tag, { tone: 'danger' }, t('policySyncErrorWarn', { error: activePolicy.lastSyncError }))
               ),
               h(
@@ -581,7 +596,7 @@ export function MarketSection({ t, mode = 'settings', pendingImport, onConsumeIm
       toast === undefined ? null : h(Toast, { key: toast.key, text: toast.message, onDone: () => setToast(undefined) }),
       // The ask: what is this workspace for? The answer narrows the list, and installation stays
       // the per-suite confirmation it already was.
-      suggesting
+      assistantEnabled && suggesting
         ? h(AiSelectionModal, {
             t,
             mode: 'install',
@@ -624,20 +639,72 @@ export function MarketSection({ t, mode = 'settings', pendingImport, onConsumeIm
           ),
       installConfirm === undefined
         ? null
-        : h(InstallConfirmModal, {
-            t,
-            state: installConfirm,
-            busy: busy !== undefined,
-            onClose: () => setInstallConfirm(undefined),
-            onConfirm: async () => {
-              const ok = await action(`i:${installConfirm.suite.suiteId}`, 'install', {
-                sourceId: installConfirm.suite.sourceId,
-                suiteId: installConfirm.suite.suiteId
+        : showInstallTrustBanner
+          ? (() => {
+              const confirmSuite = installConfirm.suite
+              const confirmCounts = factsOf(confirmSuite).counts ?? []
+              const confirmExecutable = confirmSuite.surfaces.mcp > 0 || confirmSuite.surfaces.hooks > 0
+              const onConfirmTrustInstall = async (): Promise<void> => {
+                const ok = await action(`i:${confirmSuite.suiteId}`, 'install', {
+                  sourceId: confirmSuite.sourceId,
+                  suiteId: confirmSuite.suiteId
+                })
+                if (ok) setInstallConfirm(undefined)
+              }
+              return h(DetailModal, {
+                open: true,
+                onClose: () => setInstallConfirm(undefined),
+                title: t('installConfirmTitle'),
+                description: t('installConfirmDesc'),
+                closeLabel: t('cancel'),
+                size: 'md',
+                frame: false,
+                actions: [
+                  h(Button, { key: 'cancel', variant: 'ghost', disabled: busy !== undefined, onClick: () => setInstallConfirm(undefined) }, t('cancel')),
+                  h(Button, { key: 'confirm', variant: 'primary', disabled: busy !== undefined, onClick: () => void onConfirmTrustInstall() }, t('installConfirmAction'))
+                ],
+                children: h(
+                  'div',
+                  { className: css.installConfirmBody },
+                  h(
+                    'div',
+                    { className: css.policyTrustBanner, role: 'alert', 'data-policy-trust-banner': 'true' },
+                    h('div', { className: css.policyTrustTitle }, t('policyTrustNoticeTitle')),
+                    h('p', { className: css.policyTrustBody }, trustMessage)
+                  ),
+                  h('div', { className: css.installConfirmSuite }, `${confirmSuite.sourceId} / ${confirmSuite.name}`),
+                  confirmSuite.version === undefined ? null : h('div', { className: css.installConfirmMeta }, `${t('version')}: v${confirmSuite.version}`),
+                  installConfirm.lockCommit === undefined
+                    ? null
+                    : h('div', { className: css.installConfirmCommit }, `${t('installConfirmSource')}: ${installConfirm.lockCommit.slice(0, 12)}`),
+                  installConfirm.lockCommit === undefined && installConfirm.localSource === true
+                    ? h('div', { className: css.installConfirmCommit }, `${t('installConfirmSource')}: ${t('installConfirmLocalTree')}`)
+                    : null,
+                  confirmCounts.length === 0
+                    ? h('div', { className: css.installConfirmMeta }, t('installConfirmNoSurfaces'))
+                    : h(
+                        'div',
+                        { className: css.installConfirmTags },
+                        confirmCounts.map(tag => h('span', { key: tag.label, className: css.tag }, `${tag.label} ${tag.count}`))
+                      ),
+                  confirmExecutable ? h('div', { className: css.installConfirmWarn }, t('installConfirmExecutable')) : null
+                )
               })
-              if (ok) setInstallConfirm(undefined)
-              return ok
-            }
-          }),
+            })()
+          : h(InstallConfirmModal, {
+              t,
+              state: installConfirm,
+              busy: busy !== undefined,
+              onClose: () => setInstallConfirm(undefined),
+              onConfirm: async () => {
+                const ok = await action(`i:${installConfirm.suite.suiteId}`, 'install', {
+                  sourceId: installConfirm.suite.sourceId,
+                  suiteId: installConfirm.suite.suiteId
+                })
+                if (ok) setInstallConfirm(undefined)
+                return ok
+              }
+            }),
       // Removing a source also chooses whether the managed checkout goes with
       // it, which is a choice rather than an acknowledgement, so it keeps the
       // plain confirm; uninstall has nothing to choose and takes the host's

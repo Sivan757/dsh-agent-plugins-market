@@ -1,46 +1,84 @@
 /**
- * Runtime MCP mounts: one live self-built bridge child plugin per enabled
- * suite's mcp.json server, mounted through `ctx.plugin`.
+ * Runtime MCP mounts: Host-first integration over `@deepseek-ai/dsh-mcp-manager`
+ * (`ctx.mcpManager.register`) for global suite servers, and `@deepseek-ai/dsh-mcp-client`
+ * (`McpClientHost`) for session/agent-scoped mounts or portable literal strings.
  *
- * Mounts reconcile against the enabled-suite set: reconcile() unmounts rows
- * whose suite was disabled or removed and mounts rows that appeared. A
- * duplicate derived serverName or a load failure is contained per server — a
- * broken third-party suite must not take the host down — and reported through
- * the manager's diagnostic list.
+ * Enterprise GPO policy checks (`policyFilter`), plugin data directory creation,
+ * login-shell stdio PATH lookup, duplicate-mount deduplication, foreign-mount
+ * collision detection, and per-server tool allow/deny guards are enforced here.
+ *
+ * @module runtime/mcp/mcp-mounts
  */
 import type { Context } from '@deepseek-ai/cordis'
+import { scopeOf } from '@deepseek-ai/dsh-scope'
+import type { McpConnectionStatusHandle, McpServerInstance } from '@deepseek-ai/dsh-mcp-client'
+import type { McpManagedServerView, McpServerRegistration } from '@deepseek-ai/dsh-mcp-manager'
 import { createHash } from 'node:crypto'
 import { mkdir } from 'node:fs/promises'
-import * as mcpBridge from './bridge/bridge.js'
-import { bridgeToolRegistrations } from './bridge/tool-ownership.js'
-import type { ExtensionMcpTool } from '../../../../market-runtime/src/index.js'
-import type { McpBackend } from '../../../../market-contracts/src/contracts/mcp.js'
-import type { RuntimePolicyFilter } from '../../../../market-contracts/src/contracts/policy.js'
-import type { McpSuiteOverrides } from '../../application/mcp/mcp-overrides.js'
-import { toMcpMounts, type McpMountRequest } from '../../application/mcp/mcp-config.js'
+import { hasNonCredentialTemplate, type Config } from '../../application/mcp/mcp-bridge-config.js'
+import { hostMcpCredentialKey } from './mcp-auth-record.js'
+import { hostStatusToConnectionObservation } from './host-mcp-status.js'
+import { forgetMcpConnection, recordMcpConnection } from './mcp-connection-registry.js'
 import { mcpCredentialResolver } from './mcp-credentials.js'
-import { SerialPassQueue, RetryScheduler, type MountPluginHandle, type PluginMountContext } from '../../../../market-runtime/src/index.js'
+import { toMcpMounts, type McpMountRequest } from '../../application/mcp/mcp-config.js'
+import type { McpSuiteOverrides } from '../../application/mcp/mcp-overrides.js'
+import type { McpBackend, McpMountDiagnostic } from '../../../../market-contracts/src/contracts/mcp.js'
+import type { RuntimePolicyFilter } from '../../../../market-contracts/src/contracts/policy.js'
+import type { Suite } from '../../../../market-contracts/src/model/types.js'
 import { qualifiedSuiteId, suiteDataDir } from '../../../../market-catalog/src/index.js'
 import { redactErrorMessage } from '../../../../market-contracts/src/redaction.js'
-import { causeMessages } from '../../../../market-runtime/src/index.js'
-import type { Suite } from '../../../../market-contracts/src/model/types.js'
-
-import type { McpMountDiagnostic } from '../../../../market-contracts/src/contracts/mcp.js'
+import {
+  causeMessages,
+  optionalService,
+  resolveDeclaredCommand,
+  RetryScheduler,
+  SerialPassQueue,
+  toolsServiceOf,
+  type ExtensionMcpTool
+} from '../../../../market-runtime/src/index.js'
 
 export type { McpMountDiagnostic }
 
-/** Host compatibility has no exact registration-ownership callback and remains globally managed. */
-export function supportsMcpSessionControl(backend: McpBackend): boolean {
-  return backend === 'builtin'
+/** Host 0.3.0+ tracks per-instance tool registrations natively via `McpConnectionStatusHandle.registers()`. */
+export function supportsMcpSessionControl(_backend?: McpBackend): boolean {
+  return true
+}
+
+interface ToolFilterPolicy {
+  enabledTools?: readonly string[]
+  disabledTools?: readonly string[]
 }
 
 interface LiveMount {
   suiteId: string
   serverKey: string
   serverName: string
-  /** Fingerprint of the request config this mount was built from. */
   configFingerprint: string
+  toolPolicy: ToolFilterPolicy
+  statusHandle?: McpConnectionStatusHandle
   disposer: () => void | Promise<void>
+}
+
+interface HostManagerLike {
+  list?(): McpManagedServerView[]
+  register?(name: string, entry: McpServerRegistration): () => void
+}
+
+interface HostClientModuleLike {
+  McpClientHost: new (ctx: Context) => HostClientHostLike
+}
+
+interface HostClientHostLike {
+  validate(input: unknown, path: readonly string[]): unknown
+  mount(config: unknown): McpServerInstance
+}
+
+interface ToolsRuntimeLike {
+  getAll?(scope?: object): ReadonlyArray<{ name: string }>
+  schemas?(scope?: object): ReadonlyArray<{ name: string }>
+  get?(name: string, scope?: object): { readonly name: string } | undefined
+  guard?(handler: (exec: { name: string }) => string | undefined): () => void
+  restrict?(filter: { deny?: string[] }): () => void
 }
 
 export class McpMountRegistry {
@@ -48,26 +86,19 @@ export class McpMountRegistry {
   private readonly names = new Map<string, string>()
   private readonly credentialRefs = new Set<string>()
   private overridesProvider: () => Promise<Map<string, McpSuiteOverrides>> = async () => new Map()
-  /** Live model-facing tool names, for foreign-namespace detection before a mount. */
   private toolNamesProvider: () => string[] = () => []
-  /** The active MCP mount backend ('builtin' bridge or host client compat mode). */
-  private backendProvider: () => Promise<McpBackend> = async () => 'builtin'
-  /** Per-workspace entry filter; an absent provider mounts everything wanted. */
+  private backendProvider: () => Promise<McpBackend> = async () => 'host'
   private entryFilter: (() => { allows(face: 'mcp', entryId: string): boolean }) | undefined
-  /** Enterprise policy filter governing blocked suites and external stdio MCP servers. */
   private policyFilterProvider: (() => RuntimePolicyFilter | undefined) | undefined
-  /** Serialize mount and unmount passes so a disable cannot race an in-flight spawn. */
   private readonly passes = new SerialPassQueue()
-  /** Delayed re-attempts for mounts that are not live yet. */
   private readonly retries: RetryScheduler
-  /**
-   * Mount keys flagged for an explicit rebuild (re-authorize): the next
-   * reconcile must tear down and remount them even when the resolved config
-   * fingerprint is unchanged — dropping a grant changes no config field.
-   */
   private readonly forcedRemounts = new Set<string>()
-  /** Snapshot of the last reconciled suite set, replayed by retry passes. */
   private lastEnabled: Suite[] = []
+
+  private guardDisposer: (() => void) | undefined
+  private restrictDisposer: (() => void) | undefined
+  private toolsChangeDisposer: (() => void) | undefined
+  private ownedClientHost: HostClientHostLike | undefined
 
   constructor(
     private readonly ctx: Context,
@@ -84,26 +115,17 @@ export class McpMountRegistry {
     this.overridesProvider = provider
   }
 
-  /**
-   * Install the live model-facing tool-name provider (the host registry
-   * snapshot) used to detect foreign `mcp__<serverName>__` namespaces before
-   * a mount is attempted.
-   */
+  /** Install the live model-facing tool-name provider (for foreign `mcp__<name>__` conflict detection). */
   setToolNamesProvider(provider: () => string[]): void {
     this.toolNamesProvider = provider
   }
 
-  /** Install the backend provider deciding which client mounts each server. */
+  /** Install the backend provider (retained for adapter contract parity). */
   setBackendProvider(provider: () => Promise<McpBackend>): void {
     this.backendProvider = provider
   }
 
-  /**
-   * Install the per-workspace entry filter read at wanted-row time. A filtered
-   * server simply never becomes wanted, which is the same unmount path a
-   * removed suite takes; the registry stays attached and reconciles normally
-   * when the filter changes.
-   */
+  /** Install the per-workspace entry filter read at wanted-row time. */
   setEntryFilter(filter: () => { allows(face: 'mcp', entryId: string): boolean }): void {
     this.entryFilter = filter
   }
@@ -118,21 +140,12 @@ export class McpMountRegistry {
     return this.credentialRefs.has(ref)
   }
 
-  /**
-   * Flag one mount for an explicit rebuild on the next reconcile: used by
-   * re-authorize, which deletes a grant without changing any resolved config
-   * field, so a fingerprint-only reconcile would keep the live bridge (and
-   * its in-memory tokens) untouched.
-   */
+  /** Flag one mount for an explicit rebuild on the next reconcile. */
   forceRemount(suiteId: string, serverKey: string): void {
     this.forcedRemounts.add(mountKey(suiteId, serverKey))
   }
 
-  /**
-   * Flag every live mount for a rebuild on the next reconcile: the manual
-   * retry path. A bridge whose server died underneath it still matches its own
-   * config fingerprint, so nothing else would ever re-verify that mount.
-   */
+  /** Flag every live mount for a rebuild on the next reconcile. */
   forceRemountAll(): void {
     for (const key of this.live.keys()) this.forcedRemounts.add(key)
   }
@@ -141,18 +154,33 @@ export class McpMountRegistry {
   serverOwner(serverName: string): { suiteId: string; serverKey: string } | undefined {
     const owner = this.names.get(serverName)
     if (owner === undefined) return undefined
-    // Values are `${suiteId}\u0000${serverKey}` — suite ids may contain a
-    // slash (qualified ids), so the separator is the NUL byte, not '/'.
     const separator = owner.indexOf('\u0000')
     return { suiteId: owner.slice(0, separator), serverKey: owner.slice(separator + 1) }
   }
 
-  /** Current exact definitions, including an initializing bridge, independent of Native/PTC presentation. */
+  /**
+   * Current exact `ToolDefinition` ownership for session-scoped extension tool gating,
+   * using host `statusHandle.registers(def)` when available and matching `serverName` prefix
+   * for global `ctx.mcpManager` registrations.
+   */
   toolOwnership(): ExtensionMcpTool[] {
-    return bridgeToolRegistrations(this.ctx).flatMap(({ definition, serverName, scope }) => {
-      const owner = this.serverOwner(serverName)
-      return owner === undefined ? [] : [{ name: definition.name, definition, resourceId: 'mcp:plugin:' + owner.suiteId + '/' + owner.serverKey, suiteId: owner.suiteId, scope }]
-    })
+    const scope = scopeOf(this.ctx)
+    const tools = toolsServiceOf(this.ctx) as ToolsRuntimeLike | undefined
+    if (tools === undefined) return []
+    const definitions = collectScopeDefinitions(tools, scope)
+    if (definitions.length === 0) return []
+
+    const result: ExtensionMcpTool[] = []
+    for (const live of this.live.values()) {
+      const resourceId = 'mcp:plugin:' + live.suiteId + '/' + live.serverKey
+      const prefix = `mcp__${live.serverName}__`
+      for (const definition of definitions) {
+        const owned = live.statusHandle !== undefined ? live.statusHandle.registers(definition as never) : definition.name.startsWith(prefix)
+        if (!owned) continue
+        result.push({ name: definition.name, definition, resourceId, suiteId: live.suiteId, scope })
+      }
+    }
+    return result
   }
 
   /** Queue one reconciliation behind any in-flight mount/unmount pass. */
@@ -160,8 +188,8 @@ export class McpMountRegistry {
     return this.passes.run(() => this.reconcileNow(enabledSuites))
   }
 
-  /** Mount/unmount MCP servers to match the enabled suites exactly. */
   private async reconcileNow(enabledSuites: Suite[]): Promise<McpMountDiagnostic[]> {
+    await this.backendProvider().catch(() => 'host' as const)
     this.lastEnabled = [...enabledSuites]
     const active = enabledSuites.filter(suite => suite.activeSurfaces.mcp !== false)
     const overrides = await this.overridesProvider()
@@ -170,6 +198,7 @@ export class McpMountRegistry {
     const diagnostics: McpMountDiagnostic[] = []
     const policy = this.policyFilterProvider?.()
     this.credentialRefs.clear()
+
     for (const suite of active) {
       const suiteKey = qualifiedSuiteId(suite.sourceId, suite.id)
       const blocked = policy?.blockedReason(suite.sourceId, suite.id)
@@ -186,8 +215,6 @@ export class McpMountRegistry {
       }
       const suiteOverrides = overrides.get(suiteKey)
       const { mounts, failures, credentialRefs } = await toMcpMounts(suite, this.pluginDataRoot, suiteOverrides, resolver)
-      // The references ride the same effective view the mounts are built from,
-      // so the credentials panel cannot show one the mounts never use.
       for (const ref of credentialRefs) this.credentialRefs.add(ref)
       for (const failure of failures) {
         diagnostics.push({
@@ -199,8 +226,6 @@ export class McpMountRegistry {
         })
       }
       for (const mount of mounts) {
-        // The per-workspace resource filter answers before the row becomes
-        // wanted, so a filtered server unmounts through the ordinary pass.
         if (this.entryFilter?.().allows('mcp', `mcp:${mount.config.serverName}`) === false) continue
         if (mount.config.transport === 'stdio' && policy !== undefined && !policy.allowsStdioMcpForSuite(suite.sourceId)) {
           diagnostics.push({
@@ -211,44 +236,28 @@ export class McpMountRegistry {
           })
           continue
         }
-        // One derived serverName per suite/server, whatever the dimension: the
-        // host keeps an agent's registrations in that agent's own scope and lets
-        // them shadow globals, so suffixing a per-session id would only fork the
-        // server's identity — including its stored OAuth grant — per session.
         wanted.set(mountKey(mount.suiteId, mount.serverKey), { suite, serverKey: mount.serverKey, request: mount })
       }
     }
-    // Removals run as one bounded batch, then additions as another: a server
-    // is never mounted while the same pass is still tearing its own suite down,
-    // and one slow handshake no longer delays the servers queued behind it.
+
     const removals = [...this.live].filter(([key]) => !wanted.has(key))
     for (const slot of await runBounded(removals, MOUNT_PASS_CONCURRENCY, ([key, live]) => this.unmountThenReport(key, live))) {
       if (slot.ok) diagnostics.push(slot.value)
       else diagnostics.push({ suiteId: slot.item[1].suiteId, serverKey: slot.item[1].serverKey, reason: `unmount failed: ${messageOf(slot.error)}`, code: 'unmount-failed' })
     }
-    // Duplicate derived serverNames are settled here, in wanted order, before
-    // any handshake starts: two sources shipping the same suite/server pair
-    // derive one name, and the model only needs one copy. Settling before the
-    // batch keeps the winner independent of which handshake finishes first.
+
     const claims = new Map<string, string>()
     const additions: Addition[] = []
     const claimants: Addition[] = []
     for (const [key, entry] of wanted) {
       const live = this.live.get(key)
-      // A forced remount (re-authorize) skips the fingerprint match on
-      // purpose: dropping a grant does not change the resolved config, so
-      // only the explicit instruction tears the live bridge down and lets
-      // the server's 401 restart the browser authorization.
       if (live !== undefined && !this.forcedRemounts.has(key) && live.configFingerprint === fingerprintOf(entry.request)) {
-        // Already live: any budget left from an earlier failure is history.
         this.retries.settle(key)
         continue
       }
       this.forcedRemounts.delete(key)
       const serverName = entry.request.config.serverName
       const owner = this.serverOwner(serverName)
-      // A remount owns its own name until its teardown runs, so only another
-      // suite holding it counts as a duplicate here.
       const heldBy = owner === undefined || mountKey(owner.suiteId, owner.serverKey) === key ? claims.get(serverName) : owner.suiteId
       if (heldBy !== undefined) {
         claimants.push({ key, entry, live })
@@ -257,11 +266,9 @@ export class McpMountRegistry {
       claims.set(serverName, qualifiedSuiteId(entry.suite.sourceId, entry.suite.id))
       additions.push({ key, entry, live })
     }
+
     const added = await runBounded(additions, MOUNT_PASS_CONCURRENCY, addition => this.mountThenReport(addition))
     collect(added, diagnostics, (addition, error) => this.unexpectedFailure(addition, error))
-    // A skipped copy takes over the name its winner failed to claim, so a
-    // broken first arrival never leaves the server unmounted for good. The
-    // diagnostic below describes the final state, not the attempt order.
     const takeover = claimants.filter(addition => this.serverOwner(addition.entry.request.config.serverName) === undefined)
     const taken = await runBounded(takeover, MOUNT_PASS_CONCURRENCY, addition => this.mountThenReport(addition))
     collect(taken, diagnostics, (addition, error) => this.unexpectedFailure(addition, error))
@@ -276,14 +283,13 @@ export class McpMountRegistry {
         reason: `server "${serverName}" is already mounted from ${owner?.suiteId ?? 'another suite'} — this suite's copy is redundant and was skipped`,
         code: 'duplicate-mount'
       })
-      // A deterministic skip: it drops this key's retry budget rather than
-      // arming a timer. The next pass re-checks the name.
       this.retries.schedule({ key: addition.key, label: `${addition.entry.suite.id}/${addition.entry.serverKey}` })
     }
+
+    this.syncToolFilters()
     return diagnostics.filter(diagnostic => diagnostic.reason !== 'unmounted')
   }
 
-  /** Unmount one row and report it, whichever way the teardown ends. */
   private async unmountThenReport(key: string, live: LiveMount): Promise<McpMountDiagnostic> {
     const reason = await this.unmount(key, live)
     return {
@@ -294,33 +300,18 @@ export class McpMountRegistry {
     }
   }
 
-  /** Mount one addition and report it, so a bounded batch never rejects. */
   private async mountThenReport({ key, entry, live }: Addition): Promise<McpMountDiagnostic | undefined> {
-    // Either a fresh mount, or a remount because the resolved config moved
-    // (a credential rotation rewrites the env/header/url values while the
-    // suite stays enabled) — keeping the old mount would keep serving the
-    // old token until disable or restart.
     if (live !== undefined) {
       const reason = await this.unmount(key, live)
       if (reason !== undefined) return { suiteId: live.suiteId, serverKey: live.serverKey, reason, code: 'unmount-failed' }
     }
-    // A retry attempt runs the same mount path; only the last failure is
-    // reported so a transient error does not shadow the final state.
-    // The attempt is timed here because this is the only place that knows when
-    // one began: a row that took ten seconds to fail asks a different question
-    // than one that failed in forty milliseconds.
     const startedAt = Date.now()
     const failure = await this.mountWith(entry.request)
     const mountMs = Date.now() - startedAt
     if (failure === undefined) {
-      // The mount is live, so its next failure is a new outage.
       this.retries.settle(key)
       return undefined
     }
-    // Foreign and duplicate skips are deterministic, not transient:
-    // retrying them just burns the attempt budget and log lines. The
-    // next full reconcile re-checks them anyway, so the self-heal path
-    // is intact.
     const informational = failure.code === 'foreign-mount' || failure.code === 'duplicate-mount'
     this.retries.schedule({ key, label: `${entry.suite.id}/${entry.serverKey}`, ...(informational ? {} : { reason: failure.reason }) })
     return {
@@ -333,131 +324,228 @@ export class McpMountRegistry {
     }
   }
 
-  /** Turn an unexpected throw inside one bounded slot into a reported failure. */
   private unexpectedFailure({ key, entry, live }: Addition, error: unknown): McpMountDiagnostic {
     const suiteId = qualifiedSuiteId(entry.suite.sourceId, entry.suite.id)
     const reason = `mount failed: ${redactErrorMessage(messageOf(error))}`
     this.ctx.logger?.warn(`[dsh-agent-plugins-market] ${reason} (${suiteId}/${entry.serverKey})`)
     this.retries.schedule({ key, label: `${entry.suite.id}/${entry.serverKey}`, reason })
-    if (live === undefined && this.live.get(key) === undefined && bridgeToolRegistrations(this.ctx).every(row => row.serverName !== entry.request.config.serverName))
-      this.names.delete(entry.request.config.serverName)
+    if (live === undefined && this.live.get(key) === undefined) this.names.delete(entry.request.config.serverName)
     return { suiteId, serverKey: entry.serverKey, reason, code: 'mount-failed', ...(causeMessages(error).length === 0 ? {} : { causes: causeMessages(error) }) }
   }
 
-  /** Dispose every live mount after queued reconciliation passes settle. */
+  /** Dispose every live mount and release tool guards/restrictions. */
   async disposeAll(): Promise<void> {
     await this.passes.run(async () => {
-      // Teardown failures are already logged by unmount, and disposal has no
-      // caller to report them to, so the slots' outcomes are only drained.
       await runBounded([...this.live], MOUNT_PASS_CONCURRENCY, async ([key, live]) => {
         await this.unmount(key, live)
       })
     })
     this.retries.clear()
     this.credentialRefs.clear()
+    this.toolsChangeDisposer?.()
+    this.toolsChangeDisposer = undefined
+    this.guardDisposer?.()
+    this.guardDisposer = undefined
+    this.restrictDisposer?.()
+    this.restrictDisposer = undefined
+    this.ownedClientHost = undefined
   }
 
-  /** Mount one precomputed request (source config merged with overrides). */
   private async mountWith(request: McpMountRequest): Promise<Omit<McpMountDiagnostic, 'suiteId' | 'serverKey'> | undefined> {
-    // §9.1: the client-managed PLUGIN_DATA directory must exist and be
-    // writable before any plugin subprocess starts. Created recursively and
-    // idempotently on every mount so an uninstalled-then-reinstalled suite
-    // starts over with a fresh directory while an update keeps its contents.
-    if (request.config.transport === 'stdio') {
+    const { config } = request
+    if (config.transport === 'stdio') {
       const separator = request.suiteId.indexOf('/')
       const sourceId = separator === -1 ? request.suiteId : request.suiteId.slice(0, separator)
       const suiteId = separator === -1 ? request.suiteId : request.suiteId.slice(separator + 1)
       await mkdir(suiteDataDir(this.pluginDataRoot, sourceId, suiteId), { recursive: true })
     }
-    const owner = this.serverOwner(request.config.serverName)
+
+    const owner = this.serverOwner(config.serverName)
     if (owner !== undefined) {
-      // Two sources shipping the same suite/server pair derive one serverName:
-      // the model only needs one copy, so later arrivals skip with an
-      // informational diagnostic instead of double-registering.
       return {
-        reason: `server "${request.config.serverName}" is already mounted from ${owner.suiteId} — this suite's copy is redundant and was skipped`,
+        reason: `server "${config.serverName}" is already mounted from ${owner.suiteId} — this suite's copy is redundant and was skipped`,
         code: 'duplicate-mount'
       }
     }
-    // Foreign-namespace guard: a native host MCP client (or another plugin's
-    // mount) may already own this `mcp__<serverName>__` namespace. Registering
-    // into it would fail loudly mid-mount; skipping here reports the conflict
-    // as a clear per-server diagnostic instead, and a later reconcile mounts
-    // this server if the foreign owner goes away. The matching names ride the
-    // diagnostic — a leftover of this plugin's own earlier mount (registry
-    // record lost without a teardown) reads as an orphan here, and a Host
-    // restart clears it; a genuinely foreign owner keeps the skip sticky.
-    // Only names this registry does not own count: derived serverNames contain
-    // `_`, so `a__x` prefixes every tool of `a__x__y`. Two sibling mounts
-    // whose handshakes overlap would otherwise each see the other's live tools
-    // as a foreign client and skip, depending on which connected first.
-    const prefix = `mcp__${request.config.serverName}__`
-    const owned = new Set(bridgeToolRegistrations(this.ctx).map(row => row.definition.name))
-    const foreign = this.toolNamesProvider().filter(name => name.startsWith(prefix) && !owned.has(name))
-    if (foreign.length > 0) {
+
+    const prefix = `mcp__${config.serverName}__`
+    const ownedTools = new Set(this.toolOwnership().map(row => row.name))
+    const foreignTools = this.toolNamesProvider().filter(name => name.startsWith(prefix) && !ownedTools.has(name))
+    if (foreignTools.length > 0) {
       return {
-        reason: `serverName "${request.config.serverName}" is already mounted by another MCP client (native config or another plugin; matching tools: ${foreign.slice(0, 3).join(', ')}${foreign.length > 3 ? `, +${foreign.length - 3} more` : ''}) — skipped to avoid a duplicate mount; restart the Host if these tools are a leftover`,
+        reason: `serverName "${config.serverName}" is already mounted by another MCP client (matching tools: ${foreignTools.slice(0, 3).join(', ')}${foreignTools.length > 3 ? `, +${foreignTools.length - 3} more` : ''}) — skipped to avoid a duplicate mount`,
         code: 'foreign-mount'
       }
     }
-    // Backend dispatch: the built-in bridge connects stdio, Streamable HTTP
-    // (with OAuth), and legacy SSE servers in-process; the host backend
-    // mounts the host's own `dsh-mcp-client` for compatibility, at the cost
-    // of OAuth and SSE support.
-    const mountCtx = this.ctx as unknown as PluginMountContext
-    if (typeof mountCtx.plugin !== 'function') {
-      return { reason: 'the host context does not support dynamic plugin mounting', code: 'mount-failed' }
-    }
-    let pluginModule: unknown = mcpBridge
-    if ((await this.backendProvider()) === 'host') {
-      if (request.config.enabledTools !== undefined || request.config.disabledTools !== undefined || request.config.startupTimeoutMs !== undefined) {
-        return { reason: 'native MCP tool filters and startup timeouts require the built-in backend; host compatibility mode cannot enforce them', code: 'mount-failed' }
+
+    // Preserve login-shell command resolution for stdio servers lacking an explicit PATH.
+    let resolvedConfig: Config = config
+    let commandDiagnostic: string | undefined
+    if (config.transport === 'stdio') {
+      const resolution = await resolveDeclaredCommand(this.ctx, config.command, config.env)
+      if (resolution !== undefined) {
+        if (resolution.path !== undefined) {
+          resolvedConfig = { ...config, env: { ...config.env, PATH: resolution.path } }
+        }
+        commandDiagnostic = resolution.diagnostic
       }
-      if (request.config.transport === 'sse') {
+    }
+    if (commandDiagnostic !== undefined) {
+      this.ctx.logger?.warn(`[dsh-agent-plugins-market] ${commandDiagnostic} (${request.suiteId}/${request.serverKey})`)
+    }
+
+    const oauth = buildHostOAuthConfig(resolvedConfig)
+    const toolPolicy: ToolFilterPolicy = {
+      ...(resolvedConfig.enabledTools === undefined ? {} : { enabledTools: resolvedConfig.enabledTools }),
+      ...(resolvedConfig.disabledTools === undefined ? {} : { disabledTools: resolvedConfig.disabledTools })
+    }
+    const toolLoading = resolvedConfig.toolLoading ?? 'on-demand'
+    const manager = optionalService(this.ctx, 'mcpManager') as HostManagerLike | undefined
+    const isGlobalScope = scopeOf(this.ctx) === undefined
+
+    // Global mounts without literal `${...}` substrings register straight into `ctx.mcpManager`
+    // so the host Connectors page and plugin fleet share one unified server registry.
+    if (isGlobalScope && typeof manager?.register === 'function' && !hasNonCredentialTemplate(resolvedConfig)) {
+      const managerConflict = manager.list?.().some(row => row.name === resolvedConfig.serverName) === true
+      if (managerConflict) {
         return {
-          reason: 'the host dsh-mcp-client does not support the legacy SSE transport — switch the MCP backend back to the built-in client for this server',
-          code: 'mount-failed'
+          reason: `serverName "${resolvedConfig.serverName}" is already configured in the host MCP manager — skipped to avoid a duplicate mount`,
+          code: 'foreign-mount'
         }
       }
+      const entry: McpServerRegistration =
+        resolvedConfig.transport === 'stdio'
+          ? {
+              transport: 'stdio',
+              command: resolvedConfig.command,
+              args: [...resolvedConfig.args],
+              env: { ...resolvedConfig.env },
+              cwd: resolvedConfig.cwd,
+              toolCallTimeoutMs: resolvedConfig.toolCallTimeoutMs,
+              ...(resolvedConfig.startupTimeoutMs === undefined ? {} : { startupTimeoutMs: resolvedConfig.startupTimeoutMs }),
+              ...(resolvedConfig.reconnect === undefined ? {} : { reconnect: resolvedConfig.reconnect }),
+              toolLoading
+            }
+          : {
+              transport: 'streamable-http',
+              url: resolvedConfig.url,
+              headers: { ...resolvedConfig.headers },
+              ...(oauth === undefined ? {} : { oauth }),
+              toolCallTimeoutMs: resolvedConfig.toolCallTimeoutMs,
+              ...(resolvedConfig.startupTimeoutMs === undefined ? {} : { startupTimeoutMs: resolvedConfig.startupTimeoutMs }),
+              ...(resolvedConfig.reconnect === undefined ? {} : { reconnect: resolvedConfig.reconnect }),
+              toolLoading
+            }
+      this.names.set(resolvedConfig.serverName, mountKey(request.suiteId, request.serverKey))
       try {
-        pluginModule = await import('@deepseek-ai/dsh-mcp-client')
-      } catch {
-        return {
-          reason: 'the @deepseek-ai/dsh-mcp-client package is not installed in this profile — switch the MCP backend back to the built-in client',
-          code: 'mount-failed'
-        }
+        const unregister = manager.register(resolvedConfig.serverName, entry)
+        this.live.set(mountKey(request.suiteId, request.serverKey), {
+          suiteId: request.suiteId,
+          serverKey: request.serverKey,
+          serverName: resolvedConfig.serverName,
+          configFingerprint: fingerprintOf(request),
+          toolPolicy,
+          disposer: () => {
+            unregister()
+          }
+        })
+        this.names.set(resolvedConfig.serverName, `${request.suiteId}\u0000${request.serverKey}`)
+        return undefined
+      } catch (error) {
+        this.names.delete(resolvedConfig.serverName)
+        return { reason: `mount failed: ${redactErrorMessage(messageOf(error))}`, code: 'mount-failed', causes: causeMessages(error) }
       }
     }
-    let handle: MountPluginHandle | undefined
-    this.names.set(request.config.serverName, mountKey(request.suiteId, request.serverKey))
+
+    // Scoped agent/session mounts or configs carrying literal portable `${...}` text
+    // mount via `@deepseek-ai/dsh-mcp-client` (`McpClientHost`) with `expandTemplates: false`.
+    let clientModule: HostClientModuleLike
     try {
-      handle = mountCtx.plugin(pluginModule, request.config)
-      await handle.await()
+      clientModule = await import('@deepseek-ai/dsh-mcp-client')
+    } catch {
+      return {
+        reason: '@deepseek-ai/dsh-mcp-client is not installed in this profile; cannot mount scoped or literal MCP server',
+        code: 'mount-failed'
+      }
+    }
+
+    const hostClient = this.resolveClientHost(clientModule, isGlobalScope)
+    const rawHostConfig =
+      resolvedConfig.transport === 'stdio'
+        ? {
+            transport: 'stdio',
+            serverName: resolvedConfig.serverName,
+            command: resolvedConfig.command,
+            args: [...resolvedConfig.args],
+            env: { ...resolvedConfig.env },
+            cwd: resolvedConfig.cwd,
+            expandTemplates: false,
+            failOnStartupError: false,
+            toolCallTimeoutMs: resolvedConfig.toolCallTimeoutMs,
+            ...(resolvedConfig.startupTimeoutMs === undefined ? {} : { startupTimeoutMs: resolvedConfig.startupTimeoutMs }),
+            ...(resolvedConfig.reconnect === undefined ? {} : { reconnect: resolvedConfig.reconnect }),
+            toolLoading
+          }
+        : {
+            transport: 'streamable-http',
+            serverName: resolvedConfig.serverName,
+            url: resolvedConfig.url,
+            headers: { ...resolvedConfig.headers },
+            ...(oauth === undefined ? {} : { oauth }),
+            expandTemplates: false,
+            failOnStartupError: false,
+            toolCallTimeoutMs: resolvedConfig.toolCallTimeoutMs,
+            ...(resolvedConfig.startupTimeoutMs === undefined ? {} : { startupTimeoutMs: resolvedConfig.startupTimeoutMs }),
+            ...(resolvedConfig.reconnect === undefined ? {} : { reconnect: resolvedConfig.reconnect }),
+            toolLoading
+          }
+
+    this.names.set(resolvedConfig.serverName, mountKey(request.suiteId, request.serverKey))
+    let instance: McpServerInstance | undefined
+    let stopStatusListener: (() => void) | undefined
+    try {
+      const validated = hostClient.validate(rawHostConfig, ['plugins', resolvedConfig.serverName])
+      instance = hostClient.mount(validated)
+      const statusHandle = await instance.ready
+      const publishStatus = (): void => {
+        const obs = hostStatusToConnectionObservation(resolvedConfig.serverName, statusHandle.current())
+        if (obs !== undefined) recordMcpConnection(obs)
+      }
+      stopStatusListener = statusHandle.onChange(publishStatus)
+      publishStatus()
+      this.live.set(mountKey(request.suiteId, request.serverKey), {
+        suiteId: request.suiteId,
+        serverKey: request.serverKey,
+        serverName: resolvedConfig.serverName,
+        configFingerprint: fingerprintOf(request),
+        toolPolicy,
+        statusHandle,
+        disposer: async () => {
+          stopStatusListener?.()
+          forgetMcpConnection(resolvedConfig.serverName)
+          await instance?.dispose()
+        }
+      })
+      this.names.set(resolvedConfig.serverName, `${request.suiteId}\u0000${request.serverKey}`)
+      return undefined
     } catch (error) {
-      // The bridge mounts with failOnStartupError for suite servers, so a
-      // connection or initialization failure rejects here. Drop the
-      // half-mounted handle before reporting so no orphan child survives a
-      // failed startup.
-      if (handle !== undefined) {
+      stopStatusListener?.()
+      if (instance !== undefined) {
         try {
-          await handle.dispose()
+          await instance.dispose()
         } catch {
-          // Ignore teardown errors: the startup failure is the real signal.
+          // Startup failure is the real signal.
         }
       }
-      // Keep the reservation if rollback left an owned definition live.
-      if (!bridgeToolRegistrations(this.ctx).some(entry => entry.serverName === request.config.serverName)) this.names.delete(request.config.serverName)
-      return { reason: `mount failed: ${redactErrorMessage(error instanceof Error ? error.message : String(error))}`, code: 'mount-failed', causes: causeMessages(error) }
+      this.names.delete(resolvedConfig.serverName)
+      return { reason: `mount failed: ${redactErrorMessage(messageOf(error))}`, code: 'mount-failed', causes: causeMessages(error) }
     }
-    this.live.set(mountKey(request.suiteId, request.serverKey), {
-      suiteId: request.suiteId,
-      serverKey: request.serverKey,
-      serverName: request.config.serverName,
-      configFingerprint: fingerprintOf(request),
-      disposer: () => handle.dispose()
-    })
-    this.names.set(request.config.serverName, `${request.suiteId}\u0000${request.serverKey}`)
-    return undefined
+  }
+
+  private resolveClientHost(clientModule: HostClientModuleLike, isGlobalScope: boolean): HostClientHostLike {
+    const existing = optionalService(this.ctx, 'mcpClientHost') as HostClientHostLike | undefined
+    if (isGlobalScope && existing !== undefined) return existing
+    return (this.ownedClientHost ??= new clientModule.McpClientHost(this.ctx))
   }
 
   private async unmount(key: string, live: LiveMount): Promise<string | undefined> {
@@ -465,43 +553,122 @@ export class McpMountRegistry {
       await live.disposer()
       this.live.delete(key)
       this.names.delete(live.serverName)
+      this.syncToolFilters()
       return undefined
     } catch (error) {
-      const reason = `unmount failed: ${redactErrorMessage(error instanceof Error ? error.message : String(error))}`
+      const reason = `unmount failed: ${redactErrorMessage(messageOf(error))}`
       this.ctx.logger?.warn(`[dsh-agent-plugins-market] ${reason} (${live.suiteId}/${live.serverKey})`)
       return reason
     }
   }
+
+  /**
+   * Enforce per-server `enabledTools` / `disabledTools` policies via `ctx.tools.guard`
+   * (works globally & in scopes for both Native and PTC execution) plus `ctx.tools.restrict`
+   * when mounted inside a scoped child context.
+   */
+  private syncToolFilters(): void {
+    const tools = toolsServiceOf(this.ctx) as ToolsRuntimeLike | undefined
+    if (tools === undefined) return
+    const anyPolicy = [...this.live.values()].some(mount => mount.toolPolicy.enabledTools !== undefined || mount.toolPolicy.disabledTools !== undefined)
+    if (!anyPolicy) {
+      this.toolsChangeDisposer?.()
+      this.toolsChangeDisposer = undefined
+      this.guardDisposer?.()
+      this.guardDisposer = undefined
+      this.restrictDisposer?.()
+      this.restrictDisposer = undefined
+      return
+    }
+
+    if (this.guardDisposer === undefined && typeof tools.guard === 'function') {
+      this.guardDisposer = tools.guard(exec => {
+        const match = this.findLiveForToolName(exec.name)
+        if (match === undefined) return undefined
+        return allowsMcpTool(match.live.toolPolicy, match.rawName) ? undefined : `mcp-tool-disabled: ${exec.name} is disabled by plugin or user MCP policy.`
+      })
+    }
+
+    const scope = scopeOf(this.ctx)
+    if (scope === undefined || typeof tools.restrict !== 'function') return
+    const restrict = tools.restrict.bind(tools)
+
+    const refreshRestrict = (): void => {
+      const deny: string[] = []
+      for (const definition of collectScopeDefinitions(tools, scope)) {
+        const match = this.findLiveForToolName(definition.name)
+        if (match !== undefined && !allowsMcpTool(match.live.toolPolicy, match.rawName)) deny.push(definition.name)
+      }
+      deny.sort()
+      const previous = this.restrictDisposer
+      this.restrictDisposer = deny.length === 0 ? undefined : restrict({ deny })
+      previous?.()
+    }
+
+    if (this.toolsChangeDisposer === undefined && typeof this.ctx.on === 'function') {
+      this.toolsChangeDisposer = this.ctx.on('tools/change', refreshRestrict)
+    }
+    refreshRestrict()
+  }
+
+  private findLiveForToolName(toolName: string): { live: LiveMount; rawName: string } | undefined {
+    if (!toolName.startsWith('mcp__')) return undefined
+    let best: { live: LiveMount; rawName: string } | undefined
+    for (const live of this.live.values()) {
+      const prefix = `mcp__${live.serverName}__`
+      if (!toolName.startsWith(prefix)) continue
+      if (best === undefined || live.serverName.length > best.live.serverName.length) {
+        best = { live, rawName: toolName.slice(prefix.length) }
+      }
+    }
+    return best
+  }
 }
 
-/**
- * Mounts and unmounts one pass may run at the same time.
- *
- * A pass pays one handshake or one teardown per server, so running them one
- * after another made the switch cost the sum of every server's latency. The
- * cap keeps a profile with many suites from opening every child and every
- * remote connection at once, which would trade one kind of stall for another.
- */
+function allowsMcpTool(policy: ToolFilterPolicy, rawName: string): boolean {
+  if (rawName === 'load_tools') return true
+  if (policy.enabledTools !== undefined && !policy.enabledTools.includes(rawName)) return false
+  if (policy.disabledTools !== undefined && policy.disabledTools.includes(rawName)) return false
+  return true
+}
+
+function buildHostOAuthConfig(config: Config): { credentialKey: string; scope?: string } | undefined {
+  if (config.transport !== 'streamable-http') return undefined
+  if (config.auth?.enabled !== true) return undefined
+  if (Object.keys(config.headers).some(header => header.toLowerCase() === 'authorization')) return undefined
+  return {
+    credentialKey: hostMcpCredentialKey(config.serverName),
+    ...(config.auth.scope === undefined ? {} : { scope: config.auth.scope })
+  }
+}
+
+function collectScopeDefinitions(tools: ToolsRuntimeLike, scope: object | undefined): Array<{ readonly name: string }> {
+  const result: Array<{ readonly name: string }> = []
+  try {
+    if (typeof tools.getAll === 'function') {
+      for (const definition of tools.getAll(scope)) result.push(definition)
+    }
+  } catch {
+    // Some custom/PTC scopes may reject getAll; fall back to schemas + get below.
+  }
+  if (result.length > 0) return result
+  if (typeof tools.schemas !== 'function' || typeof tools.get !== 'function') return result
+  try {
+    for (const schema of tools.schemas(scope)) {
+      if (!schema.name.startsWith('mcp__')) continue
+      const definition = tools.get(schema.name, scope)
+      if (definition !== undefined) result.push(definition)
+    }
+  } catch {
+    return []
+  }
+  return result
+}
+
 const MOUNT_PASS_CONCURRENCY = 4
 
-/** One bounded-work outcome, carrying its item so the caller can report it. */
 type BoundedSlot<T, R> = { item: T; ok: true; value: R } | { item: T; ok: false; error: unknown }
 
-/**
- * Run `work` over `items` with at most `limit` calls in flight, total in one
- * item's outcome.
- *
- * A batch that rejects as soon as one lane fails would release the pass queue
- * while its siblings keep mounting, which is the stale mount this registry
- * exists to prevent. Every item therefore ends in an `ok` or a failed slot, the
- * batch always resolves, and the caller decides what a failed slot reports.
- * Results keep input order, so diagnostics read the same on every pass however
- * the servers interleave.
- * @param items - the work items, already filtered by the caller.
- * @param limit - how many calls may be in flight at once.
- * @param work - one item's work.
- * @returns one slot per item, in input order, never rejected.
- */
 async function runBounded<T, R>(items: readonly T[], limit: number, work: (item: T) => Promise<R>): Promise<Array<BoundedSlot<T, R>>> {
   const results = new Array<BoundedSlot<T, R>>(items.length)
   let next = 0
@@ -524,27 +691,16 @@ async function runBounded<T, R>(items: readonly T[], limit: number, work: (item:
   return results
 }
 
-/** One mount the pass still has to perform, and the live row it replaces. */
 interface Addition {
   key: string
   entry: { suite: Suite; serverKey: string; request: McpMountRequest }
   live: LiveMount | undefined
 }
 
-/** The message of a thrown value, for a diagnostic that must stay a string. */
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-/**
- * Append one batch's diagnostics, turning a failed slot into a reported failure.
- *
- * A successful slot whose work returns `undefined` mounted cleanly and has
- * nothing to report.
- * @param slots - one bounded batch's outcomes.
- * @param diagnostics - the pass's list, appended in input order.
- * @param onError - the diagnostic a slot that threw becomes.
- */
 function collect<T>(
   slots: ReadonlyArray<BoundedSlot<T, McpMountDiagnostic | undefined>>,
   diagnostics: McpMountDiagnostic[],
@@ -563,11 +719,6 @@ function mountKey(suiteId: string, serverKey: string): string {
   return `${suiteId}\u0000${serverKey}`
 }
 
-/**
- * Stable fingerprint of one resolved mount request: any change to the
- * transport, url, headers, env, args, or auth shape produces a different
- * fingerprint and forces a remount on the next reconcile pass.
- */
 function fingerprintOf(request: McpMountRequest): string {
   return createHash('sha256').update(JSON.stringify(request.config)).digest('hex')
 }

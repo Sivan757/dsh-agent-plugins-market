@@ -18,6 +18,7 @@ import {
 } from '../../market-contracts/src/contracts/extension-presets.js'
 import { documentRoute, MARKET_API_PREFIX, suiteRoute } from '../../market-contracts/src/contracts/market.js'
 import type {
+  McpAuthorizeResult,
   McpBackendInfo,
   MarketFieldError,
   MenuRowFaceWire,
@@ -45,12 +46,14 @@ import { INSTRUCTION_ROUTES } from '../../market-contracts/src/contracts/instruc
 import type { InstructionDeleteResult, InstructionsPayload, InstructionSaveRequest } from '../../market-contracts/src/contracts/instructions.js'
 import type { DocumentTranslation } from '../../market-contracts/src/contracts/translation.js'
 import type { EnterprisePolicyBindInput, EnterprisePolicyOverview } from '../../market-contracts/src/contracts/policy.js'
+import type { MarketCapabilities } from '../../market-contracts/src/contracts/settings.js'
 import { USER_HOOKS_ROUTES, type UserHookSaveRequest } from '../../market-contracts/src/contracts/user-hooks.js'
 
 export type {
   HookPreview,
   LspPreview,
   MarketFieldError,
+  McpAuthorizeResult,
   McpServerDetail,
   OverviewPayload,
   ServerConfigPayload,
@@ -195,12 +198,6 @@ export async function fetchServerConfig(kind: 'mcp' | 'lsp', id: string): Promis
     },
     { blocking: false }
   )
-}
-
-/** Load the backend and effective policy defaults before creating a service. */
-export async function fetchServerConfigDefaults(kind: 'mcp' | 'lsp'): Promise<ServerConfigPayload> {
-  const query = new URLSearchParams({ kind, create: 'true' })
-  return getJson<ServerConfigPayload>(`${MARKET_ROUTES.serverConfig}?${query}`, 'Server defaults failed')
 }
 
 export async function saveServerConfig(kind: 'mcp' | 'lsp', id: string, config: Record<string, unknown>, policy?: ServerPolicyRequest): Promise<void> {
@@ -387,39 +384,35 @@ export async function fetchSuiteDocumentTranslation(
   )
 }
 
-/** Re-run the host MCP reconcile: retries failed mounts, clears residual tools. */
-export async function retryMcpMounts(): Promise<void> {
+/** Restart one named server in host `mcpManager` or rebuild its plugin mount. */
+export async function restartMcpServer(serverName: string): Promise<void> {
   return withBusyOperation(async () => {
-    await postAction('mcp-retry', {})
+    await postAction('mcp-restart', { serverName })
   })
 }
 
-/** Persist and mount a user-owned MCP server. */
-export async function addMcpServer(name: string, config: Record<string, unknown>, policy?: ServerPolicyRequest): Promise<void> {
+/** Probe one named server via host `mcpManager` without disturbing its live instance. */
+export async function probeMcpServer(serverName: string): Promise<Record<string, unknown>> {
   return withBusyOperation(async () => {
-    await postAction('mcp-servers/add', { name, config, ...(policy === undefined ? {} : { policy }) })
+    const response = await postAction('mcp-probe', { serverName })
+    return (response['result'] ?? response) as Record<string, unknown>
   })
 }
 
-/**
- * Remove one user-owned MCP server from its declaration file.
- *
- * A suite-declared server belongs to its source, so the backend refuses it;
- * only the `@user-mcp` declaration is the user's to delete.
- *
- * @param suiteId - the source-qualified suite id the status row carries.
- * @param serverKey - the server key inside that suite's declaration.
- */
-export async function removeMcpServer(suiteId: string, serverKey: string): Promise<void> {
+/** Override prompt tool-loading mode (`eager` or `on-demand`) for a plugin MCP server. */
+export async function setMcpServerToolLoading(suiteId: string, serverKey: string, toolLoading: 'eager' | 'on-demand'): Promise<void> {
+  const separator = suiteId.indexOf('/')
+  const sourceId = separator === -1 ? suiteId : suiteId.slice(0, separator)
+  const rawSuiteId = separator === -1 ? suiteId : suiteId.slice(separator + 1)
   return withBusyOperation(async () => {
-    await postAction('mcp-servers/remove', { suiteId, serverKey })
+    await postAction('set-mcp-override', { sourceId, suiteId: rawSuiteId, serverKey, override: { toolLoading } })
   })
 }
 
-/** Drop one server's OAuth grant so its next mount re-runs browser authorization. */
-export async function reauthorizeMcpServer(serverName: string): Promise<void> {
+/** Trigger explicit host OAuth authorization (or sign-out + re-authorize) for one MCP server. */
+export async function reauthorizeMcpServer(serverName: string): Promise<McpAuthorizeResult> {
   return withBusyOperation(async () => {
-    await postAction('mcp-reauthorize', { serverName })
+    return await postAction('mcp-reauthorize', { serverName })
   })
 }
 
@@ -459,6 +452,10 @@ export async function setLspServerEnabled(id: string, enabled: boolean): Promise
 
 export async function fetchMcpBackend(): Promise<McpBackendInfo> {
   return getJson<McpBackendInfo>(MARKET_ROUTES.mcpBackend, 'mcp backend failed')
+}
+
+export async function fetchCapabilities(): Promise<MarketCapabilities> {
+  return getJson<MarketCapabilities>(MARKET_ROUTES.capabilities, 'capabilities failed')
 }
 
 export async function postAction(path: string, body: Record<string, unknown>): Promise<Record<string, unknown>> {
@@ -857,4 +854,27 @@ export async function syncPolicy(): Promise<EnterprisePolicyOverview> {
     const payload = await postOkJson<{ policy: EnterprisePolicyOverview }>(MARKET_ROUTES.policySync, {}, 'policy sync failed')
     return payload.policy
   })
+}
+
+/** Approve a pending high-risk enterprise policy change by its fingerprint. */
+export async function approvePolicy(fingerprint: string): Promise<EnterprisePolicyOverview> {
+  return withBusyOperation(async () => {
+    const payload = await postOkJson<{ policy: EnterprisePolicyOverview }>(MARKET_ROUTES.policyApprove, { fingerprint }, 'policy approve failed')
+    return payload.policy
+  })
+}
+
+/**
+ * Fetch the embedded Online Market HTML through the host process so Electron
+ * desktop (`file://`) and proxied environments bypass third-party `frame-ancestors`
+ * CSP restrictions cleanly.
+ */
+export async function fetchOnlineMarketHtml(lang: 'zh' | 'en' | 'ja', refresh = false): Promise<string> {
+  const url = `${MARKET_ROUTES.onlineMarket}?${new URLSearchParams({ lang, ...(refresh ? { refresh: '1' } : {}) })}`
+  const response = await boundedFetch(url, { credentials: 'same-origin' }, 20_000)
+  const payload = (await response.json().catch(() => ({}))) as { ok?: boolean; html?: string; error?: string }
+  if (!response.ok || payload.ok !== true || typeof payload.html !== 'string') {
+    throw statusError(payload.error, 'online market fetch failed', response.status)
+  }
+  return payload.html
 }

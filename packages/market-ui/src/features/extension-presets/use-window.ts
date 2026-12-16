@@ -48,6 +48,7 @@ export function useExtensionWindow(sessionId: string, observer?: ExtensionWindow
   const generation = useRef(0)
   const queue = useRef(createWriteQueue())
   const notified = useRef<{ sessionId: string; revision: number } | undefined>(undefined)
+  const triggerRefresh = useRef<() => void>(() => {})
   const notify = (next: ExtensionWindowPayload) => {
     if (next.status?.ready === false) return
     if (notified.current?.sessionId === sessionId && notified.current.revision === next.state.revision) return
@@ -116,8 +117,12 @@ export function useExtensionWindow(sessionId: string, observer?: ExtensionWindow
     const unsubscribe = observer?.subscribe(sessionId, () => {
       if (!unavailable) void load()
     })
+    triggerRefresh.current = () => {
+      if (alive && !unavailable) void load()
+    }
     void load()
     return () => {
+      triggerRefresh.current = () => {}
       unsubscribe?.()
       if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibilityChange)
       alive = false
@@ -169,5 +174,5 @@ export function useExtensionWindow(sessionId: string, observer?: ExtensionWindow
         epoch.current++
       })
   }
-  return { data, error, notReady, mutate, retry: () => setReload(value => value + 1) }
+  return { data, error, notReady, mutate, retry: () => setReload(value => value + 1), refresh: () => triggerRefresh.current() }
 }

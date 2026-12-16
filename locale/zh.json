@@ -1,6 +1,7 @@
 {
   "meta": {
-    "title": "Agent 扩展",
-    "description": "管理套件及其带来的技能、快捷指令、专家、连接器与语言服务器。"
+    "title": "Agent 插件市场",
+    "description": "免移植直接使用 Claude Code、Codex、Cursor 与 Kimi 插件仓库，在同一工作区统一管理技能、命令、专家角色、MCP 连接器、语言服务器、钩子与会话扩展预设，并支持企业插件策略同步。",
+    "detail": "docs/DETAIL.zh.md"
   }
 }

@@ -8,9 +8,10 @@
  *
  * Exit codes: 0 passed, 1 contract violation, 2 built artifacts missing or error.
  */
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { parse as parseYaml } from 'yaml'
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)))
 const argv = process.argv.slice(2)
@@ -73,9 +74,12 @@ async function main() {
   const marketTools = await importLib('packages/market-runtime/src/runtime/host/market-assistant-tools.js')
   const importLink = await importLib('packages/market-contracts/src/contracts/import-link.js')
   const policy = await importLib('packages/market-contracts/src/contracts/policy.js')
+  const marketMcp = await importLib('packages/market-mcp/src/index.js')
+  const settingsContract = await importLib('packages/market-contracts/src/contracts/settings.js')
+  const onlineMarket = await importLib('packages/market-bundle/src/platform/online-market-fetch.js')
 
   const createToolHarness = (overrides = {}) => {
-    const calls = { addSource: 0, refreshSource: 0, install: 0, setEnabled: 0, createResource: 0, addMcpServer: 0, savePreset: 0 }
+    const calls = { addSource: 0, refreshSource: 0, install: 0, setEnabled: 0, createResource: 0, savePreset: 0 }
     let registeredTool = null
     let disposed = false
     const defaultOverview = {
@@ -132,25 +136,24 @@ async function main() {
         calls.createResource += 1
         return { path: `/tmp/agents/${input.kind}s/${input.name}.md`, name: input.name }
       },
-      addMcpServer: async () => {
-        calls.addMcpServer += 1
-      },
       mcpStatus: async () => ({
         entries: [
           {
-            id: 'direct/srv',
-            suiteId: '@user-mcp/user-mcp',
+            id: 'plugin:official/mcp-suite/srv',
+            suiteId: 'official/mcp-suite',
             serverKey: 'srv',
-            name: 'srv',
+            name: 'mcp-suite__srv',
             transport: 'streamable-http',
             state: 'connected',
+            hostManaged: true,
+            toolLoading: 'on-demand',
             tools: [],
-            kind: 'direct',
+            kind: 'plugin',
             managed: true
           }
         ],
         totals: { all: 1, connected: 1, degraded: 0, failed: 0, needsCredentials: 0, orphaned: 0, disabled: 0, foreign: 0 },
-        backend: 'builtin'
+        backend: 'host'
       }),
       listPresets: async () => ({ revision: 2, defaultPresetId: 'p1', presets: [{ id: 'p1', name: 'Default', revision: 1, enabledIds: ['market:official/lsp-suite'] }] }),
       savePreset: async (_workspace, input) => {
@@ -439,70 +442,32 @@ async function main() {
       }
     ],
     [
-      'market-assistant: configure_mcp blocks plaintext secrets fail-closed and accepts ${ENV_VAR} placeholders',
+      'market-assistant: mcp_status reports host-backed server status and retires configure_mcp',
       async () => {
         const h = createToolHarness()
-        const rawHeader = await h.run({
-          action: 'configure_mcp',
-          serverKey: 'srv',
-          transport: 'http',
-          url: 'https://mcp.example.com/mcp',
-          headers: { Authorization: 'Bearer raw-token' }
-        })
-        const rawQuery = await h.run({
-          action: 'configure_mcp',
-          serverKey: 'srv',
-          transport: 'sse',
-          url: 'https://x.com?token=raw123'
-        })
-        const rawArg = await h.run({
-          action: 'configure_mcp',
-          serverKey: 'srv',
-          transport: 'stdio',
-          command: 'npx',
-          args: ['--api-key=sk-raw']
-        })
-        const badCmd = await h.run({
-          action: 'configure_mcp',
-          serverKey: 'srv',
-          transport: 'stdio',
-          command: 'npx; rm -rf /'
-        })
-        const safeDryRun = await h.run({
-          action: 'configure_mcp',
-          serverKey: 'srv',
-          transport: 'http',
-          url: 'https://mcp.example.com/mcp',
-          headers: { Authorization: '${MY_TOKEN}' },
-          confirm: false
-        })
-        const callsAfterDryRun = h.calls.addMcpServer
-        const confirmed = await h.run({
-          action: 'configure_mcp',
-          serverKey: 'srv',
-          transport: 'http',
-          url: 'https://mcp.example.com/mcp',
-          headers: { Authorization: '${MY_TOKEN}' },
-          confirm: true
-        })
+        const status = await h.run({ action: 'mcp_status' })
+        let retiredRejected = false
+        try {
+          const out = await h.run({
+            action: 'configure_mcp',
+            serverKey: 'srv',
+            transport: 'http',
+            url: 'https://mcp.example.com/mcp'
+          })
+          retiredRejected = out?.ok === false
+        } catch (error) {
+          retiredRejected = String(error?.message ?? error).includes('invalid arguments')
+        }
         h.dispose()
         return (
-          rawHeader.ok === false &&
-          rawHeader.blocked === 'plaintext-secret' &&
-          rawQuery.ok === false &&
-          rawQuery.blocked === 'plaintext-secret' &&
-          rawArg.ok === false &&
-          rawArg.blocked === 'plaintext-secret' &&
-          badCmd.ok === false &&
-          safeDryRun.ok === true &&
-          safeDryRun.dryRun === true &&
-          safeDryRun.requiresConfirmation === true &&
-          safeDryRun.previewConfig?.headers?.Authorization === '${MY_TOKEN}' &&
-          callsAfterDryRun === 0 &&
-          confirmed.ok === true &&
-          confirmed.dryRun === false &&
-          confirmed.status?.state === 'connected' &&
-          h.calls.addMcpServer === 1
+          status.ok === true &&
+          status.action === 'mcp_status' &&
+          status.backend === 'host' &&
+          status.totals?.connected === 1 &&
+          status.servers?.length === 1 &&
+          status.servers[0]?.hostManaged === true &&
+          status.servers[0]?.toolLoading === 'on-demand' &&
+          retiredRejected
         )
       }
     ],
@@ -835,6 +800,304 @@ async function main() {
           valid.intent.org === 'Acme Corp' &&
           typeof valid.intent.pubkey === 'string' &&
           badInputs.every(raw => policy.parsePolicyLink(raw).ok === false)
+        )
+      }
+    ],
+    [
+      'mcp-mounts: registers global plugin MCP into host ctx.mcpManager with on-demand loading, GPO guard, collision check, and unregister cleanup',
+      async () => {
+        const registered = new Map()
+        let unregistered = 0
+        const hostEntries = [{ name: 'clash__existing', configured: true, status: { state: 'connected', toolCount: 1, connectedAt: 1 } }]
+        const fakeCtx = {
+          get: name =>
+            name === 'mcpManager'
+              ? {
+                  list: () => [...hostEntries, ...[...registered.keys()].map(n => ({ name: n, configured: true, status: { state: 'connected', toolCount: 0, connectedAt: 1 } }))],
+                  register: (name, entry) => {
+                    registered.set(name, entry)
+                    return () => {
+                      unregistered += 1
+                      registered.delete(name)
+                    }
+                  }
+                }
+              : undefined
+        }
+        const registry = new marketMcp.McpMountRegistry(fakeCtx, '/tmp/dsh-market-test-data')
+        registry.setPolicyFilter({
+          blockedReason: () => undefined,
+          allowsStdioMcpForSuite: sourceId => sourceId === 'corp'
+        })
+        const makeSuite = (sourceId, id, servers) => ({
+          id,
+          sourceId,
+          dimension: 'user',
+          root: `/tmp/dsh-market-test-suites/${sourceId}/${id}`,
+          manifestPath: `/tmp/dsh-market-test-suites/${sourceId}/${id}/plugin.json`,
+          manifest: { name: id },
+          enabled: true,
+          installedAt: '2026-01-01T00:00:00Z',
+          activeSurfaces: { mcp: true },
+          skills: [],
+          commands: [],
+          agents: [],
+          mcp: { $schema: '1.1.0', portable: false, servers }
+        })
+        const diag1 = await registry.reconcile([
+          makeSuite('official', 'demo', {
+            api: { type: 'streamable-http', url: 'https://mcp.example.com/mcp' }
+          }),
+          makeSuite('community', 'ext-stdio', {
+            local: { type: 'stdio', command: 'echo', args: ['hi'] }
+          }),
+          makeSuite('other', 'clash', {
+            existing: { type: 'streamable-http', url: 'https://other.example.com/mcp' }
+          })
+        ])
+        const registeredEntry = registered.get('demo__api')
+        const blockedDiag = diag1.find(d => d.suiteId === 'community/ext-stdio' && d.serverKey === 'local')
+        const collisionDiag = diag1.find(d => d.suiteId === 'other/clash' && d.serverKey === 'existing')
+        const diag2 = await registry.reconcile([])
+        await registry.disposeAll()
+        return (
+          registeredEntry !== undefined &&
+          registeredEntry.toolLoading === 'on-demand' &&
+          blockedDiag?.code === 'policy-blocked' &&
+          collisionDiag?.code === 'foreign-mount' &&
+          unregistered === 1 &&
+          registered.size === 0 &&
+          diag2.every(d => d.code !== 'unmount-failed')
+        )
+      }
+    ],
+    [
+      'mcp-mounts: enforces per-server disabledTools via ctx.tools.guard while allowing load_tools',
+      async () => {
+        let guardHandler
+        let guardDisposed = false
+        const registered = new Map()
+        const fakeCtx = {
+          get: name => {
+            if (name === 'mcpManager') {
+              return {
+                list: () => [],
+                register: (name, entry) => {
+                  registered.set(name, entry)
+                  return () => registered.delete(name)
+                }
+              }
+            }
+            if (name === 'tools') {
+              return {
+                guard: handler => {
+                  guardHandler = handler
+                  return () => {
+                    guardDisposed = true
+                  }
+                }
+              }
+            }
+            return undefined
+          }
+        }
+        const registry = new marketMcp.McpMountRegistry(fakeCtx, '/tmp/dsh-market-test-data')
+        registry.setOverridesProvider(async () => new Map([['official/demo', { api: { disabledTools: ['dangerous_tool'] } }]]))
+        await registry.reconcile([
+          {
+            id: 'demo',
+            sourceId: 'official',
+            dimension: 'user',
+            root: '/tmp/dsh-market-test-suites/official/demo',
+            manifestPath: '/tmp/dsh-market-test-suites/official/demo/plugin.json',
+            manifest: { name: 'demo' },
+            enabled: true,
+            installedAt: '2026-01-01T00:00:00Z',
+            activeSurfaces: { mcp: true },
+            skills: [],
+            commands: [],
+            agents: [],
+            mcp: { $schema: '1.1.0', portable: false, servers: { api: { type: 'streamable-http', url: 'https://mcp.example.com/mcp' } } }
+          }
+        ])
+        const deniedDecision = guardHandler?.({ name: 'mcp__demo__api__dangerous_tool' })
+        const allowedDecision = guardHandler?.({ name: 'mcp__demo__api__safe_tool' })
+        const loaderDecision = guardHandler?.({ name: 'mcp__demo__api__load_tools' })
+        await registry.disposeAll()
+        return (
+          typeof guardHandler === 'function' &&
+          typeof deniedDecision === 'string' &&
+          deniedDecision.includes('mcp-tool-disabled') &&
+          allowedDecision === undefined &&
+          loaderDecision === undefined &&
+          guardDisposed === true
+        )
+      }
+    ],
+    [
+      'mcp-status: buildMcpStatus projects HostMcpServerSnapshot rows and groups tools for host names containing __',
+      () => {
+        const payload = marketMcp.buildMcpStatus(
+          [],
+          [],
+          [{ name: 'mcp__corp__oauth__search', description: 'Search docs' }],
+          new Map(),
+          undefined,
+          [],
+          [],
+          [
+            {
+              name: 'corp__oauth',
+              configured: true,
+              status: { state: 'waiting-authorization', reason: 'oauth_required', lastError: 'Sign in required' },
+              authorization: { phase: 'waiting-browser', authorizationUrl: 'https://auth.example.com/authorize' }
+            },
+            {
+              name: 'corp__live',
+              configured: true,
+              status: { state: 'connected', toolCount: 2, connectedAt: 100 }
+            },
+            {
+              name: 'corp__retry',
+              configured: true,
+              status: { state: 'reconnecting', attempt: 2, maxAttempts: 5, nextRetryAtMs: Date.now() + 5000, lastError: 'EOF' }
+            },
+            {
+              name: 'corp__off',
+              configured: true,
+              status: { state: 'disabled' }
+            },
+            {
+              name: 'corp__broken',
+              configured: true,
+              status: { state: 'failed', reason: 'exit_code', lastError: 'Process exited 1' }
+            }
+          ]
+        )
+        const byId = new Map(payload.entries.map(e => [e.id, e]))
+        const oauthRow = byId.get('host:corp__oauth')
+        return (
+          oauthRow?.hostManaged === true &&
+          oauthRow.state === 'needs-credentials' &&
+          oauthRow.authorizationPending === true &&
+          oauthRow.authorizationUrl === 'https://auth.example.com/authorize' &&
+          oauthRow.tools.length === 1 &&
+          oauthRow.tools[0]?.name === 'search' &&
+          byId.get('host:corp__live')?.state === 'connected' &&
+          byId.get('host:corp__retry')?.state === 'degraded' &&
+          byId.get('host:corp__off')?.state === 'disabled' &&
+          byId.get('host:corp__broken')?.state === 'failed'
+        )
+      }
+    ],
+    [
+      'bundle: cordis.patch.yml declares all 7 components with daily defaults enabled and optional ones disabled',
+      () => {
+        const patch = parseYaml(readFileSync(join(ROOT, 'cordis.patch.yml'), 'utf8'))
+        const insert = Array.isArray(patch) ? patch.find(item => Array.isArray(item?.insert))?.insert : undefined
+        if (!Array.isArray(insert)) return false
+        const byId = new Map(insert.map(row => [row.id, row]))
+        const expected = [
+          ['dsh-agent-plugins-market', 'dsh-agent-plugins-market', false],
+          ['market-presets', 'dsh-agent-plugins-market/presets', false],
+          ['market-agent-roles', 'dsh-agent-plugins-market/agent-roles', false],
+          ['market-translation', 'dsh-agent-plugins-market/translation', false],
+          ['market-assistant', 'dsh-agent-plugins-market/assistant', false],
+          ['market-auto-update', 'dsh-agent-plugins-market/auto-update', true],
+          ['market-feedback', 'dsh-agent-plugins-market/feedback', true]
+        ]
+        if (byId.size !== expected.length) return false
+        return expected.every(([id, name, disabled]) => {
+          const row = byId.get(id)
+          return row !== undefined && row.name === name && Boolean(row.disabled) === disabled
+        })
+      }
+    ],
+    [
+      'bundle: package.json exports, locales, SVG icons, and detail docs match every component row cleanly',
+      () => {
+        const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
+        const exportsMap = pkg.exports ?? {}
+        const filesSet = new Set(pkg.files ?? [])
+        const patch = parseYaml(readFileSync(join(ROOT, 'cordis.patch.yml'), 'utf8'))
+        const insert = patch.find(item => Array.isArray(item?.insert)).insert
+        for (const row of insert) {
+          if (row.name === pkg.name) continue
+          const sub = './' + row.name.slice(pkg.name.length + 1)
+          const subDir = row.name.slice(pkg.name.length + 1)
+          if (!exportsMap[sub] || !exportsMap[`${sub}/locale/*.json`] || !exportsMap[`${sub}/icon`]) return false
+          if (!existsSync(join(ROOT, 'assets', 'icons', `${subDir}.svg`))) return false
+          for (const lang of ['zh', 'en']) {
+            const locPath = join(ROOT, 'locale', subDir, `${lang}.json`)
+            if (!existsSync(locPath)) return false
+            const loc = JSON.parse(readFileSync(locPath, 'utf8'))
+            const title = loc?.meta?.title ?? ''
+            const desc = loc?.meta?.description ?? ''
+            if (!title.trim() || !desc.trim()) return false
+            if (lang === 'zh' && (/套件/.test(title) || /套件/.test(desc))) return false
+            if (lang === 'en' && (/\bsuites?\b/i.test(title) || /\bsuites?\b/i.test(desc) || /[\u4e00-\u9fff]/.test(title + desc))) return false
+          }
+        }
+        for (const lang of ['zh', 'en']) {
+          const rootLoc = JSON.parse(readFileSync(join(ROOT, 'locale', `${lang}.json`), 'utf8'))
+          const detailPath = rootLoc?.meta?.detail
+          if (typeof detailPath !== 'string' || !existsSync(join(ROOT, detailPath)) || !filesSet.has(detailPath)) return false
+          const detailText = readFileSync(join(ROOT, detailPath), 'utf8')
+          if (lang === 'zh' && (/套件/.test(rootLoc.meta.description) || /套件/.test(detailText))) return false
+          if (lang === 'en' && (/\bsuites?\b/i.test(rootLoc.meta.description) || /\bsuites?\b/i.test(detailText))) return false
+        }
+        return filesSet.has('assets/icons') && filesSet.has('docs/preview.svg') && filesSet.has('docs/preview.zh.svg')
+      }
+    ],
+    [
+      'settings: resolveMarketSettings and resolveAutoUpdateSettings enforce defaults and tolerate legacy unknown keys',
+      () => {
+        const coreDefaults = settingsContract.resolveMarketSettings(undefined)
+        const coreLegacy = settingsContract.resolveMarketSettings({
+          downloadRegion: 'china',
+          scanProjectLayouts: true,
+          translationEnabled: false,
+          agentPresetsEnabled: false,
+          autoUpdateSources: true,
+          feedbackEnabled: false
+        })
+        const autoDefault = settingsContract.resolveAutoUpdateSettings(undefined)
+        const autoInvalid = settingsContract.resolveAutoUpdateSettings({ intervalHours: 99 })
+        const autoValid = settingsContract.resolveAutoUpdateSettings({ intervalHours: 24 })
+        return (
+          coreDefaults.downloadRegion === 'auto' &&
+          coreDefaults.scanProjectLayouts === false &&
+          coreLegacy.downloadRegion === 'china' &&
+          coreLegacy.scanProjectLayouts === true &&
+          !('translationEnabled' in coreLegacy) &&
+          !('agentPresetsEnabled' in coreLegacy) &&
+          autoDefault.intervalHours === 6 &&
+          autoInvalid.intervalHours === 6 &&
+          autoValid.intervalHours === 24
+        )
+      }
+    ],
+    [
+      'online-market: prepareEmbeddedOnlineMarketHtml strips _sdk tags, rewrites location.search, and escapes </script>',
+      () => {
+        const raw = [
+          '<!doctype html><html><head>',
+          '<link rel="icon" href="/_sdk/favicon.png">',
+          '</head><body>',
+          '<script id="catalog-data" type="application/json">{"entries":[]}</script>',
+          '<script src="/_sdk/toolbay.js?v=1"></script>',
+          '<script>var q = new URLSearchParams(window.location.search);</script>',
+          '</body></html>'
+        ].join('')
+        const liveCatalog = JSON.stringify({ entries: [{ id: 'p1', name: 'bad</script><script>x' }] })
+        const out = onlineMarket.prepareEmbeddedOnlineMarketHtml(raw, 'zh', liveCatalog)
+        return (
+          !out.includes('/_sdk/toolbay.js') &&
+          !out.includes('/_sdk/favicon.png') &&
+          out.includes('"?embed=dsh&lang=zh"') &&
+          !out.includes('window.location.search') &&
+          out.includes('"id":"p1"') &&
+          !out.includes('</script><script>x')
         )
       }
     ]

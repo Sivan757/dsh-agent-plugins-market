@@ -26,8 +26,10 @@ export type McpServerOverride = {
   toolCallTimeoutMs?: number
   /** Startup timeout in milliseconds; absent inherits the suite's value or the bridge default. */
   startupTimeoutMs?: number
-  /** Tool names the user turned off; the suite's own deny list stays in force beside them. */
+  /** Tools the user turned off; the suite's own deny list stays in force beside them. */
   disabledTools?: string[]
+  /** Prompt tool-loading mode (`on-demand` exposes only the host `load_tools` catalog until loaded). */
+  toolLoading?: 'eager' | 'on-demand'
 }
 
 /** Timeout fields a policy save can set (`number`) or clear back to inheritance (`null`). */

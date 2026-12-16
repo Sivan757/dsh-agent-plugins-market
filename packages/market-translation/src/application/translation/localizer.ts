@@ -45,8 +45,8 @@ interface TranslationJob {
 export interface LocalizerOptions {
   /** The plugin's own storage root; the cache file lives directly inside it. */
   dataRoot: string
-  /** The ordered provider chain; empty means translation is a no-op. */
-  providers: readonly TranslationProvider[]
+  /** The ordered provider chain (or live reader); empty means translation is a no-op. */
+  providers: readonly TranslationProvider[] | (() => readonly TranslationProvider[])
   /**
    * Stable identity of the current chain, folded into every cache key.
    *
@@ -170,7 +170,7 @@ export function needsTranslation(text: string | undefined, target = 'zh'): text 
  */
 export class TranslationLocalizer {
   private readonly dataRoot: string
-  private readonly providers: readonly TranslationProvider[]
+  private readonly providersSource: readonly TranslationProvider[] | (() => readonly TranslationProvider[])
   private readonly providerIdentity: () => string
   private readonly now: () => number
   private entries: Record<string, TranslationRecord> = {}
@@ -223,7 +223,7 @@ export class TranslationLocalizer {
 
   constructor(options: LocalizerOptions) {
     this.dataRoot = options.dataRoot
-    this.providers = options.providers
+    this.providersSource = options.providers
     this.providerIdentity = options.providerIdentity
     this.enabled = options.enabled ?? (() => true)
     this.now = options.now ?? Date.now
@@ -294,6 +294,10 @@ export class TranslationLocalizer {
    */
   onEnabledChanged(): void {
     this.syncEnabled()
+  }
+
+  private currentProviders(): readonly TranslationProvider[] {
+    return typeof this.providersSource === 'function' ? this.providersSource() : this.providersSource
   }
 
   private syncEnabled(): boolean {
@@ -375,7 +379,7 @@ export class TranslationLocalizer {
     }
     // Availability is checked after the cache: a warm cache must still serve
     // when every provider is down, or the panel would fall back to authored text.
-    if (!this.providers.some(provider => provider.available())) return { text, pending: false }
+    if (!this.currentProviders().some(provider => provider.available())) return { text, pending: false }
     if (!needsTranslation(text, target)) return { text, pending: false }
     return { text, pending: this.enqueue({ key, unit, target, textId }) }
   }
@@ -574,7 +578,7 @@ export class TranslationLocalizer {
     try {
       const target = batch[0]?.target ?? ''
       const result = await runChain(
-        this.providers,
+        this.currentProviders(),
         batch.map(job => job.unit.text),
         target,
         controller.signal,

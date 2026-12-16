@@ -7,6 +7,7 @@ import type { SourceRef, SuiteSurfaceKey } from '../model/types.js'
 import type { McpServerOverride, McpSuiteOverrides } from '../contracts/mcp-overrides.js'
 import type { ServerConfigPayload } from '../contracts/market.js'
 import type { EnterprisePolicyBindInput, EnterprisePolicyOverview } from '../contracts/policy.js'
+import type { McpAuthorizeResult } from '../contracts/market.js'
 import type { LspServerTable, McpBackendInfo, SourceInput, SourcePatch } from './ports.js'
 
 /** Read-only market operations required by HTTP routes. */
@@ -45,9 +46,6 @@ export interface MarketQueries {
 /** Mutating market operations required by HTTP routes. */
 export interface MarketMutations {
   saveServerConfig(kind: 'mcp' | 'lsp', id: string, config: unknown, policy?: unknown): Promise<void>
-  addMcpServer(name: string, server: unknown, policy?: unknown): Promise<void>
-  /** Remove one user-owned MCP server declaration; a suite-owned server is refused. */
-  removeMcpServer(suiteKey: string, serverKey: string): Promise<void>
   addLspServer(name: string, config: unknown): Promise<void>
   addSource(input: SourceInput): Promise<SourceRef>
   updateSource(sourceId: string, patch: SourcePatch): Promise<void>
@@ -78,13 +76,17 @@ export interface MarketMutations {
   migrateLegacyLspSeam(profile: string): Promise<LspLegacySeamMigration>
   /** Re-run the MCP reconcile pass: retries failed mounts and clears residual tools. */
   retryMounts(): Promise<void>
+  /** Restart one named MCP server through host `mcpManager` or remount fallback. */
+  restartMcpServer(serverName: string): Promise<void>
+  /** Probe one named MCP server through host `mcpManager` without disturbing its live connection. */
+  probeMcpServer(serverName: string): Promise<Record<string, unknown>>
   /**
    * Rebuild one language-server mount, or every live one when no id is given:
    * the manual LSP recovery path, and the only way to replace a provider whose
    * process died in place.
    */
   restartLspServers(id?: string): Promise<void>
-  reauthorizeMcpServer(serverName: string): Promise<void>
+  reauthorizeMcpServer(serverName: string): Promise<McpAuthorizeResult>
   mcpReauthorizeAvailable(): boolean
   /** The active MCP backend, host-client probe, and download region. */
   mcpBackendInfo(): Promise<McpBackendInfo>
@@ -102,6 +104,8 @@ export interface MarketMutations {
   policyUnbind(): Promise<EnterprisePolicyOverview>
   /** Force immediate policy sync and reconciliation. */
   policySync(): Promise<EnterprisePolicyOverview>
+  /** Approve a pending non-OS high-risk policy fingerprint and reconcile. */
+  policyApprove(fingerprint: string): Promise<EnterprisePolicyOverview>
 }
 
 /** Complete application surface required by the HTTP routes. */

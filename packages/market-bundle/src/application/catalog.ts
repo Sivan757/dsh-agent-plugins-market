@@ -13,6 +13,7 @@ import { qualifiedSuiteId } from '../../../market-catalog/src/index.js'
 
 import type { LspLegacySeamMigration, LspStatusPayload } from '../../../market-contracts/src/contracts/lsp-status.js'
 import type {
+  McpAuthorizeResult,
   MenuRowFaceWire,
   OverviewPayload,
   ServerConfigPayload,
@@ -32,9 +33,7 @@ import {
   type EnterprisePolicySource,
   type PolicyEvaluator
 } from '../../../market-contracts/src/contracts/policy.js'
-import type { McpBackend } from '../../../market-contracts/src/contracts/mcp.js'
-import { loadUserMcpSuite } from '../../../market-mcp/src/index.js'
-import type { McpMountDiagnostic } from '../../../market-contracts/src/contracts/mcp.js'
+import type { McpBackend, McpMountDiagnostic } from '../../../market-contracts/src/contracts/mcp.js'
 import { type McpServerOverride, type McpSuiteOverrides } from '../../../market-mcp/src/index.js'
 import { loadUserHooksSuite } from '../../../market-runtime/src/index.js'
 import { applyLspOverrides } from '../../../market-lsp/src/index.js'
@@ -66,6 +65,7 @@ export interface CatalogPolicyController {
   bind(input: EnterprisePolicyBindInput): Promise<EnterprisePolicyOverview>
   unbind(): Promise<EnterprisePolicyOverview>
   sync(): Promise<EnterprisePolicyOverview>
+  approve(fingerprint: string): Promise<EnterprisePolicyOverview>
 }
 
 export class Catalog implements MarketService {
@@ -307,13 +307,8 @@ export class Catalog implements MarketService {
   /** Runtime discovery scans only sources containing an enabled install. No acquisition or network access. */
   async enabledUserSuites(): Promise<Suite[]> {
     const suites = (await this.snapshots.readInstalledCatalog(true)).enabledSuites
-    // The user's own Agent layout declarations ride the same mount registries
-    // as an installed suite: each direct suite joins the list only when it
-    // declares the content its surface count reports, so an absent or empty
-    // file costs no mount pass.
-    const mcp = await loadUserMcpSuite(this.context.agentsRoot)
     const hooks = await loadUserHooksSuite(this.context.agentsRoot)
-    const direct = [...(Object.keys(mcp.mcp.servers).length === 0 ? [] : [mcp]), ...(hooks.surfaces.hooks === 0 ? [] : [hooks])]
+    const direct = hooks.surfaces.hooks === 0 ? [] : [hooks]
     return applyLspOverrides(this.context.dataRoot, direct.length === 0 ? suites : [...suites, ...direct])
   }
 
@@ -426,7 +421,8 @@ export class Catalog implements MarketService {
     // identity, so a deployment with no provider has nothing cached to serve.
     // Skipping it also skips the panel reads behind the rows, which walk every
     // suite's resources.
-    if ((this.ports.translationProviders ?? []).length === 0) return []
+    const providers = typeof this.ports.translationProviders === 'function' ? this.ports.translationProviders() : (this.ports.translationProviders ?? [])
+    if (providers.length === 0) return []
     // The switch mirrors the client's: while it is off the `/` menu is not
     // wrapped at all and renders the host's own rows, so walking the panels for
     // faces nothing would display only spends the reads. The panels themselves
@@ -468,7 +464,9 @@ export class Catalog implements MarketService {
     const ev = this.policyEvaluator()
     if (!ev.allowsNewUserSource(input.url)) {
       throw new Error(
-        ev.allowUserSources ? 'Blocked by enterprise policy: source URL is outside allowedSourceUrlPrefixes.' : 'Blocked by enterprise policy: user-added sources are disabled.'
+        ev.allowUserSources
+          ? 'Blocked by enterprise policy: source URL is not permitted by enterprise marketplace policy.'
+          : 'Blocked by enterprise policy: user-added sources are disabled.'
       )
     }
     const isArchive = input.kind === 'archive' || (input.kind === undefined && isArchiveUrl(input.url))
@@ -484,6 +482,14 @@ export class Catalog implements MarketService {
     if (!ev.allowUserSources) {
       throw new Error('Blocked by enterprise policy: user-added sources are disabled.')
     }
+    const unmanaged = await this.sourceStore.unmanaged()
+    const candidate = unmanaged.find(entry => entry.id === id)
+    if (candidate?.url !== undefined && !ev.allowsNewUserSource(candidate.url)) {
+      throw new Error('Blocked by enterprise policy: source URL is not permitted by enterprise marketplace policy.')
+    }
+    if (candidate?.url === undefined && ev.policy?.governance.strictKnownMarketplaces !== undefined && ev.policy.governance.strictKnownMarketplaces.length === 0) {
+      throw new Error('Blocked by enterprise policy: strictKnownMarketplaces blocks user sources.')
+    }
     return this.sourceStore.adopt(id)
   }
 
@@ -497,6 +503,9 @@ export class Catalog implements MarketService {
     const ev = this.policyEvaluator()
     if (ev.isLockedSource(sourceId)) {
       throw new Error(`Source "${sourceId}" is locked by enterprise policy and cannot be modified.`)
+    }
+    if (ev.autoUpdateLockFor(sourceId) === false && (patch.branch !== undefined || patch.pinCommit !== undefined)) {
+      throw new Error(`Blocked by enterprise policy: sync configuration for source "${sourceId}" is locked (autoUpdate=false).`)
     }
     if (patch.url !== undefined && !ev.allowsNewUserSource(patch.url)) {
       throw new Error('Blocked by enterprise policy: source URL is not permitted.')
@@ -515,7 +524,23 @@ export class Catalog implements MarketService {
 
   /** Refresh one source checkout, or every source when sourceId is omitted. */
   async refreshSource(sourceId?: string): Promise<void> {
-    await this.sourceStore.refresh(sourceId)
+    const ev = this.policyEvaluator()
+    if (sourceId !== undefined) {
+      if (ev.autoUpdateLockFor(sourceId) === false) {
+        throw new Error(`Blocked by enterprise policy: auto-update is disabled for source "${sourceId}".`)
+      }
+      await this.sourceStore.refresh(sourceId)
+      return
+    }
+    const hasBlocked = this.sources.some(source => ev.autoUpdateLockFor(source.id) === false)
+    if (!hasBlocked) {
+      await this.sourceStore.refresh(undefined)
+    } else {
+      for (const source of this.sources) {
+        if (ev.autoUpdateLockFor(source.id) === false) continue
+        await this.sourceStore.refresh(source.id)
+      }
+    }
     // No warm-up here: a refresh runs from the background updater too, and
     // translating then would make the layer eager again. The next panel read
     // discovers the new text and queues it.
@@ -597,6 +622,11 @@ export class Catalog implements MarketService {
     return this.policyController.sync()
   }
 
+  async policyApprove(fingerprint: string): Promise<EnterprisePolicyOverview> {
+    if (this.policyController === undefined) throw new Error('enterprise policy controller is unavailable')
+    return this.policyController.approve(fingerprint)
+  }
+
   // ---- MCP ----
 
   /** Build the flat MCP service inventory for the status surface. */
@@ -604,27 +634,12 @@ export class Catalog implements MarketService {
     return this.mcp.status(installedOnly)
   }
 
-  /** Validate and persist a user-owned MCP service with optional policy before reconciling its mount. */
-  async addMcpServer(name: string, server: unknown, policy?: unknown): Promise<void> {
-    await this.mcp.addServer(name, server, policy)
-  }
-
   /**
-   * Remove one user-owned MCP service, its override record, and its OAuth
-   * grant. A server a suite declares is refused: that declaration is
-   * source-owned, so disabling it is the supported operation.
-   */
-  async removeMcpServer(suiteKey: string, serverKey: string): Promise<void> {
-    await this.mcp.removeServer(suiteKey, serverKey)
-  }
-
-  /**
-   * Read a service without credential literals, or an unsaved template when
-   * `create` is true. The two transports have separate owners, so this facade
-   * only routes the request to the module that owns the declaration.
+   * Read a service without credential literals, or an unsaved LSP template when
+   * `create` is true.
    */
   async serverConfig(kind: 'mcp' | 'lsp', id: string, create = false): Promise<ServerConfigPayload> {
-    return kind === 'mcp' ? this.mcp.serverConfig(id, create) : this.lsp.serverConfig(id, create)
+    return kind === 'mcp' ? this.mcp.serverConfig(id) : this.lsp.serverConfig(id, create)
   }
 
   /**
@@ -671,6 +686,16 @@ export class Catalog implements MarketService {
     await this.mcp.retryMounts()
   }
 
+  /** Restart one named server in the host `mcpManager`, or rebuild its plugin mount. */
+  async restartMcpServer(serverName: string): Promise<void> {
+    await this.mcp.restartServer(serverName)
+  }
+
+  /** Probe one named server via host `mcpManager` without disturbing its live connection. */
+  async probeMcpServer(serverName: string): Promise<Record<string, unknown>> {
+    return this.mcp.probeServer(serverName)
+  }
+
   /** Rebuild one LSP mount (or every live one) without changing any catalog state. */
   async restartLspServers(id?: string): Promise<void> {
     await this.lsp.restart(id)
@@ -689,13 +714,9 @@ export class Catalog implements MarketService {
     return this.mcp.backendInfo()
   }
 
-  /**
-   * Drop one MCP server's OAuth grant record so the next mount re-runs the
-   * browser authorization.
-   * @throws when the credentials service is not mounted.
-   */
-  async reauthorizeMcpServer(serverName: string): Promise<void> {
-    await this.mcp.reauthorize(serverName)
+  /** Drop one MCP server's OAuth grant and start host-managed browser authorization. */
+  async reauthorizeMcpServer(serverName: string): Promise<McpAuthorizeResult> {
+    return this.mcp.reauthorize(serverName)
   }
 
   /** Whether the re-authorize action can run in this composition. */

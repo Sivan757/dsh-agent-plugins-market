@@ -18,15 +18,15 @@
  * @module runtime/feedback-tool
  */
 
-import { execFile } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import type { Context } from '@deepseek-ai/cordis'
+import { scrubbedParentEnv } from '@deepseek-ai/dsh-subprocess'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import type { GenericCallView } from '@deepseek-ai/dsh-tools'
-import { platformBrowserOpener } from '../../../market-mcp/src/index.js'
 import { toolsServiceOf } from '../../../market-runtime/src/index.js'
 import { renderDiagnosticsSection, writeDiagnosticBundle, type DiagnosticSnapshot } from './diagnostics.js'
 
@@ -169,7 +169,23 @@ export async function submitFeedback(dataRoot: string, report: FeedbackReport, n
 
 /** Open one URL in the platform browser; a failure is the caller's to report. */
 async function openInBrowser(url: string): Promise<void> {
-  await platformBrowserOpener(new URL(url), 'feedback', () => {})
+  const command = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'cmd' : 'xdg-open'
+  const args = process.platform === 'win32' ? ['/c', 'start', '', url] : [url]
+  await new Promise<void>((resolve, reject) => {
+    const child = spawn(command, args, { env: scrubbedParentEnv(), stdio: 'ignore', windowsHide: process.platform === 'win32' })
+    let settled = false
+    const settle = (err?: Error) => {
+      if (settled) return
+      settled = true
+      if (err) reject(err)
+      else resolve()
+    }
+    child.on('error', settle)
+    child.on('exit', code => {
+      if (code === 0) settle()
+      else settle(new Error(`browser opener exited with code ${code ?? 'unknown'}`))
+    })
+  })
 }
 
 /**

@@ -15,7 +15,7 @@ import type { Suite } from '../../../../market-contracts/src/model/types.js'
 import { lspCallOutcome } from './lsp-call-observation.js'
 import { CommandMountRegistry, type CommandMountDiagnostic } from '../surfaces/commands-mounts.js'
 import type { MenuRowRegistration } from '../host/menu-row-identities.js'
-import { HooksMountRegistry, type HooksMountDiagnostic } from '../surfaces/hooks-mounts.js'
+import { HooksMountRegistry, isDirectCustomizationSuite, type HooksMountDiagnostic } from '../surfaces/hooks-mounts.js'
 import { projectExtensionSuites, type ExtensionSuiteCandidate } from '../../application/extension-suite-selection.js'
 import { captureExtensionSelection } from '../../../../market-contracts/src/contracts/extension-presets.js'
 import { bindHostLocale, type HostTranslate } from '../host/host-locale.js'
@@ -129,9 +129,9 @@ export class RuntimeReconciler {
     }
   }
 
-  /** Transfer commands and hooks to per-agent registries; call before the first reconcile. */
-  setAgentScopedContributors(): void {
-    this.agentScopedContributors = true
+  /** Transfer commands and hooks to per-agent registries (or restore global ownership when disabled). */
+  setAgentScopedContributors(enabled = true): void {
+    this.agentScopedContributors = enabled
   }
 
   /** Exact live MCP definitions and their owning extension resources. */
@@ -493,6 +493,7 @@ export class RuntimeReconciler {
       const rows = new Map<string, Suite>()
       for (const base of global) {
         if (!base.activeSurfaces[face]) continue
+        if (face === 'mcp' && policy?.blocksDirectCustomization('mcp') && isDirectCustomizationSuite(base)) continue
         if (face === 'lsp' && policy?.blockedReason(base.sourceId, base.id) !== undefined) continue
         if (this.authority === undefined || base.dimension !== 'user') {
           rows.set(suiteKey(base), structuredClone(base))
@@ -512,6 +513,7 @@ export class RuntimeReconciler {
       }
       for (const demand of projected) {
         if (!demand.activeSurfaces[face]) continue
+        if (face === 'mcp' && policy?.blocksDirectCustomization('mcp') && isDirectCustomizationSuite(demand)) continue
         if (face === 'lsp' && policy?.blockedReason(demand.sourceId, demand.id) !== undefined) continue
         const key = suiteKey(demand)
         const base = rows.get(key)

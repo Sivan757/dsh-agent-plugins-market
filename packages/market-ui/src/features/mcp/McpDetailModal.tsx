@@ -12,12 +12,13 @@ import { clientErrorMessage } from '../../ui/error-message.js'
 import { TOOL_PAGE_SIZE, toolParameterRows } from './detail-helpers.js'
 import { KvGrid, kvCell } from '../../ui/DetailRows.js'
 import { displayText } from '../../ui/translated-text.js'
+import { useAssistantEnabled } from '../../ui/capabilities.js'
 import { useTranslationEnabled } from '../../ui/translation-enabled.js'
 import { hintProps, hoverHint } from '../../ui/hover-hint.js'
 import { mcpCardState, mcpConnectionNote, mcpDisplayName, mcpDotState, mcpStateLabel, mcpTagTone } from './state-helpers.js'
 import { mcpToolRows } from './mcp-status-view-model.js'
 import { copyText, diagnosticsText } from '../../ui/diagnostics.js'
-import { setMcpServerTool } from '../../api.js'
+import { setMcpServerTool, setMcpServerToolLoading } from '../../api.js'
 import css from './mcp-status.module.css'
 import panelCss from '../../ui/panel.module.css'
 
@@ -25,38 +26,31 @@ export function McpDetailModal({
   entry,
   now = Date.now(),
   t,
-  backend,
   showOriginal = false,
   readOnly = false,
   onClose,
   onRetry,
   onReauthorize,
-  onRefresh,
-  onDelete
+  onProbe,
+  onRefresh
 }: {
   entry: McpStatusEntry
   /** The panel's clock, so a retry countdown reads the same here as on the card. */
   now?: number
   t: Translate
-  /** The mount backend; `host` cannot enforce tool filters. */
-  backend: 'builtin' | 'host'
   /** The panel's text view, and the switch that drives it. */
   showOriginal?: boolean
   /** Prevent global tool-filter and authentication changes in preset details. */
   readOnly?: boolean
   onClose: () => void
   onRetry: (entryId: string) => Promise<McpStatusEntry>
-  onReauthorize: (id: string, serverName: string) => Promise<McpStatusEntry>
+  onReauthorize: (id: string, serverName: string) => Promise<{ entry: McpStatusEntry; authorizationUrl?: string }>
+  onProbe?: (serverName: string) => Promise<Record<string, unknown>>
   onRefresh: (id: string) => Promise<McpStatusEntry>
-  /**
-   * Removes this service's declaration. Offered only for a row the panel owns,
-   * and only here: the card's click opens this dialog, and the one irreversible
-   * action waits one step inside it behind the shared confirmation.
-   */
-  onDelete?: () => void
 }): ReactNode {
   const [pending, setPending] = useState(false)
   const [confirmAuth, setConfirmAuth] = useState(false)
+  const [authUrlOverride, setAuthUrlOverride] = useState<string | undefined>()
   const [feedback, setFeedback] = useState<{ error: boolean; text: string }>()
   const [toolBusy, setToolBusy] = useState(false)
   const [toolsExpanded, setToolsExpanded] = useState(false)
@@ -65,6 +59,7 @@ export function McpDetailModal({
   // The dialog renders the panel's view and flips that same state, so the two
   // switches are one control seen from two places rather than two states.
   const translationEnabled = useTranslationEnabled()
+  const assistantEnabled = useAssistantEnabled()
   const view = { original: !translationEnabled || showOriginal === true }
   const actions = mcpDetailActions(entry)
   const guidance = failureGuidanceKey({ code: entry.code, reason: entry.reason, causes: entry.causes })
@@ -79,10 +74,11 @@ export function McpDetailModal({
   // plugin's to edit, probe, and pick tools for.
   const editableServer = entry.suiteId !== undefined && entry.serverKey !== undefined && entry.state !== 'foreign'
   const toolsEditable = editableServer && !readOnly
+  const currentToolLoading: 'eager' | 'on-demand' = entry.toolLoading ?? 'on-demand'
   const toggleTool = (tool: string, enabled: boolean): void => {
     const suiteId = entry.suiteId
     const serverKey = entry.serverKey
-    if (!toolsEditable || backend === 'host' || suiteId === undefined || serverKey === undefined) return
+    if (!toolsEditable || suiteId === undefined || serverKey === undefined) return
     setToolBusy(true)
     setFeedback(undefined)
     void setMcpServerTool(suiteId, serverKey, tool, enabled)
@@ -90,13 +86,50 @@ export function McpDetailModal({
       .catch(reason => setFeedback({ error: true, text: clientErrorMessage(t, reason) }))
       .finally(() => setToolBusy(false))
   }
+  const toggleToolLoading = (next: 'eager' | 'on-demand'): void => {
+    const suiteId = entry.suiteId
+    const serverKey = entry.serverKey
+    if (!toolsEditable || suiteId === undefined || serverKey === undefined) return
+    setToolBusy(true)
+    setFeedback(undefined)
+    void setMcpServerToolLoading(suiteId, serverKey, next)
+      .then(() => onRefresh(entry.id))
+      .catch(reason => setFeedback({ error: true, text: clientErrorMessage(t, reason) }))
+      .finally(() => setToolBusy(false))
+  }
+  const probe = async (): Promise<void> => {
+    if (readOnly || onProbe === undefined) return
+    setPending(true)
+    setFeedback(undefined)
+    try {
+      const result = await onProbe(entry.name)
+      const ok = result['ok'] !== false
+      const errorText = typeof result['error'] === 'string' ? result['error'] : t('mcpStillUnavailable')
+      setFeedback({ error: !ok, text: ok ? t('mcpProbeOk') : errorText })
+    } catch (reason) {
+      setFeedback({ error: true, text: t('actionFail') + ': ' + clientErrorMessage(t, reason) })
+    } finally {
+      setPending(false)
+    }
+  }
   const run = async (authorize: boolean): Promise<void> => {
     if (readOnly) return
     setConfirmAuth(false)
     setPending(true)
     setFeedback(undefined)
     try {
-      const current = authorize ? await onReauthorize(entry.id, entry.name) : await onRetry(entry.id)
+      if (authorize) {
+        const result = await onReauthorize(entry.id, entry.name)
+        if (result.authorizationUrl !== undefined) {
+          setAuthUrlOverride(result.authorizationUrl)
+          setFeedback({ error: false, text: t('mcpAuthOpened') })
+          return
+        }
+        const connected = result.entry.state === 'connected'
+        setFeedback({ error: !connected, text: connected ? t('mcpRetrySuccess') : t('mcpStillUnavailable') })
+        return
+      }
+      const current = await onRetry(entry.id)
       const connected = current.state === 'connected'
       // The reason itself is reported by the band, from the row the operation
       // just refreshed, so this echo only says what the operation did.
@@ -160,42 +193,44 @@ export function McpDetailModal({
       )
     )
   }
+  if (!readOnly && onProbe !== undefined && (entry.kind === 'plugin' || entry.hostManaged === true)) {
+    secondary.push(
+      h(
+        Button,
+        {
+          key: 'probe',
+          variant: 'ghost',
+          disabled: pending,
+          onClick: () => {
+            void probe()
+          }
+        },
+        t('mcpProbe')
+      )
+    )
+  }
   if (!readOnly && actions.reauthorize) {
     secondary.push(
       h(
         Button,
         {
           key: 'reauthorize',
-          variant: 'ghost',
+          variant: entry.authorizationPending ? 'primary' : 'ghost',
           disabled: pending,
           title: t('mcpReauthExplain'),
           onClick: () => {
+            if (entry.authorizationPending) {
+              void run(true)
+              return
+            }
             setConfirmAuth(true)
             setFeedback(undefined)
           }
         },
-        t('mcpReauthorize')
+        entry.authorizationPending ? t('mcpAuthorize') : t('mcpReauthorize')
       )
     )
   }
-  const deleteAction: ReactNode =
-    !readOnly && onDelete !== undefined
-      ? h(
-          Button,
-          {
-            key: 'delete',
-            variant: 'ghost',
-            title: t('mcpDeleteDesc'),
-            'aria-label': t('mcpDelete'),
-            onClick: () => {
-              // The panel owns the confirmation and the re-read; the dialog only
-              // asks, so both entry points share one destructive flow.
-              onDelete()
-            }
-          },
-          t('mcpDelete')
-        )
-      : null
   /** One closing path for the header's close control and the footer's button. */
   const close = (): void => {
     if (!pending) onClose()
@@ -203,12 +238,13 @@ export function McpDetailModal({
   // The live phase sentence, when a supervisor reports a lost connection: it
   // carries the attempt the user is waiting on and the last error.
   const connectionNote = mcpConnectionNote(t, entry, now)
+  const liveAuthUrl = authUrlOverride ?? entry.authorizationUrl
   return h(DetailModal, {
     open: true,
     onClose: close,
     title: mcpDisplayName(entry),
     closeLabel: t('mcpClose'),
-    actions: [deleteAction, ...secondary, h(Button, { key: 'close', variant: 'outline', onClick: close }, t('mcpClose'))],
+    actions: [...secondary, h(Button, { key: 'close', variant: 'outline', onClick: close }, t('mcpClose'))],
     children: h(
       'div',
       null,
@@ -220,8 +256,9 @@ export function McpDetailModal({
           Fragment,
           null,
           h(Tag, { tone: mcpTagTone(entry.state) }, mcpStateLabel(t, entry.state)),
-          h(Tag, null, entry.kind === 'plugin' ? t('mcpPlugin') : t('mcpDirect')),
+          h(Tag, null, entry.kind === 'plugin' ? t('mcpPlugin') : entry.hostManaged ? t('mcpHostManaged') : t('mcpDirect')),
           h(Tag, { tone: 'quiet' }, entry.transport),
+          entry.toolLoading === undefined ? null : h(Tag, { tone: 'quiet' }, t(entry.toolLoading === 'on-demand' ? 'mcpOnDemand' : 'mcpEager')),
           // A server that declares no `auth` block still runs the OAuth flow
           // when it answers 401, and the redacted configuration cannot show
           // that, so the note rides on the status band.
@@ -237,7 +274,7 @@ export function McpDetailModal({
       }),
       // A failed or degraded connection has something to explain; a mounted one does not, and
       // a read-only surface keeps the explanation available because reading is all it does.
-      entry.state === 'failed' || entry.state === 'degraded'
+      assistantEnabled && (entry.state === 'failed' || entry.state === 'degraded')
         ? h(
             'div',
             { className: panelCss.block },
@@ -282,14 +319,17 @@ export function McpDetailModal({
             )
           )
         : null,
+      liveAuthUrl === undefined
+        ? null
+        : h('p', { className: panelCss.detailProse }, h('a', { href: liveAuthUrl, target: '_blank', rel: 'noopener noreferrer' }, t('mcpAuthOpenLink'))),
       h(
         'div',
         { className: panelCss.block },
         h('h4', { className: panelCss.blockHead }, t('overviewSection')),
         h(KvGrid, {
           cells: [
-            kvCell(t('sourceLabel'), entry.kind === 'plugin' ? (entry.suiteId ?? entry.source ?? '—') : t('mcpDirect'), true),
-            kvCell(t('detailTypeLabel'), entry.kind === 'plugin' ? t('panelSourcePlugin') : t('panelSourceUser')),
+            kvCell(t('sourceLabel'), entry.kind === 'plugin' ? (entry.suiteId ?? entry.source ?? '—') : entry.hostManaged ? t('mcpHostManaged') : t('mcpDirect'), true),
+            kvCell(t('detailTypeLabel'), entry.kind === 'plugin' ? t('panelSourcePlugin') : entry.hostManaged ? t('mcpHostManaged') : t('panelSourceUser')),
             kvCell(t('detailTransport'), entry.transport, true),
             // How long the last attempt took: the one number that separates a slow
             // handshake from a configuration error when the reason alone is ambiguous.
@@ -307,7 +347,20 @@ export function McpDetailModal({
       entry.proxyMismatch === undefined
         ? null
         : h('p', { className: panelCss.detailProse, 'data-proxy-mismatch': '' }, t('mcpProxyMismatch', { proxy: entry.proxyMismatch.proxy, host: entry.proxyMismatch.host })),
-      entry.kind === 'direct' && !entry.managed ? h('p', { className: panelCss.detailProse }, t('mcpDirectBoundary')) : null,
+      entry.kind === 'direct' && !entry.managed && !entry.hostManaged ? h('p', { className: panelCss.detailProse }, t('mcpDirectBoundary')) : null,
+      toolsEditable
+        ? h(
+            'label',
+            { className: css.toolIdentity },
+            h('input', {
+              type: 'checkbox',
+              checked: currentToolLoading === 'on-demand',
+              disabled: toolBusy,
+              onChange: (event: { target: HTMLInputElement }) => toggleToolLoading(event.target.checked ? 'on-demand' : 'eager')
+            }),
+            h('span', null, `${t('mcpToolLoadingLabel')} — ${t('mcpToolLoadingHint')}`)
+          )
+        : null,
       h(
         'div',
         { className: panelCss.block },
@@ -331,7 +384,6 @@ export function McpDetailModal({
               )
             : null
         ),
-        toolsEditable && backend === 'host' ? h('p', { className: css.blockSub }, t('mcpHostToolsUnsupported')) : null,
         tools.length === 0
           ? h(
               'p',
@@ -362,7 +414,7 @@ export function McpDetailModal({
                         ? h('input', {
                             type: 'checkbox',
                             checked: tool.allowed,
-                            disabled: toolBusy || tool.suiteLimited || backend === 'host',
+                            disabled: toolBusy || tool.suiteLimited,
                             'aria-label': `${t('mcpAllowTool')} ${tool.name}`,
                             onChange: (event: { target: HTMLInputElement }) => toggleTool(tool.name, event.target.checked)
                           })

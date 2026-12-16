@@ -14,7 +14,7 @@ import type { MenuRowSource } from '../contracts/market.js'
 export type { McpBackendInfo } from '../contracts/market.js'
 import type { DownloadRegionSetting } from '../contracts/settings.js'
 import type { McpBackend } from '../contracts/mcp.js'
-import type { McpConnectionObservation, McpDemandedMount } from '../contracts/mcp-status.js'
+import type { HostMcpServerSnapshot, McpConnectionObservation, McpDemandedMount } from '../contracts/mcp-status.js'
 import type { LspMountDiagnostic } from '../contracts/lsp.js'
 import type { LspCallObservation } from '../contracts/lsp-status.js'
 import type { DocumentTranslation, TranslationFields, TranslationProvider, TranslationSurfaceKind } from '../contracts/translation.js'
@@ -174,10 +174,17 @@ export interface CatalogPorts {
    *
    * A server that connected once and then dropped keeps its tools registered
    * while the supervisor retries, so the tool snapshot alone cannot tell a
-   * healthy row from a dead one. Optional: a composition with no bridge leaves
-   * every row without a connection phase, which is exactly the old reading.
+   * healthy row from a dead one.
    */
   mcpConnections?: (() => readonly McpConnectionObservation[]) | undefined
+  /** Live entries read from the host `ctx.mcpManager` fleet (configured + plugin-registered). */
+  mcpHostServers?: (() => readonly HostMcpServerSnapshot[]) | undefined
+  /** Restart one named server in the host `ctx.mcpManager` fleet. */
+  mcpHostRestart?: ((serverName: string) => Promise<void>) | undefined
+  /** Probe one named server in the host `ctx.mcpManager` fleet without disturbing its live connection. */
+  mcpHostProbe?: ((serverName: string) => Promise<Record<string, unknown>>) | undefined
+  /** Start explicit OAuth authorization for one named server in `ctx.mcpManager` (optionally signing out first). */
+  mcpHostAuthorize?: ((serverName: string, reset?: boolean) => Promise<{ authorizationUrl?: string; phase?: string; lastError?: string }>) | undefined
   /** Latest LSP mount diagnostics. */
   lspStatusSource: LspMountStatusSource
   /**
@@ -203,7 +210,7 @@ export interface CatalogPorts {
    * this deployment translates nothing and every surface renders the upstream
    * text as authored.
    */
-  translationProviders?: readonly TranslationProvider[] | undefined
+  translationProviders?: readonly TranslationProvider[] | (() => readonly TranslationProvider[]) | undefined
   /**
    * Whether translation is switched on, read per call.
    *
@@ -238,7 +245,7 @@ export const defaultCatalogPorts: CatalogPorts = {
   mcpConnections: () => [],
   lspStatusSource: { diagnosticsSnapshot: () => new Map(), hasLiveMounts: () => false },
   lspRestart: () => {},
-  mcpBackend: async () => 'builtin',
+  mcpBackend: async () => 'host',
   localePreference: () => 'zh',
   menuRowIdentities: async () => [],
   translationProviders: [],

@@ -7,7 +7,7 @@
  * document editor lay their fields out identically.
  */
 import { createElement as h, useEffect, useState, type ReactNode } from 'react'
-import { Button, IconPlusOutlineMedium, IconShieldOutlineMedium, IconTrashOutlineMedium, SegmentedControl } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconPlusOutlineMedium, IconShieldOutlineMedium, IconTrashOutlineMedium, SegmentedControl } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ServerPolicyPayload, ServerTimeoutPolicy } from '../../../market-contracts/src/contracts/market.js'
 import type { CredentialApi } from '../credentials.js'
 import type { Translate } from '../i18n.js'
@@ -18,7 +18,6 @@ import {
   composeServerDocument,
   parseServerConfig,
   parseServerDocument,
-  readDraftServerDocument,
   rowsFromPastedText,
   serverFormCompatible,
   ServerFormError,
@@ -37,7 +36,6 @@ const SERVER_FORM_MESSAGE: Record<ServerFormErrorCode, Parameters<Translate>[0]>
   'not-object': 'serverFormNotObject',
   'service-key': 'serverFormServiceKey',
   'policy-key': 'serverFormPolicyKey',
-  'single-service': 'serverFormSingleService',
   'service-object': 'serverFormServiceObject'
 }
 
@@ -60,15 +58,8 @@ export function ServerConfigEditor(props: {
   /** The timeouts as editable text, owned by the calling dialog; absent hides the advanced section. */
   policyDraft?: ServerPolicyDraft
   onPolicyDraftChange?: (draft: ServerPolicyDraft) => void
-  /** The MCP mount backend; `host` cannot enforce a startup timeout. */
-  backend?: 'builtin' | 'host'
   /** The declaration key this service carries; MCP documents are keyed by it. */
   serverKey?: string
-  /**
-   * Create mode: the document has no declared key yet, so a pasted keyed
-   * document supplies its own and a bare definition is read under `serverKey`.
-   */
-  create?: boolean
   /** Reasons the API rejected a save, keyed by the editor field they belong to. */
   fieldErrors?: Record<string, string>
   /**
@@ -86,9 +77,7 @@ export function ServerConfigEditor(props: {
   let parseError: string | undefined
   try {
     if (props.kind === 'mcp') {
-      // Creating a service reads the document it was given: the pasted key is
-      // the key of the service being created, and a bare definition carries none.
-      const document = props.create === true ? readDraftServerDocument(props.text, props.serverKey ?? '') : parseServerDocument(props.text, props.serverKey ?? '')
+      const document = parseServerDocument(props.text, props.serverKey ?? '')
       parsed = document.config
       policy = document.policy
     } else {
@@ -273,15 +262,6 @@ export function ServerConfigEditor(props: {
         resolution: props.policy!.startupTimeout,
         value: props.policyDraft!.startupTimeoutMs,
         disabled: props.disabled === true,
-        ...(props.backend === 'host' ? { blocked: props.t('mcpHostStartupUnsupported') } : {}),
-        // The input is fixed on this backend, so a value stored while the
-        // built-in client was active is offered a way out.
-        ...(props.backend === 'host' && props.policy!.startupTimeout.user !== null
-          ? {
-              clearLabel: props.t('mcpTimeoutClearLabel', { name: props.t('mcpStartupTimeout') }),
-              onClear: () => props.onPolicyDraftChange!({ ...props.policyDraft!, startupTimeoutMs: '' })
-            }
-          : {}),
         t: props.t,
         onChange: value => props.onPolicyDraftChange!({ ...props.policyDraft!, startupTimeoutMs: value })
       })
@@ -404,19 +384,7 @@ export function ServerConfigEditor(props: {
  * as its placeholder, a line naming where an inherited value comes from, and an
  * optional control that empties the field back to inheritance.
  */
-function TimeoutField(props: {
-  label: string
-  resolution: ServerTimeoutPolicy
-  value: string
-  disabled: boolean
-  /** Why the field cannot be used here; absent when it can. */
-  blocked?: string | undefined
-  /** Accessible name of the clear control; absent with `onClear`. */
-  clearLabel?: string | undefined
-  onClear?: (() => void) | undefined
-  t: Translate
-  onChange: (value: string) => void
-}): ReactNode {
+function TimeoutField(props: { label: string; resolution: ServerTimeoutPolicy; value: string; disabled: boolean; t: Translate; onChange: (value: string) => void }): ReactNode {
   const invalid = timeoutMsFromText(props.value) === undefined
   // An empty field inherits the placeholder's value silently; only a rejected
   // value and a value the user set themselves need a line of their own.
@@ -437,26 +405,11 @@ function TimeoutField(props: {
         value: props.value,
         placeholder: String(props.resolution.effective),
         'aria-label': props.label,
-        disabled: props.disabled || props.blocked !== undefined,
+        disabled: props.disabled,
         onChange: (event: { target: HTMLInputElement }) => props.onChange(event.target.value)
-      }),
-      props.onClear === undefined
-        ? null
-        : h(
-            Button,
-            {
-              variant: 'ghost',
-              size: 'sm',
-              type: 'button',
-              disabled: props.disabled,
-              ...(props.clearLabel === undefined ? {} : { 'aria-label': props.clearLabel }),
-              onClick: props.onClear
-            },
-            props.t('mcpTimeoutClear')
-          )
+      })
     ),
-    hint === undefined ? null : h('span', { className: invalid ? formCss.fieldError : formCss.hint }, hint),
-    props.blocked === undefined ? null : h('span', { className: formCss.hint }, props.blocked)
+    hint === undefined ? null : h('span', { className: invalid ? formCss.fieldError : formCss.hint }, hint)
   )
 }
 

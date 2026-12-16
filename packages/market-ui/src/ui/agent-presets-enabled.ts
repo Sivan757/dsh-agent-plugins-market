@@ -1,59 +1,17 @@
 /**
- * Read-only agent-preset-manager preference shared by the composer slot. The
- * host form owns persistence; this projection carries the resolved boolean —
- * the entry shows by default and a stored false hides it, and a flip shows or
- * hides the entry without a reload.
+ * Read-only agent-preset-manager capability projection shared by the composer slot.
+ * Driven directly from {@link marketCapabilities} so toggling `market-presets`
+ * shows or hides the entry live without a reload.
  * @module client/ui/agent-presets-enabled
  */
 import { useSyncExternalStore } from 'react'
-import { createSnapshotStore, type ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
-import { MARKET_SETTINGS_DEFAULTS, resolveMarketSettings } from '../../../market-contracts/src/contracts/settings.js'
+import { DEFAULT_MARKET_CAPABILITIES } from '../../../market-contracts/src/contracts/settings.js'
+import { marketCapabilities, subscribeCapability } from './capabilities.js'
 
-/** The host form's observable value; it is absent before the first answer. */
-export type AgentPresetsEnabledSource = ObservableSnapshot<{ value?: { agentPresetsEnabled?: boolean } | undefined }>
+const readPresets = (): boolean => marketCapabilities.getSnapshot().presets
+const subscribePresets = (listener: () => void): (() => void) => subscribeCapability('presets', listener)
 
-const state = createSnapshotStore(MARKET_SETTINGS_DEFAULTS.agentPresetsEnabled)
-let binding: object | undefined
-let unsubscribeSource: (() => void) | undefined
-
-/** Shared read and subscription API. Consumers cannot write the preference. */
-export const agentPresetsEnabled = {
-  getSnapshot: (): boolean => state.getSnapshot(),
-  subscribe: (listener: () => void): (() => void) => state.subscribe(listener)
-} satisfies ObservableSnapshot<boolean>
-
-/**
- * Follow the host form without adding persistence or polling. A form that has
- * not answered yet keeps the pre-answer default (on) rather than resolving
- * the absent section: only a defined value is resolved through the contract.
- * @param next - the host form for this plugin's settings namespace.
- * @returns an idempotent disposer; an older disposer cannot clear a newer binding.
- */
-export function bindAgentPresetsEnabled(next: AgentPresetsEnabledSource): () => void {
-  unsubscribeSource?.()
-  const current = {}
-  binding = current
-  const sync = (): void => {
-    if (binding !== current) return
-    const answered = next.getSnapshot().value
-    if (answered === undefined) {
-      state.set(MARKET_SETTINGS_DEFAULTS.agentPresetsEnabled)
-      return
-    }
-    state.set(resolveMarketSettings(answered).agentPresetsEnabled)
-  }
-  unsubscribeSource = next.subscribe(sync)
-  sync()
-  return () => {
-    if (binding !== current) return
-    binding = undefined
-    unsubscribeSource?.()
-    unsubscribeSource = undefined
-    state.set(MARKET_SETTINGS_DEFAULTS.agentPresetsEnabled)
-  }
-}
-
-/** Read the same preference the non-React binding subscribes to. */
+/** Read whether the agent-preset-manager component is enabled. */
 export function useAgentPresetsEnabled(): boolean {
-  return useSyncExternalStore(agentPresetsEnabled.subscribe, agentPresetsEnabled.getSnapshot, () => MARKET_SETTINGS_DEFAULTS.agentPresetsEnabled)
+  return useSyncExternalStore(subscribePresets, readPresets, () => DEFAULT_MARKET_CAPABILITIES.presets)
 }

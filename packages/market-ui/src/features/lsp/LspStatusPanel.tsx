@@ -35,6 +35,7 @@ import { surfaceProviderCuts } from '../../ui/surface-facets.js'
 import { StatusBand, bandTone } from '../../ui/StatusBand.js'
 
 import { DiagnoseBlock } from '../../ui/DiagnoseBlock.js'
+import { useAssistantEnabled } from '../../ui/capabilities.js'
 import { type ResourceState } from '../../ui/ResourceCard.js'
 import { DetailRow, DetailRows, KvGrid, kvCell } from '../../ui/DetailRows.js'
 import css from '../mcp/mcp-status.module.css'
@@ -347,6 +348,7 @@ export function LspDetailModal({
   onRestart?: (entry: LspStatusEntry) => Promise<LspStatusEntry>
 }): ReactNode {
   const guidance = failureGuidanceKey({ code: entry.code, reason: entry.reason, causes: entry.causes })
+  const assistantEnabled = useAssistantEnabled()
   const [pending, setPending] = useState(false)
   const [feedback, setFeedback] = useState<{ error: boolean; text: string }>()
   // A dead process and a failed mount are both replaced by the same rebuild. A
@@ -444,7 +446,7 @@ export function LspDetailModal({
       }),
       // An explanation is offered where the failure is stated, and only for a row that
       // actually failed: a mounted server has nothing to explain.
-      entry.state === 'failed' || entry.state === 'disabled'
+      assistantEnabled && (entry.state === 'failed' || entry.state === 'disabled')
         ? h(
             'div',
             { className: panelCss.block },

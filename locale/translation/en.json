@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Auto Translation",
+    "description": "Automatically translate plugin, skill, command, MCP, and slash-menu descriptions into the active interface language; keeps cache when off."
+  }
+}

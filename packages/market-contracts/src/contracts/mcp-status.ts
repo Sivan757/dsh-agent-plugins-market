@@ -166,8 +166,36 @@ export interface McpStatusEntry {
   suiteEnabledTools?: string[]
   /** Tools the suite's own declaration leaves out. */
   suiteDisabledTools?: string[]
+  /** Host-native OAuth credential or interactive flow state waiting for completion. */
+  authorizationPending?: boolean
+  /** Live authorization page URL while host OAuth waits in `waiting-browser`. */
+  authorizationUrl?: string
+  /** Whether this row is configured/managed in the host `mcpManager`. */
+  hostManaged?: boolean
+  /** Prompt tool-loading mode (`eager` registers all tools; `on-demand` exposes `load_tools`). */
+  toolLoading?: 'eager' | 'on-demand'
   /** Tools the user turned off through the panel. */
   userDisabledTools?: string[]
+}
+
+/** Browser-safe structural snapshot of one entry returned by host `ctx.mcpManager.list()`. */
+export interface HostMcpServerSnapshot {
+  name: string
+  configured: boolean
+  status:
+    | { state: 'disabled' }
+    | { state: 'closed'; cleanupError?: string }
+    | { state: 'waiting-credentials'; lastError: string }
+    | { state: 'waiting-authorization'; reason: string; lastError: string }
+    | { state: 'connecting'; attempt: number }
+    | { state: 'connected'; toolCount: number; connectedAt: number }
+    | { state: 'reconnecting'; attempt: number; maxAttempts: number; nextRetryAtMs: number; lastError: string }
+    | { state: 'failed'; reason: string; lastError?: string }
+  authorization?: {
+    phase: string
+    authorizationUrl?: string
+    lastError?: string
+  }
 }
 
 /** The MCP status response returned by the host. */
@@ -176,9 +204,8 @@ export interface McpStatusPayload {
   observedAt: string
   totals: { all: number; connected: number; degraded: number; failed: number; needsCredentials: number; orphaned: number; disabled: number; foreign: number }
   directObservationOnly: boolean
-  /** The mount backend the rows were observed under; `host` cannot enforce tool
-   *  filters or startup timeouts, so the panel disables those controls. */
-  backend?: 'builtin' | 'host'
+  /** Active MCP mount backend (`host` in DSH 0.3.0+). */
+  backend?: 'host'
   /**
    * Descriptions this read queued that have not landed yet; absent means the
    * text is settled. The panel re-reads while it is non-zero, so translated

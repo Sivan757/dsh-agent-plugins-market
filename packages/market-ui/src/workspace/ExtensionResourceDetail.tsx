@@ -41,7 +41,6 @@ function ResourceDetail({ resource, t, showOriginal, onClose }: ExtensionDetailP
   const [entry, setEntry] = useState<UserPanelEntry>()
   const [mcp, setMcp] = useState<McpStatusEntry>()
   const [lsp, setLsp] = useState<LspStatusEntry>()
-  const [backend, setBackend] = useState<'builtin' | 'host'>('builtin')
   const [chain, setChain] = useState<InstructionsPayload>()
   const [error, setError] = useState('')
   const translate = t as Translate
@@ -58,7 +57,6 @@ function ResourceDetail({ resource, t, showOriginal, onClose }: ExtensionDetailP
         if (!next) throw new Error(t('epLoadFailed'))
         if (alive) {
           setMcp(next)
-          setBackend(payload.backend ?? 'builtin')
         }
       } else if (address.kind === 'instructions') {
         const payload = await fetchInstructions(address.sessionId)
@@ -101,12 +99,11 @@ function ResourceDetail({ resource, t, showOriginal, onClose }: ExtensionDetailP
     return h(McpDetailModal, {
       entry: mcp,
       t: translate,
-      backend,
       readOnly: true,
       onClose,
       onRefresh: async () => mcp,
       onRetry: async () => mcp,
-      onReauthorize: async () => mcp
+      onReauthorize: async () => ({ entry: mcp })
     })
   // An instruction file opens the same dialog the settings page uses, read-only: the manager
   // lists what a preset carries, and editing the file belongs to the page that owns it.

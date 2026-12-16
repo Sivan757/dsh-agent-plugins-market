@@ -70,3 +70,36 @@ test('a card opens the suite detail, which closes again', async ({ market }) => 
   await detail.getByRole('button', { name: 'Cancel' }).click()
   await expect(detail).toBeHidden()
 })
+
+test('header action icons use uniform 16px sizing with Add and Refresh on the far right', async ({ market }) => {
+  const buttons = market.workspace.locator('[data-panel-header]').first().locator('button')
+  await expect(buttons).toHaveCount(5)
+  const labels = await buttons.evaluateAll(list => list.map(btn => btn.getAttribute('aria-label')))
+  expect(labels).toEqual(['Team Policy', 'Discover plugins (Online Store)', 'Recommend plugins to install', 'Add source', 'Refresh all'])
+  const sizes = await buttons.locator('svg').evaluateAll(list => list.map(svg => [svg.getAttribute('width'), svg.getAttribute('height')]))
+  expect(sizes).toEqual([
+    ['16', '16'],
+    ['16', '16'],
+    ['16', '16'],
+    ['16', '16'],
+    ['16', '16']
+  ])
+})
+
+test('discover online market modal opens cleanly and host route answers structured JSON offline', async ({ market }) => {
+  await market.workspace.getByRole('button', { name: 'Discover plugins (Online Store)' }).click()
+  const dialog = market.page.getByRole('dialog', { name: 'Discover plugins' })
+  await expect(dialog).toBeVisible()
+  await expect(dialog.locator('iframe[title="Discover plugins"]')).toBeVisible()
+  await dialog.getByRole('button', { name: 'Cancel' }).last().click()
+  await expect(dialog).toBeHidden()
+
+  const apiCheck = await market.page.evaluate(async () => {
+    const res = await fetch('/api/agent-plugins/online-market?lang=en')
+    const json = (await res.json()) as { ok?: boolean; error?: string }
+    return { status: res.status, ok: json.ok, hasError: typeof json.error === 'string' && json.error.length > 0 }
+  })
+  expect(apiCheck.status).toBe(502)
+  expect(apiCheck.ok).toBe(false)
+  expect(apiCheck.hasError).toBe(true)
+})

@@ -41,6 +41,6 @@ tools: [read_file, search_files]
 
 角色不是技能或斜杠命令。项目发现遵循调用目录及 `scanProjectLayouts`。编辑与启停影响后续 step／新成员，不改变已接受任务或成员快照。外部发现使用扫描缓存 TTL 或手动刷新，没有文件监听。`tools` 与 `disallowedTools` 保留但不执行权限限制。转述前应核对子代理报告。
 
-本 DSH 插件状态位于 `$DSH_HOME/agent-plugins`，默认 `~/.dsh/agent-plugins`：`.sources` 保存 checkout，`state.json` 保存安装状态，`data` 保存扩展可变数据与配置。自建资源位于共用的 Agent 布局根目录 `~/.agents/{skills,commands,agents}/`，与 `~/.agents/mcp.json`、`~/.agents/lsp.json` 的配置同级。旧 `userRoot`、`dataRoot` 仅作为迁移来源。启动时迁移旧目录、`agent-plugins-data`、`data/user`、`user/<kind>` 条目，以及旧的 `mcp-servers.json` / `lsp-servers.json` 声明；冲突文件保留原位，并报告路径、阻止激活，解决后重启。项目级和显式外部本地来源仍按原有就地读取约定处理。
+本 DSH 插件状态位于 `$DSH_HOME/agent-plugins`，默认 `~/.dsh/agent-plugins`：`.sources` 保存 checkout，`state.json` 保存安装状态，`data` 保存扩展可变数据与配置。自建资源位于共用的 Agent 布局根目录 `~/.agents/{skills,commands,agents}/`，与 `~/.agents/lsp.json` 的语言引擎配置同级（个人独立 MCP 服务请在宿主设置中管理）。旧 `userRoot`、`dataRoot` 仅作为迁移来源。启动时迁移旧目录、`agent-plugins-data`、`data/user`、`user/<kind>` 条目，以及旧的 `mcp-servers.json` / `lsp-servers.json` 声明；冲突文件保留原位，并报告路径、阻止激活，解决后重启。项目级和显式外部本地来源仍按原有就地读取约定处理。
 
 模型路由参考 [DSH Subagent Model Router](https://github.com/CypherNaught-0x/DSH-Subagent-Model-Router)，frontmatter 遵循 [Claude Code subagent 定义](https://code.claude.com/docs/en/sub-agents)。
