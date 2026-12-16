@@ -9,6 +9,49 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 <!-- The 0.5.0 section will be created by the first release-please PR, -->
 <!-- covering all commits after the v0.4.5 bootstrap-sha. -->
 
+## [0.17.0](https://github.com/Sivan757/dsh-agent-plugins-market/compare/dsh-agent-plugins-market-v0.16.1...dsh-agent-plugins-market-v0.17.0) (2026-12-14)
+
+
+### ⚠ BREAKING CHANGES
+
+* **host:** target 0.2.3-alpha.2 and rebuild the suite around the Web UI
+
+### Features
+
+* **agents:** bind role children to workspace extension presets ([fc13427](https://github.com/Sivan757/dsh-agent-plugins-market/commit/fc1342770006fd2d31fe9292cca93160f4817081))
+* **agents:** bind role children to workspace extension presets ([bfe5f07](https://github.com/Sivan757/dsh-agent-plugins-market/commit/bfe5f07fe320b23a3e2da05c3084ba6c5e6ffe92))
+* **contracts,catalog,ui:** support sha256 and version in archive import links ([fee7b23](https://github.com/Sivan757/dsh-agent-plugins-market/commit/fee7b2309e17ba0660618c387f96b3c60da66b80))
+* **host:** target 0.2.3-alpha.2 and rebuild the suite around the Web UI ([7db8c8f](https://github.com/Sivan757/dsh-agent-plugins-market/commit/7db8c8fa87acfab0410e206c75f198de45c2ed51))
+* **online-market:** add ja locale, 1-click DSH import links, community submissions, and auto-ingest script ([5043447](https://github.com/Sivan757/dsh-agent-plugins-market/commit/5043447a66904efd8aa29c836caf76cdc83a2d9d))
+* **online-market:** add ToolBay multilingual Agent Plugins directory MVP ([8096e7a](https://github.com/Sivan757/dsh-agent-plugins-market/commit/8096e7ad94dba525a8b96496241f8126aa5a4563))
+* **online-market:** integrate ToolBay v0.6.0 auth, hosted blobs management, and GitHub proxy preview ([5046b50](https://github.com/Sivan757/dsh-agent-plugins-market/commit/5046b504ca4de628bf1b400242468495aeb36888))
+* **online-market:** prioritize zero-host-change DSH import flows over desktop protocol anchor ([a284cf5](https://github.com/Sivan757/dsh-agent-plugins-market/commit/a284cf5fb139f892c8dde962d0194292116b452f))
+* **online-market:** redesign storefront UI with SVG icons, progressive disclosure, and DSH embed bridge ([7a4cd89](https://github.com/Sivan757/dsh-agent-plugins-market/commit/7a4cd89b79e9254733923b619416b83d85331b22))
+* **online-market:** support archive plugin submission, browser ZIP inspector, and version releases ([50797c7](https://github.com/Sivan757/dsh-agent-plugins-market/commit/50797c747a5b3f18aa3228e5f8c0d259d5c7e59e))
+* **online-market:** upgrade to Market 2.0 with bilingual stacks, trust signals, and visual policy generator ([0499daa](https://github.com/Sivan757/dsh-agent-plugins-market/commit/0499daaad190cd53d8752ed339293e779eacca93))
+* **online-market:** wire ToolBay v0.5.0 track props, read-only KV catalog sync, and SEO shell ([36d71ea](https://github.com/Sivan757/dsh-agent-plugins-market/commit/36d71ea270b0fc1650394b1c4aad0062d828bb4c))
+* **plugins:** upgrade insight context-bloat analyzer and DSH-native skill-creator ([f31a652](https://github.com/Sivan757/dsh-agent-plugins-market/commit/f31a6523e91b7f444aa6be83b022dc998bb528d1))
+* **policy:** add enterprise GPO policy engine, runtime guardrails, and team policy UI ([51fab28](https://github.com/Sivan757/dsh-agent-plugins-market/commit/51fab28293d8e8c63b9aab22d49c2a8b97a0a162))
+* **runtime,bundle:** add Agent-Native market_manage conversational tool with confirmation and redaction gates ([31121ef](https://github.com/Sivan757/dsh-agent-plugins-market/commit/31121effcfdf01879c11debf2df0684b1cd05f98))
+* **ui,agents:** polish workspace UX, add user-global role presets, and shrink client bundle ([100d63c](https://github.com/Sivan757/dsh-agent-plugins-market/commit/100d63c4d9254de93673b7c285f540cfcb894117))
+* **ui,contracts:** add 1-click URL schema import modal and deep-link handler ([d847778](https://github.com/Sivan757/dsh-agent-plugins-market/commit/d847778cc4efff0c61d679d3a81ae9535eb81788))
+* **ui,docs:** unify bilingual terminology, task-oriented guide, and add H4 hygiene gate ([484545e](https://github.com/Sivan757/dsh-agent-plugins-market/commit/484545e9f136cfa9694942574af4d474df7e7d91))
+* **ui:** embed online plugin market with verified postMessage 1-click import bridge ([6d4f6fd](https://github.com/Sivan757/dsh-agent-plugins-market/commit/6d4f6fdc3b5e0885dd45eb1bb0c842c3510af8fe))
+* **ui:** reorder workspace tabs immediately on pointer drag ([89117c3](https://github.com/Sivan757/dsh-agent-plugins-market/commit/89117c3c7df8fa1dfd408179be0d494b2fa81fa3))
+* **ui:** size dialogs by task with width and height tiers ([f8d342a](https://github.com/Sivan757/dsh-agent-plugins-market/commit/f8d342abe276c5bb00d6e6b4e1ffd86f47515244))
+
+
+### Bug Fixes
+
+* **agents:** render foreground subagent_role closing text ([8f75a75](https://github.com/Sivan757/dsh-agent-plugins-market/commit/8f75a756331964d72f0e153ca10d0b0b0c5d6566))
+* **agents:** render foreground subagent_role closing text and drop dead legacy modules ([731739e](https://github.com/Sivan757/dsh-agent-plugins-market/commit/731739ee0a1de5f2e166826dadffc7291c144322))
+* **ci:** resolve CodeQL script-tag filter alert and stabilize E2E specs ([c24b730](https://github.com/Sivan757/dsh-agent-plugins-market/commit/c24b730cf60c47635dbda97ed45f53e617531097))
+* **dialogs:** keep confirmations out of the settings frame ([c713ed5](https://github.com/Sivan757/dsh-agent-plugins-market/commit/c713ed5d83ba8e0aae7537fe25c2cdb225a5c5b6))
+* **e2e:** keep the suite out of the developer's Agent layout root ([28279be](https://github.com/Sivan757/dsh-agent-plugins-market/commit/28279be9d3ab6a7dcb0e3afb3637c661707ff89f))
+* **presets:** reuse the manager's cards for suggestion rows ([f4573d4](https://github.com/Sivan757/dsh-agent-plugins-market/commit/f4573d4ad731f0f43d3f8a4b115d4936c0eea1e4))
+* **presets:** show the composer entry and render suggestions as cards ([3b3061a](https://github.com/Sivan757/dsh-agent-plugins-market/commit/3b3061a99f250bc7f5e91353cdc0a1e306a87f40))
+* **runtime:** harden prompt-frame sanitization and guard section ordering ([60c17c4](https://github.com/Sivan757/dsh-agent-plugins-market/commit/60c17c40a33f096c738a3f9e17665d4aeb1b0660))
+
 ## [0.16.1](https://github.com/Sivan757/dsh-agent-plugins-market/compare/dsh-agent-plugins-market-v0.16.0...dsh-agent-plugins-market-v0.16.1) (2026-11-20)
 
 
