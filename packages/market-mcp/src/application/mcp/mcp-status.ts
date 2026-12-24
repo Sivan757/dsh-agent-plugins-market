@@ -1,6 +1,7 @@
 import type { TranslationFields } from '../../../../market-contracts/src/contracts/translation.js'
 import type { McpSuiteOverrides } from './mcp-overrides.js'
 import { credentialRefsInServer, effectiveMcpServers, deriveServerName } from './mcp-config.js'
+import { isUserMcpSuite } from './mcp-direct-config.js'
 import type {
   HostMcpServerSnapshot,
   McpConnectionObservation,
@@ -119,8 +120,12 @@ export function buildMcpStatus(
     for (const { serverKey, server: effective, override, enabled, credentialRefs: refs, policy } of effectiveMcpServers(suite, overrides.get(suiteKey))) {
       const serverName = deriveServerName(suite, serverKey)
       const tools = observedByServer.get(serverName) ?? []
-      claimedServers.add(serverName)
       const diagnostic = diagnosticsByKey.get(`${suiteKey}\u0000${serverKey}`)
+      const hostView = hostByServer.get(serverName)
+      // When a personal ~/.agents/mcp.json server is superseded by a same-named Host Connectors row,
+      // yield cleanly to the host-managed row instead of rendering duplicate cards.
+      if (isUserMcpSuite(suite) && diagnostic?.code === 'foreign-mount' && hostView !== undefined) continue
+      claimedServers.add(serverName)
       const credentialRefs = [...new Set([...refs, ...(diagnostic?.credentialRefs ?? [])])].sort()
       // The declaration stays on the inventory when an override disables it:
       // the panel shows what the suite ships and how the user changed it.
@@ -141,7 +146,6 @@ export function buildMcpStatus(
       // would otherwise read as connected with stale tools. A mount diagnostic
       // still wins — that row never came up at all.
       const connection = diagnostic === undefined && !orphaned && !disabled ? connectionByServer.get(serverName) : undefined
-      const hostView = hostByServer.get(serverName)
       const hostStatus = diagnostic === undefined && !orphaned && !disabled ? hostView?.status : undefined
       const effectiveConnection: McpConnectionObservation | undefined =
         connection ?? (hostStatus?.state === 'connecting' ? { serverName, phase: 'connecting', since: Date.now(), attempt: hostStatus.attempt, maxAttempts: 0 } : undefined)

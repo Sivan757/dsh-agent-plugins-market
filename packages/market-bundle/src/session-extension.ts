@@ -16,6 +16,7 @@ import type { InstructionsPayload } from '../../market-contracts/src/contracts/i
 import type { Suite } from '../../market-contracts/src/model/types.js'
 import { pluginPathEnvironment, pluginRootOf, suiteDataDir } from '../../market-catalog/src/index.js'
 import { loadDisabledLspServers } from '../../market-lsp/src/index.js'
+import { USER_MCP_SOURCE } from '../../market-mcp/src/index.js'
 import {
   HOOK_RUN_NO_COMMAND,
   HOOK_RUN_SHELL_UNAVAILABLE,
@@ -66,7 +67,14 @@ function policyAllowsDirectResource(policy: RuntimePolicyFilter | undefined, res
   if (policy.blocksDirectCustomization('hooks') && (resourceId.startsWith('hooks:@user-hooks/') || resourceId.startsWith('hooks:native/'))) {
     return false
   }
-  if (policy.blocksDirectCustomization('mcp') && (resourceId.startsWith('mcp:plugin:native/') || resourceId.startsWith('mcp:direct/') || suiteId?.startsWith('native/') === true)) {
+  if (
+    policy.blocksDirectCustomization('mcp') &&
+    (resourceId.startsWith('mcp:plugin:native/') ||
+      resourceId.startsWith(`mcp:plugin:${USER_MCP_SOURCE}/`) ||
+      resourceId.startsWith('mcp:direct/') ||
+      suiteId?.startsWith('native/') === true ||
+      suiteId?.startsWith(`${USER_MCP_SOURCE}/`) === true)
+  ) {
     return false
   }
   return true
@@ -290,7 +298,7 @@ export function createSessionExtensions({ ctx, dataRoot, runtime, hostLocale, in
         inventory: async agent => {
           const project = getProjectReader(agent)
           const [projectSuites, candidates, lspDisabledIds] = await Promise.all([project.suites(), readCandidates(agent), loadDisabledLspServers(dataRoot)])
-          const listedSuites = [...projectSuites, ...candidates.map(row => row.suite).filter(suite => suite.sourceId === '@user-hooks')]
+          const listedSuites = [...projectSuites, ...candidates.map(row => row.suite).filter(suite => suite.sourceId === '@user-hooks' || suite.sourceId === USER_MCP_SOURCE)]
           // Hook rows search one more list than the suite rows: an installed
           // user-dimension suite publishes no hook row of its own, so the
           // manager lists its declarations beside the project and @user-hooks

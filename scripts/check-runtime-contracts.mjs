@@ -2223,6 +2223,55 @@ async function main() {
           bootRow.connection?.phase === 'connecting'
         )
       }
+    ],
+    [
+      'user-mcp-compat: loadUserMcpSuite isolates malformed entries, keeps top-level serverName, and yields cleanly when Host Connectors owns the same name',
+      async () => {
+        const dir = mkdtempSync(join(tmpdir(), 'dsh-user-mcp-compat-'))
+        try {
+          writeFileSync(
+            join(dir, 'mcp.json'),
+            JSON.stringify({
+              mcpServers: {
+                kuboard: { type: 'streamable-http', url: 'https://kuboard.example.com/mcp' },
+                broken: { type: 'streamable-http' },
+                signoz: { type: 'streamable-http', url: 'https://signoz.example.com/mcp' }
+              }
+            })
+          )
+          const userSuite = await marketMcp.loadUserMcpSuite(dir)
+          const kuboardName = marketMcp.deriveServerName(userSuite, 'kuboard')
+          const signozName = marketMcp.deriveServerName(userSuite, 'signoz')
+          const status = marketMcp.buildMcpStatus(
+            [userSuite],
+            [{ suiteId: '@user-mcp/user-mcp', serverKey: 'kuboard', code: 'foreign-mount', reason: 'host owns kuboard' }],
+            [],
+            new Map(),
+            undefined,
+            [],
+            [],
+            [
+              { name: 'kuboard', configured: true, status: { state: 'connected', toolCount: 5, connectedAt: Date.now() } },
+              { name: 'signoz', configured: true, status: { state: 'connected', toolCount: 8, connectedAt: Date.now() } }
+            ]
+          )
+          const kuboardRows = status.entries.filter(e => e.name === 'kuboard')
+          const signozRows = status.entries.filter(e => e.name === 'signoz')
+          return (
+            Object.keys(userSuite.mcp.servers).sort().join(',') === 'kuboard,signoz' &&
+            userSuite.errors.length === 1 &&
+            kuboardName === 'kuboard' &&
+            signozName === 'signoz' &&
+            kuboardRows.length === 1 &&
+            kuboardRows[0].id === 'host:kuboard' &&
+            signozRows.length === 1 &&
+            signozRows[0].suiteId === '@user-mcp/user-mcp' &&
+            signozRows[0].advertisedToolCount === 8
+          )
+        } finally {
+          rmSync(dir, { recursive: true, force: true })
+        }
+      }
     ]
   ]
 

@@ -17,6 +17,7 @@ import type { McpBackend, McpMountDiagnostic } from '../../../market-contracts/s
 import { probeHostMcpClient } from './mcp/mcp-backend.js'
 import { proxyMismatchFor } from './mcp/proxy-hint.js'
 import { declaredMcpPolicy, namespaceMcpPolicy, resolveMcpPolicy, type ResolvedMcpPolicy } from './mcp/mcp-config.js'
+import { loadUserMcpSuite, USER_MCP_SOURCE, USER_MCP_SUITE } from './mcp/mcp-direct-config.js'
 import {
   applyOverride,
   loadSuiteOverrides,
@@ -63,12 +64,20 @@ export class McpService {
   /** Build the flat MCP service inventory for the status surface. */
   async status(installedOnly = false): Promise<McpStatusPayload> {
     const snapshot = installedOnly ? await this.context.snapshots.readInstalledCatalog() : await this.context.snapshots.readUserCatalog()
-    const suites = snapshot.suites
+    const userMcp = typeof this.context.agentsRoot === 'string' && this.context.agentsRoot !== '' ? await loadUserMcpSuite(this.context.agentsRoot) : undefined
+    const suites = userMcp !== undefined && Object.keys(userMcp.mcp.servers).length > 0 ? [...snapshot.suites, userMcp] : snapshot.suites
     const localization: Localization = { locale: this.ports.localePreference(), localizeFields: this.localizeFields }
     const demanded = this.ports.mcpDemandedMounts?.() ?? []
     const connections = this.ports.mcpConnections?.() ?? []
     const hostServers = this.ports.mcpHostServers?.() ?? []
     const payload = buildMcpStatus(suites, this.diagnostics, this.ports.mcpToolSnapshot(), await this.allOverrides(suites), localization, demanded, connections, hostServers)
+    const userSuiteId = qualifiedSuiteId(USER_MCP_SOURCE, USER_MCP_SUITE)
+    for (const entry of payload.entries) {
+      if (entry.suiteId === userSuiteId) {
+        entry.kind = 'direct'
+        entry.managed = true
+      }
+    }
     const backend = await this.backend()
     payload.backend = backend
     const oauthAvailable = this.reauthorizeAvailable()
@@ -84,7 +93,7 @@ export class McpService {
           hasAuthChallengeReason(entry.reason ?? entry.connection?.error, entry.causes)
         entry.canReauthorize =
           oauthAvailable &&
-          (entry.kind === 'plugin' || entry.hostManaged === true) &&
+          (entry.kind === 'plugin' || entry.managed === true || entry.hostManaged === true) &&
           entry.transport === 'streamable-http' &&
           auth?.enabled !== false &&
           !declaresAuthHeader(entry.config) &&
@@ -170,14 +179,19 @@ export class McpService {
   ): Promise<void> {
     return this.context.enqueue(async () => {
       const suiteKey = qualifiedSuiteId(sourceId, suiteId)
-      const source = this.context.state.sources.find(entry => entry.id === sourceId)
-      if (source === undefined) throw new Error(`unknown source "${sourceId}"`)
-      const checkout = this.sources.checkoutPath(source)
-      if (!(await isDirectory(checkout))) await this.sources.acquire(source)
-      const suites: DiscoveredSuite[] = await discoverSuitesInSource(checkout, sourceId, 'user', source.url)
-      const suite = suites.find(entry => entry.id === suiteId)
-      if (suite === undefined) throw new Error(`suite "${suiteId}" not found in source "${sourceId}"`)
-      if (suite.mcp?.servers[serverKey] === undefined) throw new Error(`server "${serverKey}" is not defined by suite "${suiteId}"`)
+      if (sourceId === USER_MCP_SOURCE && suiteId === USER_MCP_SUITE) {
+        const userSuite = await loadUserMcpSuite(this.context.agentsRoot)
+        if (userSuite.mcp.servers[serverKey] === undefined) throw new Error(`server "${serverKey}" is not defined in ~/.agents/mcp.json`)
+      } else {
+        const source = this.context.state.sources.find(entry => entry.id === sourceId)
+        if (source === undefined) throw new Error(`unknown source "${sourceId}"`)
+        const checkout = this.sources.checkoutPath(source)
+        if (!(await isDirectory(checkout))) await this.sources.acquire(source)
+        const suites: DiscoveredSuite[] = await discoverSuitesInSource(checkout, sourceId, 'user', source.url)
+        const suite = suites.find(entry => entry.id === suiteId)
+        if (suite === undefined) throw new Error(`suite "${suiteId}" not found in source "${sourceId}"`)
+        if (suite.mcp?.servers[serverKey] === undefined) throw new Error(`server "${serverKey}" is not defined by suite "${suiteId}"`)
+      }
       const overrides = await loadSuiteOverrides(this.context.dataRoot, suiteKey)
       const next = mutate(overrides[serverKey])
       if (next === null) delete overrides[serverKey]
@@ -247,8 +261,10 @@ export class McpService {
       const owner = this.ports.mcpServerOwner(serverName)
       if (owner !== undefined) {
         const { sourceId, suiteId } = splitSuiteKey(owner.suiteId)
-        const snapshot = await this.context.snapshots.readUserCatalog()
-        const suite = snapshot.suites.find(entry => entry.sourceId === sourceId && entry.id === suiteId)
+        const suite =
+          sourceId === USER_MCP_SOURCE && suiteId === USER_MCP_SUITE
+            ? await loadUserMcpSuite(this.context.agentsRoot)
+            : (await this.context.snapshots.readUserCatalog()).suites.find(entry => entry.sourceId === sourceId && entry.id === suiteId)
         const server = suite?.mcp?.servers[owner.serverKey]
         if (suite !== undefined && server !== undefined && server.type === 'streamable-http') {
           const overrides = await loadSuiteOverrides(this.context.dataRoot, owner.suiteId)
@@ -295,7 +311,8 @@ export class McpService {
   }
 
   private async resolveServerConfig(id: string): Promise<ResolvedServerConfig> {
-    const suites = (await this.context.snapshots.readUserCatalog()).suites
+    const userMcp = typeof this.context.agentsRoot === 'string' && this.context.agentsRoot !== '' ? await loadUserMcpSuite(this.context.agentsRoot) : undefined
+    const suites = [...(await this.context.snapshots.readUserCatalog()).suites, ...(userMcp !== undefined && Object.keys(userMcp.mcp.servers).length > 0 ? [userMcp] : [])]
     for (const suite of suites) {
       const suiteKey = qualifiedSuiteId(suite.sourceId, suite.id)
       for (const [key, server] of Object.entries(suite.mcp?.servers ?? {})) {

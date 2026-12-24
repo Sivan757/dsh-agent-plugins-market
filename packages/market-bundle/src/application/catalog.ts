@@ -34,7 +34,7 @@ import {
   type PolicyEvaluator
 } from '../../../market-contracts/src/contracts/policy.js'
 import type { McpBackend, McpMountDiagnostic } from '../../../market-contracts/src/contracts/mcp.js'
-import { type McpServerOverride, type McpSuiteOverrides } from '../../../market-mcp/src/index.js'
+import { loadUserMcpSuite, type McpServerOverride, type McpSuiteOverrides } from '../../../market-mcp/src/index.js'
 import { loadUserHooksSuite } from '../../../market-runtime/src/index.js'
 import { applyLspOverrides } from '../../../market-lsp/src/index.js'
 import { SuiteQueries } from './suite-queries.js'
@@ -307,8 +307,9 @@ export class Catalog implements MarketService {
   /** Runtime discovery scans only sources containing an enabled install. No acquisition or network access. */
   async enabledUserSuites(): Promise<Suite[]> {
     const suites = (await this.snapshots.readInstalledCatalog(true)).enabledSuites
+    const mcp = await loadUserMcpSuite(this.context.agentsRoot)
     const hooks = await loadUserHooksSuite(this.context.agentsRoot)
-    const direct = hooks.surfaces.hooks === 0 ? [] : [hooks]
+    const direct = [...(Object.keys(mcp.mcp.servers).length === 0 ? [] : [mcp]), ...(hooks.surfaces.hooks === 0 ? [] : [hooks])]
     return applyLspOverrides(this.context.dataRoot, direct.length === 0 ? suites : [...suites, ...direct])
   }
 

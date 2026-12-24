@@ -23,6 +23,7 @@
 import { createHash } from 'node:crypto'
 import { hasNonCredentialTemplate, type Config } from './mcp-bridge-config.js'
 import { DEFAULT_STARTUP_TIMEOUT_MS, DEFAULT_TOOL_CALL_TIMEOUT_MS } from './mcp-bridge-config.js'
+import { isUserMcpSuite } from './mcp-direct-config.js'
 import { resolveCwd } from '../../../../market-catalog/src/index.js'
 import { qualifiedSuiteId, suiteDataDir } from '../../../../market-catalog/src/index.js'
 import { applyOverride, type McpServerOverride, type McpSuiteOverrides } from './mcp-overrides.js'
@@ -622,6 +623,12 @@ function sanitizeToken(raw: string): string {
  * shadow copy under a mangled name.
  */
 export function deriveServerName(suite: Pick<Suite, 'sourceId' | 'id'>, serverKey: string): string {
+  if (isUserMcpSuite(suite)) {
+    const direct = sanitizeToken(serverKey)
+    if (direct.length <= SERVER_NAME_MAX) return direct
+    const hash = createHash('sha256').update(serverKey).digest('hex').slice(0, 12)
+    return `${direct.slice(0, SERVER_NAME_MAX - 13)}-${hash}`
+  }
   const candidate = `${sanitizeToken(suite.id)}__${sanitizeToken(serverKey)}`
   if (candidate.length <= SERVER_NAME_MAX) return candidate
   const hash = createHash('sha256').update(`${suite.id}\u0000${serverKey}`).digest('hex').slice(0, 12)

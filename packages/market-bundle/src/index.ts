@@ -64,6 +64,7 @@ import {
   deleteMcpAuthGrant,
   forgetMcpConnection,
   hostStatusToConnectionObservation,
+  loadUserMcpSuite,
   mcpConnectionSnapshot,
   observeMcpConnections,
   recordMcpConnection,
@@ -427,7 +428,7 @@ export async function apply(
   const outputStyles = new OutputStyleService(dataRoot, agentsRoot, createOutputStyleSuitePort({ catalog }))
   void outputStyles.refresh(process.cwd()).catch(error => ctx.logger.warn('workspace output style: ' + String(error)))
   const readUserDeclarations = async (): Promise<ExtensionSuiteCandidate[]> => {
-    const [installed, direct] = await Promise.all([catalog.installedSuiteDeclarations(), Promise.all([loadUserHooksSuite(agentsRoot)])])
+    const [installed, direct] = await Promise.all([catalog.installedSuiteDeclarations(), Promise.all([loadUserMcpSuite(agentsRoot), loadUserHooksSuite(agentsRoot)])])
     return [...installed, ...(await readExtensionSuiteDeclarations(direct))]
   }
   const promptLayer: PromptLayerPorts = {

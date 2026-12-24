@@ -775,6 +775,7 @@ export const zh = {
   mcpReadOnly: '只读',
   mcpHostConnectorsLocation: '由宿主 Plugins -> Connectors 管理',
   mcpHostReadOnlyHint: '该连接器由宿主托管（只读）。如需添加、编辑或删除个人 MCP 服务，请前往宿主「Plugins -> Connectors」。',
+  mcpUserFileCompatHint: '该连接器来自本地 ~/.agents/mcp.json 兼容加载；如需在宿主侧统一管理，可迁往宿主「Plugins -> Connectors」（宿主配置同名服务后此处会自动让位）。',
   mcpHostConnectorsMenuHint: '个人 MCP 请前往宿主 Plugins -> Connectors 添加或编辑',
   mcpAddConnector: '添加或配置连接器'
 }
@@ -1569,6 +1570,8 @@ export const en: Record<LocaleKey, string> = {
   mcpReadOnly: 'Read-only',
   mcpHostConnectorsLocation: 'Managed in Host Plugins -> Connectors',
   mcpHostReadOnlyHint: 'This connector is host-managed (read-only). To add, edit, or remove personal MCP servers, open Host Plugins -> Connectors.',
+  mcpUserFileCompatHint:
+    'Loaded in compatibility mode from ~/.agents/mcp.json. You can migrate it to Host Plugins -> Connectors anytime; a same-named host server takes precedence automatically.',
   mcpHostConnectorsMenuHint: 'Add or edit personal MCPs in Host Plugins -> Connectors',
   mcpAddConnector: 'Add or configure connector'
 }

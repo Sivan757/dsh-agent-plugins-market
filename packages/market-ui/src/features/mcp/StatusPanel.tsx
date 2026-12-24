@@ -182,7 +182,7 @@ export function McpStatusPanel({ t, credentials, onStartChat }: McpStatusPanelPr
     // connection dropped, absent otherwise.
     const connectionNote = mcpConnectionNote(t, entry, now)
     const switchable = entry.suiteId !== undefined && entry.serverKey !== undefined && entry.state !== 'foreign'
-    const isHost = entry.kind !== 'plugin' && entry.hostManaged === true
+    const isHost = entry.kind !== 'plugin' && entry.managed !== true && entry.hostManaged === true
     const transportText = isHost && entry.transport === 'host' ? undefined : entry.transport
     const loadingText = entry.toolLoading === 'on-demand' ? t('mcpOnDemand') : undefined
     const metaText = [transportText, loadingText].filter((part): part is string => part !== undefined).join(' · ')
@@ -218,7 +218,14 @@ export function McpStatusPanel({ t, credentials, onStartChat }: McpStatusPanelPr
     return {
       ...buildFaceEntry(t, factsOf(entry), 'settings'),
       chip: true,
-      source: entry.kind === 'plugin' ? (entry.suiteId ?? entry.source ?? '—') : entry.hostManaged ? `${t('mcpHostManaged')} · ${t('mcpReadOnly')}` : t('mcpDirect'),
+      source:
+        entry.kind === 'plugin'
+          ? (entry.suiteId ?? entry.source ?? '—')
+          : entry.managed === true
+            ? '~/.agents/mcp.json'
+            : entry.hostManaged
+              ? `${t('mcpHostManaged')} · ${t('mcpReadOnly')}`
+              : t('mcpDirect'),
       ...(entry.state === 'failed' || entry.state === 'degraded'
         ? { primary: { label: t('mcpRetryConnection'), title: t('mcpRetryPreservesCredentials'), onSelect: () => void retry(entry) } }
         : {}),

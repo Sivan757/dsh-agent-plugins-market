@@ -246,7 +246,8 @@ export function McpDetailModal({
   // carries the attempt the user is waiting on and the last error.
   const connectionNote = mcpConnectionNote(t, entry, now)
   const liveAuthUrl = authUrlOverride ?? entry.authorizationUrl
-  const canProbe = !readOnly && onProbe !== undefined && (entry.kind === 'plugin' || isHostOwned) && entry.state !== 'disabled' && entry.state !== 'foreign'
+  const canProbe =
+    !readOnly && onProbe !== undefined && (entry.kind === 'plugin' || entry.managed === true || isHostOwned) && entry.state !== 'disabled' && entry.state !== 'foreign'
   const credentialUse = credentialUsage(t, entry.config)
   for (const ref of entry.credentialRefs ?? []) {
     if (credentialUse[ref] === undefined) credentialUse[ref] = []
@@ -326,6 +327,7 @@ export function McpDetailModal({
           : {})
       }),
       isHostOwned ? h('div', { className: panelCss.notice, role: 'status' }, t('mcpHostReadOnlyHint')) : null,
+      entry.managed === true ? h('div', { className: panelCss.notice, role: 'status' }, t('mcpUserFileCompatHint')) : null,
       // The one destructive confirmation sits directly under the band it
       // belongs to, and keeps its in-line shape rather than becoming a panel
       // or the host's risk dialog.

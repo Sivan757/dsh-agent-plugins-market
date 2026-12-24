@@ -21,6 +21,7 @@ import { hostStatusToConnectionObservation } from './host-mcp-status.js'
 import { forgetMcpConnection, recordMcpConnection } from './mcp-connection-registry.js'
 import { mcpCredentialResolver } from './mcp-credentials.js'
 import { toMcpMounts, type McpMountRequest } from '../../application/mcp/mcp-config.js'
+import { isUserMcpSuite } from '../../application/mcp/mcp-direct-config.js'
 import type { McpSuiteOverrides } from '../../application/mcp/mcp-overrides.js'
 import type { McpBackend, McpMountDiagnostic } from '../../../../market-contracts/src/contracts/mcp.js'
 import type { RuntimePolicyFilter } from '../../../../market-contracts/src/contracts/policy.js'
@@ -349,7 +350,10 @@ export class McpMountRegistry {
       return undefined
     }
     const informational = failure.code === 'foreign-mount' || failure.code === 'duplicate-mount'
-    this.retries.schedule({ key, label: `${entry.suite.id}/${entry.serverKey}`, ...(informational ? {} : { reason: failure.reason }) })
+    // A personal ~/.agents/mcp.json server superseded by Host Connectors yields cleanly without retry churn.
+    if (!(isUserMcpSuite(entry.suite) && failure.code === 'foreign-mount')) {
+      this.retries.schedule({ key, label: `${entry.suite.id}/${entry.serverKey}`, ...(informational ? {} : { reason: failure.reason }) })
+    }
     return {
       suiteId: qualifiedSuiteId(entry.suite.sourceId, entry.suite.id),
       serverKey: entry.serverKey,

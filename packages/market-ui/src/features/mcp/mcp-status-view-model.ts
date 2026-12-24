@@ -8,6 +8,7 @@ export type McpProviderBucket = 'suite' | 'host' | 'user'
 /** Classify an MCP entry into Plugin, Host-managed, or non-host User direct. */
 export function mcpProviderBucket(entry: McpStatusEntry): McpProviderBucket {
   if (entry.kind === 'plugin') return 'suite'
+  if (entry.managed === true) return 'user'
   if (entry.hostManaged === true) return 'host'
   return 'user'
 }
