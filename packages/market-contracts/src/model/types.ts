@@ -161,7 +161,7 @@ export interface SuiteSurfaceCounts {
  */
 export interface HarnessMcpPolicy extends McpServerPolicy {
   /** Opt in to OAuth 2.1 authorization (on by default; `enabled: false` opts out). */
-  auth?: { enabled: boolean; scope?: string }
+  auth?: { enabled: boolean; scope?: string; clientId?: string }
 }
 
 /** Parsed namespace extension data of one suite, with server names pre-matched. */
@@ -193,7 +193,7 @@ export interface McpServerStreamableHttp extends McpServerPolicy {
   url: string
   headers?: Record<string, string>
   /** OAuth 2.1 authorization; portable files take it from the namespace policy, dialect-native files declare it inline. */
-  auth?: { enabled: boolean; scope?: string }
+  auth?: { enabled: boolean; scope?: string; clientId?: string }
 }
 
 export interface McpServerSse extends McpServerPolicy {
@@ -201,7 +201,7 @@ export interface McpServerSse extends McpServerPolicy {
   url: string
   headers?: Record<string, string>
   /** OAuth 2.1 authorization, mirroring the streamable-http semantics. */
-  auth?: { enabled: boolean; scope?: string }
+  auth?: { enabled: boolean; scope?: string; clientId?: string }
 }
 
 export type McpServer = McpServerStdio | McpServerStreamableHttp | McpServerSse

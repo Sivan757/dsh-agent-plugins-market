@@ -384,6 +384,12 @@ export class ScopedExtensionContributors {
   toolOwnership(agent: Agent): ExtensionMcpTool[] {
     return this.mounted.get(agent)?.mcp?.toolOwnership() ?? []
   }
+  serverOwners(agent: Agent): import('./extension-tool-gates.js').ExtensionMcpServerOwner[] {
+    return this.mounted.get(agent)?.mcp?.serverOwners?.() ?? []
+  }
+  allowsMcpTool(agent: Agent, toolName: string): boolean {
+    return this.mounted.get(agent)?.mcp?.allowsToolName?.(toolName) ?? true
+  }
   registrations(): MenuRowRegistration[] {
     return [...this.mounted.values()].flatMap(mount => [...(mount.commands?.registrations() ?? []), ...(mount.users?.registrations() ?? [])])
   }

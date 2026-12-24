@@ -50,7 +50,7 @@ export function McpDetailModal({
   readOnly?: boolean
   onClose: () => void
   onRetry: (entryId: string) => Promise<McpStatusEntry>
-  onReauthorize: (id: string, serverName: string) => Promise<{ entry: McpStatusEntry; authorizationUrl?: string }>
+  onReauthorize: (id: string, serverName: string, reset?: boolean) => Promise<{ entry: McpStatusEntry; authorizationUrl?: string }>
   onProbe?: (serverName: string) => Promise<Record<string, unknown>>
   onRefresh: (id: string) => Promise<McpStatusEntry>
 }): ReactNode {
@@ -58,6 +58,7 @@ export function McpDetailModal({
   const [confirmAuth, setConfirmAuth] = useState(false)
   const [authUrlOverride, setAuthUrlOverride] = useState<string | undefined>()
   const [feedback, setFeedback] = useState<{ error: boolean; text: string }>()
+  const [probedToolNames, setProbedToolNames] = useState<string[] | undefined>()
   const [toolBusy, setToolBusy] = useState(false)
   const [toolsExpanded, setToolsExpanded] = useState(false)
   const [toolSearch, setToolSearch] = useState('')
@@ -70,7 +71,10 @@ export function McpDetailModal({
   const actions = mcpDetailActions(entry)
   const guidance = failureGuidanceKey({ code: entry.code, reason: entry.reason, causes: entry.causes })
   const guidanceSentence = guidance === undefined ? '' : t(FAILURE_GUIDANCE_LABEL[guidance])
-  const tools = mcpToolRows(entry)
+  const tools = mcpToolRows(entry, probedToolNames)
+  const totalToolCount = probedToolNames !== undefined ? tools.length : (entry.advertisedToolCount ?? tools.length)
+  const onlyLoaderObserved =
+    probedToolNames === undefined && entry.state === 'connected' && entry.toolLoading === 'on-demand' && entry.tools.every(tool => tool.name === 'load_tools')
   const needle = toolSearch.trim().toLowerCase()
   const matchingTools = needle === '' ? tools : tools.filter(tool => tool.name.toLowerCase().includes(needle))
   const shownTools = toolsExpanded ? matchingTools : matchingTools.slice(0, TOOL_PAGE_SIZE)
@@ -110,23 +114,34 @@ export function McpDetailModal({
     setFeedback(undefined)
     try {
       const result = await onProbe(entry.name)
-      const ok = result['ok'] !== false
-      const errorText = typeof result['error'] === 'string' ? result['error'] : t('mcpStillUnavailable')
-      setFeedback({ error: !ok, text: ok ? t('mcpProbeOk') : errorText })
+      const ok = result['ok'] === true
+      if (ok) {
+        const discovered = Array.isArray(result['toolNames']) ? result['toolNames'].filter((item): item is string => typeof item === 'string') : []
+        if (discovered.length > 0) setProbedToolNames(discovered)
+        const durationMs = typeof result['durationMs'] === 'number' ? Math.round(result['durationMs']) : 0
+        const truncated = result['truncated'] === true
+        const summary = t(truncated ? 'mcpProbeSummaryTruncated' : 'mcpProbeSummary', { count: discovered.length, ms: durationMs })
+        setFeedback({ error: false, text: summary })
+      } else {
+        const stage = typeof result['stage'] === 'string' ? result['stage'] : 'connect'
+        const rawMessage = typeof result['message'] === 'string' ? result['message'] : typeof result['error'] === 'string' ? result['error'] : undefined
+        const errorText = rawMessage !== undefined ? t('mcpProbeFailedStage', { stage, message: rawMessage }) : t('mcpStillUnavailable')
+        setFeedback({ error: true, text: errorText })
+      }
     } catch (reason) {
       setFeedback({ error: true, text: t('actionFail') + ': ' + clientErrorMessage(t, reason) })
     } finally {
       setPending(false)
     }
   }
-  const run = async (authorize: boolean): Promise<void> => {
+  const run = async (authorize: boolean, reset = true): Promise<void> => {
     if (readOnly) return
     setConfirmAuth(false)
     setPending(true)
     setFeedback(undefined)
     try {
       if (authorize) {
-        const result = await onReauthorize(entry.id, entry.name)
+        const result = await onReauthorize(entry.id, entry.name, reset)
         if (result.authorizationUrl !== undefined) {
           setAuthUrlOverride(result.authorizationUrl)
           setFeedback({ error: false, text: t('mcpAuthOpened') })
@@ -155,7 +170,7 @@ export function McpDetailModal({
     facts: [
       { label: 'endpoint', value: entry.endpoint ?? '' },
       { label: 'transport', value: entry.transport },
-      { label: 'tools', value: String(entry.tools.length) },
+      { label: 'tools', value: String(totalToolCount) },
       { label: 'reason', value: entry.reason ?? '' },
       { label: 'advice', value: guidanceSentence },
       { label: 'mountMs', value: entry.mountMs === undefined ? '' : String(entry.mountMs) },
@@ -212,7 +227,7 @@ export function McpDetailModal({
           title: t('mcpReauthExplain'),
           onClick: () => {
             if (entry.authorizationPending) {
-              void run(true)
+              void run(true, false)
               return
             }
             setConfirmAuth(true)
@@ -231,7 +246,7 @@ export function McpDetailModal({
   // carries the attempt the user is waiting on and the last error.
   const connectionNote = mcpConnectionNote(t, entry, now)
   const liveAuthUrl = authUrlOverride ?? entry.authorizationUrl
-  const canProbe = !readOnly && onProbe !== undefined && (entry.kind === 'plugin' || isHostOwned)
+  const canProbe = !readOnly && onProbe !== undefined && (entry.kind === 'plugin' || isHostOwned) && entry.state !== 'disabled' && entry.state !== 'foreign'
   const credentialUse = credentialUsage(t, entry.config)
   for (const ref of entry.credentialRefs ?? []) {
     if (credentialUse[ref] === undefined) credentialUse[ref] = []
@@ -390,7 +405,7 @@ export function McpDetailModal({
         h(
           'div',
           { className: css.blockHeadRow },
-          h('div', { className: css.toolsHead }, h('h4', { className: panelCss.blockHead }, `${t('mcpTools')} (${tools.length})`)),
+          h('div', { className: css.toolsHead }, h('h4', { className: panelCss.blockHead }, `${t('mcpTools')} (${totalToolCount})`)),
           // A long capability list is worth filtering; a short one needs no
           // control above it.
           tools.length > TOOL_PAGE_SIZE
@@ -407,6 +422,7 @@ export function McpDetailModal({
               )
             : null
         ),
+        onlyLoaderObserved ? h('p', { className: panelCss.detailProse }, t('mcpOnDemandCatalogHint')) : null,
         tools.length === 0
           ? h(
               'p',

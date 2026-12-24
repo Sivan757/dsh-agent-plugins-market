@@ -21,7 +21,7 @@ export type McpServerOverride = {
   /** Replaces the whole args list (stdio). */
   args?: string[]
   /** Replaces the OAuth block (streamable-http only); `enabled: false` disables a source-declared flow. */
-  auth?: { enabled: boolean; scope?: string }
+  auth?: { enabled: boolean; scope?: string; clientId?: string }
   /** Per-tool-call timeout in milliseconds; absent inherits the suite's value or the bridge default. */
   toolCallTimeoutMs?: number
   /** Startup timeout in milliseconds; absent inherits the suite's value or the bridge default. */

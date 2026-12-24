@@ -86,7 +86,7 @@ export interface MarketMutations {
    * process died in place.
    */
   restartLspServers(id?: string): Promise<void>
-  reauthorizeMcpServer(serverName: string): Promise<McpAuthorizeResult>
+  reauthorizeMcpServer(serverName: string, reset?: boolean): Promise<McpAuthorizeResult>
   mcpReauthorizeAvailable(): boolean
   /** The active MCP backend, host-client probe, and download region. */
   mcpBackendInfo(): Promise<McpBackendInfo>

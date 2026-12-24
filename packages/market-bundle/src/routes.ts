@@ -553,7 +553,8 @@ export function mountSuiteRoutes(
   post(MARKET_ROUTES.mcpReauthorize, async body => {
     const serverName = body['serverName']
     if (typeof serverName !== 'string' || serverName === '') throw new Error('serverName is required')
-    const authorization = await manager.reauthorizeMcpServer(serverName)
+    const reset = body['reset'] !== false
+    const authorization = await manager.reauthorizeMcpServer(serverName, reset)
     return { ...authorization }
   })
 

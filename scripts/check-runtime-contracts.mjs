@@ -83,6 +83,7 @@ async function main() {
   const importLink = await importLib('packages/market-contracts/src/contracts/import-link.js')
   const policy = await importLib('packages/market-contracts/src/contracts/policy.js')
   const marketMcp = await importLib('packages/market-mcp/src/index.js')
+  const marketMcpConfig = await importLib('packages/market-mcp/src/application/mcp/mcp-config.js')
   const settingsContract = await importLib('packages/market-contracts/src/contracts/settings.js')
   const textMasking = await importLib('packages/market-translation/src/runtime/host/text-masking.js')
 
@@ -2055,6 +2056,171 @@ async function main() {
           skill.content.includes('agent_plugins_manage') &&
           skill.content.includes('agent_plugins_author') &&
           registered.size === 0
+        )
+      }
+    ],
+    [
+      'mcp-host-alignment: preserveCredentialTemplates delegates ${NAME} as ${credential:NAME}, preserves ${credential:REF} refs, and falls back when mixed with non-credential templates',
+      async () => {
+        const baseSuite = {
+          id: 'demo',
+          sourceId: 'official',
+          dimension: 'user',
+          root: '/tmp/dsh-mcp-cred-suite',
+          manifestPath: '/tmp/dsh-mcp-cred-suite/plugin.json',
+          manifest: { name: 'demo', layout: 'claude-code' },
+          enabled: true,
+          installedAt: '2026-01-01T00:00:00Z',
+          activeSurfaces: { skills: true, commands: true, agents: true, hooks: true, mcp: true, lsp: true },
+          skills: [],
+          commands: [],
+          agents: [],
+          mcp: {
+            schema: 'claude-code',
+            servers: {
+              api: {
+                type: 'streamable-http',
+                url: 'https://mcp.example.com/v1?k=${API_KEY}',
+                headers: { Authorization: 'Bearer ${credential:EXISTING_TOKEN}' }
+              },
+              mixed: {
+                type: 'stdio',
+                command: 'node',
+                args: ['${unknown:literal}'],
+                env: { TOKEN: '${API_KEY}', FALLBACK: '${OPT_VAR:-default-val}' }
+              }
+            }
+          }
+        }
+        let resolveCalls = 0
+        const resolver = {
+          resolve: async ref => {
+            resolveCalls += 1
+            return ref === 'API_KEY' ? { value: 'plain-secret', source: 'store' } : undefined
+          }
+        }
+        const res = await marketMcpConfig.toMcpMounts(baseSuite, '/tmp/dsh-mcp-data', {}, resolver, { preserveCredentialTemplates: true })
+        const apiMount = res.mounts.find(m => m.serverKey === 'api')
+        const mixedMount = res.mounts.find(m => m.serverKey === 'mixed')
+        const refs = marketMcpConfig.credentialRefsInServer(baseSuite.mcp.servers.api)
+        return (
+          res.failures.length === 0 &&
+          apiMount?.config.transport === 'streamable-http' &&
+          apiMount.config.url === 'https://mcp.example.com/v1?k=${credential:API_KEY}' &&
+          apiMount.config.headers.Authorization === 'Bearer ${credential:EXISTING_TOKEN}' &&
+          !apiMount.config.url.includes('plain-secret') &&
+          mixedMount?.config.transport === 'stdio' &&
+          mixedMount.config.env.TOKEN === 'plain-secret' &&
+          mixedMount.config.env.FALLBACK === 'default-val' &&
+          refs.includes('API_KEY') &&
+          refs.includes('EXISTING_TOKEN') &&
+          resolveCalls >= 1
+        )
+      }
+    ],
+    [
+      'mcp-host-alignment: load_tools guard blocks disabled tools, session gates apply allowsMcpTool restrict and catch agent-scoped on-demand tools',
+      async () => {
+        const guards = []
+        let restrictedDeny = []
+        const registeredDefs = new Map()
+        const loadDef = { name: 'mcp__demo__api__load_tools' }
+        const dangerDef = { name: 'mcp__demo__api__drop_db' }
+        const safeDef = { name: 'mcp__demo__api__read_db' }
+        registeredDefs.set(loadDef.name, loadDef)
+        registeredDefs.set(dangerDef.name, dangerDef)
+        registeredDefs.set(safeDef.name, safeDef)
+        const fakeAgent = {
+          ctx: {
+            on: () => () => {},
+            tools: {
+              get: name => registeredDefs.get(name),
+              restrict: filter => {
+                restrictedDeny = [...(filter.deny ?? [])]
+                return () => {}
+              },
+              guard: fn => {
+                guards.push(fn)
+                return () => {}
+              }
+            }
+          }
+        }
+        let resourceAllowed = true
+        const gate = marketRuntime.attachExtensionToolGates(
+          fakeAgent,
+          {
+            mcpTools: () => [
+              { name: loadDef.name, definition: loadDef, resourceId: 'mcp:plugin:official/demo/api', suiteId: 'official/demo', scope: undefined },
+              { name: dangerDef.name, definition: dangerDef, resourceId: 'mcp:plugin:official/demo/api', suiteId: 'official/demo', scope: undefined },
+              { name: safeDef.name, definition: safeDef, resourceId: 'mcp:plugin:official/demo/api', suiteId: 'official/demo', scope: undefined }
+            ],
+            mcpServerOwners: () => [{ serverName: 'demo__api', resourceId: 'mcp:plugin:official/demo/api', suiteId: 'official/demo' }],
+            allowsMcpTool: toolName => toolName !== dangerDef.name,
+            lspProviders: () => [],
+            ownsLspTool: () => false
+          },
+          {
+            ready: () => true,
+            allows: () => resourceAllowed
+          }
+        )
+        const globalPolicyDeniedInRestrict = restrictedDeny.includes(dangerDef.name) && !restrictedDeny.includes(safeDef.name)
+        // Simulate a dynamic on-demand tool registered inside the agent child scope (distinct ToolDefinition identity).
+        const dynamicAgentScopedDef = { name: 'mcp__demo__api__loaded_later' }
+        registeredDefs.set(dynamicAgentScopedDef.name, dynamicAgentScopedDef)
+        resourceAllowed = false
+        gate.refresh()
+        const dynamicGuardResult = guards[0]?.({ agent: fakeAgent, name: dynamicAgentScopedDef.name, arguments: {} })
+        gate.dispose()
+        return globalPolicyDeniedInRestrict && typeof dynamicGuardResult === 'string' && dynamicGuardResult.includes('extension-resource-disabled')
+      }
+    ],
+    [
+      'mcp-host-alignment: buildMcpStatus exposes host advertisedToolCount for on-demand servers and connecting observation',
+      async () => {
+        const suite = {
+          id: 'demo',
+          sourceId: 'official',
+          dimension: 'user',
+          root: '/tmp/dsh-mcp-status',
+          manifestPath: '/tmp/dsh-mcp-status/plugin.json',
+          manifest: { name: 'demo', layout: 'agent-plugin-v1' },
+          enabled: true,
+          installedAt: '2026-01-01T00:00:00Z',
+          activeSurfaces: { skills: true, commands: true, agents: true, hooks: true, mcp: true, lsp: true },
+          skills: [],
+          commands: [],
+          agents: [],
+          mcp: {
+            schema: '1.1.0',
+            servers: {
+              srv: { type: 'streamable-http', url: 'https://mcp.example.com/mcp' },
+              boot: { type: 'streamable-http', url: 'https://boot.example.com/mcp' }
+            }
+          }
+        }
+        const status = marketMcp.buildMcpStatus(
+          [suite],
+          [],
+          [{ name: 'mcp__demo__srv__load_tools', description: 'loader' }],
+          new Map(),
+          undefined,
+          [],
+          [],
+          [
+            { name: 'demo__srv', configured: true, status: { state: 'connected', toolCount: 14, connectedAt: Date.now() } },
+            { name: 'demo__boot', configured: true, status: { state: 'connecting', attempt: 0 } }
+          ]
+        )
+        const srvRow = status.entries.find(e => e.serverKey === 'srv')
+        const bootRow = status.entries.find(e => e.serverKey === 'boot')
+        return (
+          srvRow?.state === 'connected' &&
+          srvRow.advertisedToolCount === 14 &&
+          srvRow.tools.length === 1 &&
+          bootRow?.state === 'connecting' &&
+          bootRow.connection?.phase === 'connecting'
         )
       }
     ]

@@ -27,6 +27,7 @@ export const SERVER_NAME_PATTERN = /^[A-Za-z0-9_-]{1,32}$/
 export interface OAuthConfig {
   enabled?: boolean
   scope?: string
+  clientId?: string
 }
 
 /** Config for connecting to an MCP server via stdio. */

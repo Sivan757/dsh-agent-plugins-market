@@ -207,6 +207,8 @@ export function createSessionExtensions({ ctx, dataRoot, runtime, hostLocale, in
           agent,
           {
             mcpTools: () => [...runtime.mcpToolOwnership(), ...(scopedContributors?.toolOwnership(agent) ?? [])],
+            mcpServerOwners: () => [...runtime.mcpServerOwners(), ...(scopedContributors?.serverOwners(agent) ?? [])],
+            allowsMcpTool: toolName => runtime.allowsMcpTool(toolName) && (scopedContributors?.allowsMcpTool(agent, toolName) ?? true),
             lspProviders: () => runtime.lsp.providerOwnership(),
             ownsLspTool: () => runtime.lsp.ownsTool()
           },

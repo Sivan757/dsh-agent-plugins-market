@@ -715,8 +715,8 @@ export class Catalog implements MarketService {
   }
 
   /** Drop one MCP server's OAuth grant and start host-managed browser authorization. */
-  async reauthorizeMcpServer(serverName: string): Promise<McpAuthorizeResult> {
-    return this.mcp.reauthorize(serverName)
+  async reauthorizeMcpServer(serverName: string, reset = true): Promise<McpAuthorizeResult> {
+    return this.mcp.reauthorize(serverName, reset)
   }
 
   /** Whether the re-authorize action can run in this composition. */

@@ -255,17 +255,28 @@ export async function apply(
   const runtime = new RuntimeReconciler(ctx, dataRoot, createRuntimeMounts(ctx, dataRoot), key => hostLocale.t(key))
   runtime.setPolicyFilter(policyFilter)
 
-  // MCP connection health.
+  // MCP connection health (scoped strictly to plugin-owned mounts so host standalone connectors are not double-reported).
   const mcpHealth = new McpHealthMonitor({ owner: serverName => runtime.mcpServerOwner(serverName) })
   ctx.effect(
     () =>
       observeMcpConnections({
-        observed: observation => mcpHealth.observe(observation),
-        forgotten: serverName => mcpHealth.forget(serverName)
+        observed: observation => {
+          if (runtime.mcpServerOwner(observation.serverName) !== undefined) mcpHealth.observe(observation)
+        },
+        forgotten: serverName => {
+          mcpHealth.forget(serverName)
+        }
       }),
     'dsh-agent-plugins-market: mcp connection health'
   )
   ctx.effect(() => () => mcpHealth.dispose(), 'dsh-agent-plugins-market: mcp health disposal')
+  ctx.effect(
+    () =>
+      ctx.on('credentials/reference-updated', (ref: string) => {
+        if (typeof ref === 'string' && runtime.usesCredential(ref)) void scheduler.request()
+      }),
+    'dsh-agent-plugins-market: credential rotation reconcile'
+  )
 
   const panels = createUserPanelStores(agentsRoot)
 
@@ -384,9 +395,10 @@ export async function apply(
       const result = await hostMcpManager.probe(serverName)
       return { ...result }
     },
+    mcpLocalProbe: serverName => runtime.probeMcpServer(serverName),
     mcpHostAuthorize: async (serverName, reset = false) => {
       if (hostMcpManager === undefined) throw new Error('host mcpManager is unavailable')
-      if (reset) await hostMcpManager.signOut(serverName).catch(() => {})
+      if (reset) await hostMcpManager.signOut(serverName)
       const attempt = await hostMcpManager.startAuthorization(serverName)
       return {
         ...(attempt.authorizationUrl === undefined ? {} : { authorizationUrl: attempt.authorizationUrl }),

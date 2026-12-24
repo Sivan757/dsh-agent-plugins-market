@@ -108,6 +108,7 @@ export function nextConnectionRead(payload: { entries: readonly McpStatusEntry[]
   let moving = false
   let earliest: number | undefined
   for (const entry of payload.entries) {
+    if (entry.state === 'connecting' || entry.authorizationPending === true) moving = true
     const connection = entry.connection
     if (connection === undefined || (connection.phase !== 'reconnecting' && connection.phase !== 'connecting')) continue
     moving = true
@@ -143,11 +144,15 @@ export interface McpToolRow {
  * allow-list and deny list both read as suite-limited; the user's own denials
  * stay selectable.
  */
-export function mcpToolRows(entry: McpStatusEntry): McpToolRow[] {
+export function mcpToolRows(entry: McpStatusEntry, probedToolNames?: readonly string[]): McpToolRow[] {
   const allowedNames = entry.suiteEnabledTools
   const suiteDenied = new Set(entry.suiteDisabledTools ?? [])
   const userDenied = new Set(entry.userDisabledTools ?? [])
-  const names = new Set<string>([...entry.tools.map(tool => tool.name), ...(allowedNames ?? []), ...suiteDenied, ...userDenied])
+  const probed = probedToolNames?.filter(name => name !== '' && name !== 'load_tools') ?? []
+  const observedNames = entry.tools.map(tool => tool.name)
+  // When a live probe returned the server's actual tool list for an on-demand mount, hide the synthetic load_tools entry.
+  const baseObserved = probed.length > 0 ? observedNames.filter(name => name !== 'load_tools') : observedNames
+  const names = new Set<string>([...baseObserved, ...probed, ...(allowedNames ?? []), ...suiteDenied, ...userDenied])
   const observed = new Map(entry.tools.map(tool => [tool.name, tool]))
   return [...names].sort().map(name => {
     const suiteLimited = (allowedNames !== undefined && !allowedNames.includes(name)) || suiteDenied.has(name)

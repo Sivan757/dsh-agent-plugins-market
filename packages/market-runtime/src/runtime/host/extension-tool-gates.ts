@@ -15,12 +15,19 @@ export interface ExtensionMcpTool extends ExtensionToolResource {
   scope: object | undefined
 }
 
+/** Live MCP server identity for guarding dynamically loaded agent-scoped on-demand tools. */
+export interface ExtensionMcpServerOwner extends ExtensionToolResource {
+  serverName: string
+}
+
 export interface ExtensionLspProvider extends ExtensionToolResource {
   extensions: readonly string[]
 }
 
 export interface ExtensionToolOwnership {
   mcpTools(): readonly ExtensionMcpTool[]
+  mcpServerOwners?(): readonly ExtensionMcpServerOwner[]
+  allowsMcpTool?(toolName: string): boolean
   lspProviders(): readonly ExtensionLspProvider[]
   ownsLspTool(): boolean
 }
@@ -105,7 +112,12 @@ export function attachExtensionToolGates(agent: Agent, ownership: ExtensionToolO
       const deny = new Set(
         ownership
           .mcpTools()
-          .filter(entry => (entry.scope === undefined || ancestors.includes(entry.scope)) && tools.get(entry.name, ancestors[0]) === entry.definition && !allows(entry))
+          .filter(
+            entry =>
+              (entry.scope === undefined || ancestors.includes(entry.scope)) &&
+              tools.get(entry.name, ancestors[0]) === entry.definition &&
+              (!allows(entry) || ownership.allowsMcpTool?.(entry.name) === false)
+          )
           .map(entry => entry.name)
       )
       if (ownership.ownsLspTool() && tools.get('lsp') !== undefined && !lspAllowed()) deny.add('lsp')
@@ -138,6 +150,10 @@ export function attachExtensionToolGates(agent: Agent, ownership: ExtensionToolO
     const definition = tools.get(exec.name, agent)
     const owned = ownership.mcpTools().find(entry => entry.definition === definition)
     if (owned !== undefined && !allows(owned)) return 'extension-resource-disabled: ' + owned.resourceId + denialSuffix()
+    if (owned === undefined && exec.name.startsWith('mcp__')) {
+      const owner = matchMcpServerOwner(ownership.mcpServerOwners?.() ?? [], exec.name)
+      if (owner !== undefined && !allows(owner)) return 'extension-resource-disabled: ' + owner.resourceId + denialSuffix()
+    }
     if (exec.name !== 'lsp' || !ownership.ownsLspTool() || definition !== tools.get('lsp')) return undefined
     const args = exec.arguments
     if (typeof args !== 'object' || args === null || !('file_path' in args) || typeof args.file_path !== 'string')
@@ -168,4 +184,13 @@ export function attachExtensionToolGates(agent: Agent, ownership: ExtensionToolO
       releaseRestriction?.()
     }
   }
+}
+
+function matchMcpServerOwner(owners: readonly ExtensionMcpServerOwner[], toolName: string): ExtensionMcpServerOwner | undefined {
+  let best: ExtensionMcpServerOwner | undefined
+  for (const owner of owners) {
+    if (!toolName.startsWith(`mcp__${owner.serverName}__`)) continue
+    if (best === undefined || owner.serverName.length > best.serverName.length) best = owner
+  }
+  return best
 }

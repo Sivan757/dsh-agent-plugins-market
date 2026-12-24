@@ -139,6 +139,21 @@ export class RuntimeReconciler {
     return this.mcp.toolOwnership()
   }
 
+  /** Live MCP server identities owned by the shared runtime mount registry. */
+  mcpServerOwners(): import('../host/extension-tool-gates.js').ExtensionMcpServerOwner[] {
+    return this.mcp.serverOwners?.() ?? []
+  }
+
+  /** Whether one public MCP tool name is permitted by the shared mount's tool filter policy. */
+  allowsMcpTool(toolName: string): boolean {
+    return this.mcp.allowsToolName?.(toolName) ?? true
+  }
+
+  /** Probe one plugin server mounted through the direct `McpClientHost` fallback. */
+  probeMcpServer(serverName: string): Promise<Record<string, unknown> | undefined> {
+    return this.mcp.probe?.(serverName) ?? Promise.resolve(undefined)
+  }
+
   /** The LSP mount registry, consumed by the LSP status surface. */
   get lsp(): LspMountPort {
     return this.lspRegistry

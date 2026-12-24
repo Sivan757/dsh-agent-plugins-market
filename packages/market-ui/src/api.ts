@@ -410,9 +410,9 @@ export async function setMcpServerToolLoading(suiteId: string, serverKey: string
 }
 
 /** Trigger explicit host OAuth authorization (or sign-out + re-authorize) for one MCP server. */
-export async function reauthorizeMcpServer(serverName: string): Promise<McpAuthorizeResult> {
+export async function reauthorizeMcpServer(serverName: string, reset = true): Promise<McpAuthorizeResult> {
   return withBusyOperation(async () => {
-    return await postAction('mcp-reauthorize', { serverName })
+    return await postAction('mcp-reauthorize', { serverName, reset })
   })
 }
 

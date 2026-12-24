@@ -214,8 +214,16 @@ export class McpService {
 
   /** Probe one named server via host `mcpManager` without disturbing its live instance. */
   async probeServer(serverName: string): Promise<Record<string, unknown>> {
-    if (this.ports.mcpHostProbe === undefined) throw new Error('host MCP probe is unavailable in this profile')
-    return this.ports.mcpHostProbe(serverName)
+    const inHost = this.ports.mcpHostServers?.().some(entry => entry.name === serverName) === true
+    if (inHost && this.ports.mcpHostProbe !== undefined) {
+      return this.ports.mcpHostProbe(serverName)
+    }
+    if (this.ports.mcpLocalProbe !== undefined) {
+      const local = await this.ports.mcpLocalProbe(serverName)
+      if (local !== undefined) return local
+    }
+    if (this.ports.mcpHostProbe !== undefined) return this.ports.mcpHostProbe(serverName)
+    throw new Error('host MCP probe is unavailable in this profile')
   }
 
   /** Active MCP backend (`host`). */
@@ -230,12 +238,12 @@ export class McpService {
   }
 
   /**
-   * Drop an existing OAuth grant and trigger host-managed browser OAuth authorization
-   * (`ctx.mcpManager.signOut` + `startAuthorization`) for one MCP server.
+   * Trigger host-managed browser OAuth authorization (`ctx.mcpManager.startAuthorization`),
+   * optionally signing out first (`reset: true`) to replace an existing grant without
+   * racing the host manager's own credential deletion and remount lifecycle.
    */
-  async reauthorize(serverName: string): Promise<McpAuthorizeResult> {
+  async reauthorize(serverName: string, reset = true): Promise<McpAuthorizeResult> {
     return this.context.enqueue(async () => {
-      await this.ports.credentialsStore?.deleteGrantRecord(serverName)
       const owner = this.ports.mcpServerOwner(serverName)
       if (owner !== undefined) {
         const { sourceId, suiteId } = splitSuiteKey(owner.suiteId)
@@ -248,7 +256,11 @@ export class McpService {
           if (existing?.auth?.enabled !== true) {
             overrides[owner.serverKey] = {
               ...(existing ?? {}),
-              auth: { enabled: true, ...(existing?.auth?.scope === undefined ? {} : { scope: existing.auth.scope }) }
+              auth: {
+                enabled: true,
+                ...(existing?.auth?.scope === undefined ? {} : { scope: existing.auth.scope }),
+                ...(existing?.auth?.clientId === undefined ? {} : { clientId: existing.auth.clientId })
+              }
             }
             await saveSuiteOverrides(this.context.dataRoot, owner.suiteId, overrides)
             await this.context.notifyChanged()
@@ -257,8 +269,9 @@ export class McpService {
         }
       }
       if (this.ports.mcpHostAuthorize !== undefined && this.ports.mcpHostServers?.().some(entry => entry.name === serverName)) {
-        return this.ports.mcpHostAuthorize(serverName, true)
+        return this.ports.mcpHostAuthorize(serverName, reset)
       }
+      if (reset) await this.ports.credentialsStore?.deleteGrantRecord(serverName)
       if (owner !== undefined) this.ports.mcpRemount(owner.suiteId, owner.serverKey)
       await this.context.notifyChanged()
       return {}

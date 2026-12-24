@@ -61,9 +61,9 @@ export function McpStatusPanel({ t, credentials, onStartChat }: McpStatusPanelPr
       await restartMcpServer(entry.name)
       return observe(entry.id)
     })
-  const reauthorize = (id: string, serverName: string): Promise<{ entry: McpStatusEntry; authorizationUrl?: string }> =>
+  const reauthorize = (id: string, serverName: string, reset = true): Promise<{ entry: McpStatusEntry; authorizationUrl?: string }> =>
     withBusyOperation(async () => {
-      const auth = await reauthorizeMcpServer(serverName)
+      const auth = await reauthorizeMcpServer(serverName, reset)
       if (auth.authorizationUrl !== undefined) {
         window.open(auth.authorizationUrl, '_blank', 'noopener,noreferrer')
       }
@@ -186,6 +186,7 @@ export function McpStatusPanel({ t, credentials, onStartChat }: McpStatusPanelPr
     const transportText = isHost && entry.transport === 'host' ? undefined : entry.transport
     const loadingText = entry.toolLoading === 'on-demand' ? t('mcpOnDemand') : undefined
     const metaText = [transportText, loadingText].filter((part): part is string => part !== undefined).join(' · ')
+    const toolCount = entry.advertisedToolCount ?? entry.tools.length
     return {
       surface: 'mcp',
       provider: entry.kind === 'plugin' ? 'suite' : 'user',
@@ -197,7 +198,7 @@ export function McpStatusPanel({ t, credentials, onStartChat }: McpStatusPanelPr
       tag: entry.kind === 'plugin' ? t('mcpPlugin') : isHost ? t('mcpHostManaged') : t('mcpDirect'),
       description: connectionNote ?? entry.endpoint ?? (isHost ? t('mcpHostConnectorsLocation') : t('mcpObservedEndpoint')),
       ...(metaText === '' ? {} : { meta: metaText }),
-      counts: [{ label: entry.tools.length === 1 ? t('mcpTool') : t('mcpTools'), count: entry.tools.length }],
+      counts: [{ label: toolCount === 1 ? t('mcpTool') : t('mcpTools'), count: toolCount }],
       keywords: [entry.name, entry.endpoint ?? '', entry.transport, entry.reason ?? '', ...(entry.credentialRefs ?? [])].join(' '),
       showSwitch: switchable,
       on: entry.state !== 'disabled',
