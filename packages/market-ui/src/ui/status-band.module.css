@@ -4,7 +4,7 @@
 .band {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   padding: 12px 14px;
   border-left: 3px solid var(--dsw-alias-label-tertiary);
   border-radius: var(--dsw-radius-lg);
@@ -36,6 +36,15 @@
   align-items: center;
   gap: 7px;
   min-width: 0;
+  flex: 1 1 auto;
+}
+
+.topActions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
 }
 
 /* What the last operation did: a line under the label row, in the success or
@@ -43,8 +52,8 @@
 .echo {
   margin: 0;
   color: var(--dsw-alias-label-primary);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: 13px;
+  line-height: 20px;
   overflow-wrap: anywhere;
 }
 
@@ -57,8 +66,8 @@
 .reason {
   margin: 0;
   color: var(--dsw-alias-label-primary);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: 13px;
+  line-height: 20px;
   overflow-wrap: anywhere;
 }
 
@@ -74,8 +83,8 @@
   margin: 0;
   color: var(--dsw-alias-label-tertiary);
   font-family: var(--ds-font-family-code);
-  font-size: 11px;
-  line-height: 16px;
+  font-size: 11.5px;
+  line-height: 17px;
   overflow-wrap: anywhere;
 }
 
@@ -83,6 +92,11 @@
 .mono {
   margin: 0;
   color: var(--dsw-alias-label-secondary);
-  font: 11.5px/18px var(--ds-font-family-code);
+  font: 12px/18px var(--ds-font-family-code);
   overflow-wrap: anywhere;
+}
+
+.bandFooter {
+  padding-top: 8px;
+  border-top: 1px solid var(--dsw-alias-border-l1);
 }

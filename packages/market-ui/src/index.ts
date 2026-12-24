@@ -5,7 +5,7 @@
  * browser externals are React, ReactDOM, and the injected `dsh.client.inject`
  * module table, so it cannot reach packages the host does not serve.
  */
-import { createElement as h, type ReactNode } from 'react'
+import { createElement as h, useSyncExternalStore, type ReactNode } from 'react'
 import { fileAddressFor } from '@deepseek-ai/dsh-util-workspace-path'
 import { createSkillCatalogRefresh, type SkillCatalogRefresh, type SkillCatalogEntry } from './ui/skill-catalog-refresh.js'
 import { watchSelectionCommits, type SelectionCommitBinding } from './ui/selection-skill-notifications.js'
@@ -68,6 +68,24 @@ interface ConfigFormsService {
   whileServed(namespaces: readonly string[], register: (served: ReadonlySet<string>) => () => void): () => void
 }
 
+/** Structural subset of host `@deepseek-ai/dsh-client-ui-workspace` service. */
+interface UiWorkspaceService {
+  startSession(
+    workspaceId?: string,
+    options?: {
+      prompt?: string
+      whenDraftExists?: 'replace' | 'append' | 'keep'
+      clearPreviousDraft?: boolean
+      agentPreset?: string
+    }
+  ): void
+}
+
+/** Structural subset of host `@deepseek-ai/dsh-client-ui-layout` service. */
+interface LayoutService {
+  selectPanel?(panelId: string | null): void
+}
+
 /** The client cordis context this plugin relies on (structural subset). */
 interface SuiteClientContext {
   effect(callback: () => unknown, label?: string): void
@@ -106,14 +124,18 @@ function PresetEntrySlot(props: {
   observer: ExtensionWindowObserver
   /** The session kit's projection reader; absent outside a session-scoped seat. */
   useProjection?: UseSessionProjection
+  subscribeStartChat: (listener: () => void) => () => void
+  getStartChat: () => ((prompt: string) => void) | undefined
 }): ReactNode {
   const enabled = useAgentPresetsEnabled()
+  const onStartChat = useSyncExternalStore(props.subscribeStartChat, props.getStartChat, () => undefined)
   if (!enabled) return null
   return h(ExtensionPresetEntry, {
     sessionId: props.sessionId,
     t: props.t,
     observer: props.observer,
     ...(props.useProjection === undefined ? {} : { useProjection: props.useProjection }),
+    onStartChat,
     renderDetail: detail => h(ExtensionDetailView, detail)
   })
 }
@@ -144,6 +166,29 @@ interface SkillRefreshServices {
 }
 
 export function apply(ctx: SuiteClientContext): void {
+  let chatStarter: ((prompt: string) => void) | undefined
+  const chatStarterListeners = new Set<() => void>()
+  const subscribeChatStarter = (listener: () => void): (() => void) => {
+    chatStarterListeners.add(listener)
+    return () => chatStarterListeners.delete(listener)
+  }
+  const notifyChatStarter = (): void => {
+    for (const listener of chatStarterListeners) listener()
+  }
+  ctx.inject?.(['uiWorkspace', 'layout'], resolved => {
+    const uiWorkspace = resolved['uiWorkspace'] as UiWorkspaceService | undefined
+    const layout = resolved['layout'] as LayoutService | undefined
+    if (typeof uiWorkspace?.startSession !== 'function') return
+    chatStarter = (prompt: string) => {
+      layout?.selectPanel?.(null)
+      uiWorkspace.startSession(undefined, { prompt, whenDraftExists: 'append' })
+    }
+    notifyChatStarter()
+    return () => {
+      chatStarter = undefined
+      notifyChatStarter()
+    }
+  })
   let catalog: SkillCatalogRefresh | undefined
   let bindingOf: ((id: string) => SelectionCommitBinding | undefined) | undefined
   const subscriptions = new Set<{ id: string; refresh: () => void; stop?: () => void }>()
@@ -205,7 +250,9 @@ export function apply(ctx: SuiteClientContext): void {
           sessionId: props.sessionId,
           t: ctx.locale.bind(NS) as ExtensionTranslate,
           observer,
-          ...(props.useProjection === undefined ? {} : { useProjection: props.useProjection })
+          ...(props.useProjection === undefined ? {} : { useProjection: props.useProjection }),
+          subscribeStartChat: subscribeChatStarter,
+          getStartChat: () => chatStarter
         })
     )
     return () => dispose?.()
@@ -258,7 +305,8 @@ export function apply(ctx: SuiteClientContext): void {
         t,
         credentials,
         isSettingsSurfaceAvailable: () => settingsSurfaceAvailable,
-        subscribeLocale: ctx.locale.subscribe === undefined ? undefined : listener => ctx.locale.subscribe!(listener)
+        subscribeLocale: ctx.locale.subscribe === undefined ? undefined : listener => ctx.locale.subscribe!(listener),
+        getStartChat: () => chatStarter
       }),
     'dsh-agent-plugins-market: legacy page mode'
   )
@@ -366,6 +414,27 @@ export function apply(ctx: SuiteClientContext): void {
     }
   })
 
+  const SettingsWorkspaceSection = (props: { close?: () => void }): ReactNode => {
+    const startChat = useSyncExternalStore(
+      subscribeChatStarter,
+      () => chatStarter,
+      () => undefined
+    )
+    const onStartChat =
+      startChat === undefined
+        ? undefined
+        : (prompt: string) => {
+            props?.close?.()
+            startChat(prompt)
+          }
+    return h(PluginWorkspace, {
+      t,
+      credentials,
+      mode: 'settings',
+      onStartChat
+    })
+  }
+
   ctx.slots.inject('settings.section', () => {
     settingsSurfaceAvailable = true
     notifyPageModeSurfaceChange()
@@ -383,12 +452,7 @@ export function apply(ctx: SuiteClientContext): void {
         locale: NS,
         inject: () => ({ t })
       },
-      () =>
-        h(PluginWorkspace, {
-          t,
-          credentials,
-          mode: 'settings'
-        })
+      (props?: { close?: () => void }) => h(SettingsWorkspaceSection, props ?? {})
     )
     return () => {
       settingsSurfaceAvailable = false

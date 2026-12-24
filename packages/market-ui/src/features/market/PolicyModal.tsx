@@ -1,6 +1,6 @@
 /** Enterprise GPO team-policy viewer, subscription binder, and doctor modal. */
 import { Fragment, createElement as h, useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { Button, SegmentedTabs, Tag, type TagTone } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, SegmentedControl, SegmentedTabs, Tag, type TagTone } from '@deepseek-ai/dsh-client-ui-primitives'
 import {
   parseEnterprisePolicyDocument,
   parsePolicyLink,
@@ -206,6 +206,7 @@ export function PolicyModal({ t, policy, prefill, onClose, onUpdated }: PolicyMo
       if (resolvedUrl.toLowerCase().startsWith('dsh://')) {
         const parsed = parsePolicyLink(resolvedUrl)
         if (!parsed.ok) {
+          setTab('overview')
           setAlert(parsed.error)
           return
         }
@@ -213,6 +214,7 @@ export function PolicyModal({ t, policy, prefill, onClose, onUpdated }: PolicyMo
         if (parsed.intent.pubkey !== undefined && resolvedPubkey === '') resolvedPubkey = parsed.intent.pubkey
       }
       if (resolvedUrl === '') {
+        setTab('overview')
         setAlert(t('detailRequired'))
         return
       }
@@ -220,6 +222,7 @@ export function PolicyModal({ t, policy, prefill, onClose, onUpdated }: PolicyMo
     } else if (mode === 'file') {
       const resolvedPath = filePath.trim()
       if (resolvedPath === '') {
+        setTab('overview')
         setAlert(t('detailRequired'))
         return
       }
@@ -229,11 +232,13 @@ export function PolicyModal({ t, policy, prefill, onClose, onUpdated }: PolicyMo
       try {
         parsedJson = JSON.parse(jsonText)
       } catch {
+        setTab('overview')
         setAlert(t('policyInvalidJson'))
         return
       }
       const checked = parseEnterprisePolicyDocument(parsedJson)
       if (!checked.ok) {
+        setTab('overview')
         setAlert(checked.error)
         return
       }
@@ -301,17 +306,6 @@ export function PolicyModal({ t, policy, prefill, onClose, onUpdated }: PolicyMo
   const canUnbind = policy?.binding !== undefined && policy.osManaged !== true
   const canSync = active || policy?.binding !== undefined
   const lastSyncText = policy?.lastSyncedAt === undefined ? t('policyNeverSynced') : (lastChangeLabel(t, policy.lastSyncedAt) ?? policy.lastSyncedAt)
-
-  const segment = (value: PolicyBindMode, label: string): ReactNode =>
-    h(
-      'button',
-      {
-        type: 'button',
-        'aria-pressed': mode === value,
-        onClick: () => setMode(value)
-      },
-      label
-    )
 
   const overviewTabId = `${tabsId}-overview`
   const overviewPanelId = `${tabsId}-overview-panel`
@@ -394,7 +388,19 @@ export function PolicyModal({ t, policy, prefill, onClose, onUpdated }: PolicyMo
         h(Tag, { tone: active ? 'success' : 'neutral' }, active ? t('policyStatusActive') : t('policyStatusInactive')),
         active && gov !== undefined ? h(Tag, { tone: gov.allowUserSources ? 'info' : 'warning' }, gov.allowUserSources ? t('policyModeBaseline') : t('policyModeAllowlist')) : null,
         active && policy?.channel !== undefined ? h(Tag, { tone: 'quiet' }, policy.channel) : null,
-        policy?.approvalRequired === true ? h(Tag, { tone: 'warning' }, t('policyApprovalBadge')) : null
+        policy?.approvalRequired === true ? h(Tag, { tone: 'warning' }, t('policyApprovalBadge')) : null,
+        canSync
+          ? h(
+              Button,
+              {
+                size: 'sm',
+                variant: 'outline',
+                disabled: busy,
+                onClick: () => void handleSync()
+              },
+              t('policySyncNow')
+            )
+          : null
       ),
       active && policy !== undefined
         ? h(KvGrid, {
@@ -437,7 +443,19 @@ export function PolicyModal({ t, policy, prefill, onClose, onUpdated }: PolicyMo
       'div',
       { className: `${panelCss.block} ${css.policySection}` },
       h('h4', { className: panelCss.blockHead }, t('policyBindSection')),
-      h('div', { className: formCss.seg }, segment('url', t('policyModeUrl')), segment('file', t('policyModeFile')), segment('json', t('policyModeJson'))),
+      h(SegmentedControl<PolicyBindMode>, {
+        id: 'policy-bind-mode',
+        value: mode,
+        options: [
+          { value: 'url', label: t('policyModeUrl') },
+          { value: 'file', label: t('policyModeFile') },
+          { value: 'json', label: t('policyModeJson') }
+        ],
+        label: t('policyBindSection'),
+        disabled: busy,
+        className: formCss.segSelf,
+        onChange: setMode
+      }),
       mode === 'url'
         ? h(
             'label',
@@ -543,9 +561,8 @@ export function PolicyModal({ t, policy, prefill, onClose, onUpdated }: PolicyMo
     closeLabel: t('cancel'),
     actions: [
       canUnbind ? h(Button, { key: 'unbind', variant: 'ghost', disabled: busy, onClick: () => void handleUnbind() }, t('policyUnbind')) : null,
-      canSync ? h(Button, { key: 'sync', variant: 'outline', disabled: busy, onClick: () => void handleSync() }, t('policySyncNow')) : null,
       h(Button, { key: 'close', variant: 'outline', disabled: busy, onClick: onClose }, t('cancel')),
-      tab === 'overview' ? h(Button, { key: 'bind', variant: 'primary', disabled: busy, onClick: () => void handleBind() }, t('policyBindSubmit')) : null
+      h(Button, { key: 'bind', variant: 'primary', disabled: busy, onClick: () => void handleBind() }, t('policyBindSubmit'))
     ],
     children: h(
       Fragment,

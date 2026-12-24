@@ -49,7 +49,8 @@ export function ServerConfigDetail({
   t,
   credentials,
   onSaved,
-  onDirtyChange
+  onDirtyChange,
+  onError
 }: {
   kind: ServerKind
   /** The service's declaration key; absent while creating one. */
@@ -61,6 +62,7 @@ export function ServerConfigDetail({
   credentials?: CredentialApi
   onSaved?: () => void
   onDirtyChange?: (dirty: boolean) => void
+  onError?: (error: string | undefined) => void
 }): ReactNode {
   const localCreate = create && kind === 'lsp'
   const [text, setText] = useState<string | undefined>(localCreate ? NEW_LSP_DOCUMENT : undefined)
@@ -81,6 +83,9 @@ export function ServerConfigDetail({
   useEffect(() => {
     onDirtyChange?.(dirty)
   }, [dirty, onDirtyChange])
+  useEffect(() => {
+    onError?.(error)
+  }, [error, onError])
 
   const readDocument = (source: string): ServerDocument => parseServerDocument(source, serverKey)
 
@@ -187,7 +192,7 @@ export function ServerConfigDetail({
   return h(
     'section',
     null,
-    error ? h('p', { role: 'alert', className: css.error }, error) : null,
+    error && onError === undefined ? h('p', { role: 'alert', className: css.error }, error) : null,
     loading
       ? h('p', { role: 'status' }, t('loading'))
       : text === undefined

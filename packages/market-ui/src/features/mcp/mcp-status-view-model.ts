@@ -1,5 +1,54 @@
 /** Pure MCP status filtering: the predicate the shared renderer counts tabs through. */
 import type { McpStatusEntry } from '../../api.js'
+import type { Translate } from '../../i18n.js'
+import type { ResourceFilter } from '../../ui/ResourceSurface.js'
+
+export type McpProviderBucket = 'suite' | 'host' | 'user'
+
+/** Classify an MCP entry into Plugin, Host-managed, or non-host User direct. */
+export function mcpProviderBucket(entry: McpStatusEntry): McpProviderBucket {
+  if (entry.kind === 'plugin') return 'suite'
+  if (entry.hostManaged === true) return 'host'
+  return 'user'
+}
+
+/**
+ * Provider filter cuts for MCP Connectors: All / Plugin / Host, plus User only
+ * when non-host direct entries actually exist.
+ */
+export function mcpProviderCuts(entries: readonly McpStatusEntry[], t: Translate): ResourceFilter[] {
+  const byId = new Map(entries.map(entry => [entry.id, entry]))
+  const hasUser = entries.some(entry => mcpProviderBucket(entry) === 'user')
+  const cuts: ResourceFilter[] = [
+    {
+      id: 'suite',
+      label: t('mcpPlugin'),
+      match: entry => {
+        const row = byId.get(entry.id)
+        return row !== undefined && mcpProviderBucket(row) === 'suite'
+      }
+    },
+    {
+      id: 'host',
+      label: t('mcpHostTab'),
+      match: entry => {
+        const row = byId.get(entry.id)
+        return row !== undefined && mcpProviderBucket(row) === 'host'
+      }
+    }
+  ]
+  if (hasUser) {
+    cuts.push({
+      id: 'user',
+      label: t('panelSourceUser'),
+      match: entry => {
+        const row = byId.get(entry.id)
+        return row !== undefined && mcpProviderBucket(row) === 'user'
+      }
+    })
+  }
+  return cuts
+}
 
 /**
  * MCP status list filter.

@@ -291,68 +291,74 @@
   font-size: 12px;
 }
 
-.discoverStage {
+.discoverBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-lg);
+  background: var(--dsw-alias-bg-layer-2);
+}
+
+.discoverBannerMeta {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 2px;
+  min-width: 0;
 }
 
-.discoverHint {
-  margin: 0;
-  font-size: 12px;
+.discoverBannerTitle {
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  font-weight: 600;
   line-height: 18px;
+}
+
+.discoverBannerDesc {
+  margin: 0;
   color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 17px;
 }
 
-.discoverFrameWrap {
-  position: relative;
-  width: 100%;
-  height: 520px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: var(--dsw-radius-md);
-  background: var(--dsw-alias-bg-layer-1);
-  overflow: hidden;
-}
-
-.discoverFrame {
-  width: 100%;
-  height: 100%;
-  border: none;
-  background: transparent;
-  color-scheme: normal;
-  display: block;
-}
-
-.discoverOverlay,
-.discoverFallback {
+.emptyOnboarding {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  padding: 24px;
-  text-align: center;
-  color: var(--dsw-alias-label-secondary);
-  font-size: 13px;
-}
-
-.discoverOverlay {
-  position: absolute;
-  inset: 0;
-  background: var(--dsw-alias-bg-layer-1);
-}
-
-.discoverFallback {
-  height: 520px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: var(--dsw-radius-md);
+  gap: 8px;
+  max-width: 440px;
+  margin: 32px auto;
+  padding: 20px 18px;
+  border: 1px dashed var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-xl);
   background: var(--dsw-alias-bg-layer-2);
+  text-align: center;
 }
 
-.discoverError {
+.emptyOnboardingTitle {
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.emptyOnboardingDesc {
   margin: 0;
-  color: var(--dsw-alias-state-error-primary);
-  font-weight: 500;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.emptyOnboardingActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 4px;
 }
 
 /* --- enterprise team policy banner & modal ---------------------------------------- */

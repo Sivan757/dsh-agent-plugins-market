@@ -55,6 +55,6 @@ export function BilingualToggle({ t, showOriginal, onToggle }: BilingualTogglePr
       'data-bilingual-toggle': true,
       onClick: onToggle
     },
-    h(IconGlobeOutlineMedium)
+    h(IconGlobeOutlineMedium, { size: 16 })
   )
 }

@@ -8,14 +8,15 @@
  *
  * @module features/instructions/InstructionDetail
  */
-import { createElement as h, type ReactNode } from 'react'
+import { Fragment, createElement as h, type ReactNode } from 'react'
 import { Button, Tag } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InstructionRow } from '../../api.js'
 import type { Translate } from '../../i18n.js'
 import { DetailModal } from '../../ui/DetailModal.js'
 import { KvGrid, kvCell } from '../../ui/DetailRows.js'
+import { MarkdownDocument } from '../../ui/MarkdownDocument.js'
+import { StatusBand, type BandTone } from '../../ui/StatusBand.js'
 import { statusLocaleKey } from './instructions-view-model.js'
-import css from './instructions.module.css'
 import panelCss from '../../ui/panel.module.css'
 
 /** The dialog's inputs. */
@@ -42,38 +43,54 @@ function scopeLabel(t: Translate, row: InstructionRow): string {
   return row.scope === 'agents-global' ? t('instructionsScopeAgentsGlobal') : t('instructionsScopeUserGlobal')
 }
 
+function bandPropsForStatus(status: InstructionRow['status']): { dot: 'done' | 'warning' | 'idle'; tone: BandTone } {
+  if (status === 'loaded') return { dot: 'done', tone: 'success' }
+  if (status === 'truncated' || status === 'over-budget' || status === 'source-over-budget') return { dot: 'warning', tone: 'warn' }
+  return { dot: 'idle', tone: 'neutral' }
+}
+
 /** One instruction file's detail: where it lives, what it contributes, what it says. */
 export function InstructionDetail({ t, row, budget, onClose, onEdit, onDelete }: InstructionDetailProps): ReactNode {
   const preview = row.content ?? undefined
+  const band = bandPropsForStatus(row.status)
   return h(DetailModal, {
     open: true,
     onClose,
     title: row.candidate,
-    description: row.displayPath,
-    closeLabel: t('cancel'),
+    closeLabel: t('mcpClose'),
     actions: [
       onDelete === undefined ? null : h(Button, { key: 'delete', variant: 'ghost', onClick: onDelete }, t('panelDelete')),
-      onEdit === undefined ? null : h(Button, { key: 'edit', variant: 'primary', onClick: onEdit }, t('instructionsEdit')),
-      h(Button, { key: 'done', variant: 'ghost', onClick: onClose }, t('detailDone'))
+      onEdit === undefined ? null : h(Button, { key: 'edit', variant: 'primary', onClick: onEdit }, t('instructionsEdit'))
     ],
     children: h(
       'div',
-      null,
-      h('h3', { className: panelCss.blockTitle }, t('instructionsDetailChain')),
-      h(KvGrid, {
-        cells: [
-          kvCell(t('sourceLabel'), scopeLabel(t, row)),
-          kvCell(t('instructionsDetailPath'), row.path, true),
-          kvCell(t('instructionsDetailStatus'), t(statusLocaleKey(row.status))),
-          row.size === undefined ? null : kvCell(t('instructionsDetailSize'), t('instructionsRowSize', { bytes: row.size })),
-          kvCell(t('instructionsDetailShare'), t('instructionsDetailShareValue', { used: String(row.size ?? 0), budget: String(budget) })),
-          row.duplicateOf === undefined ? null : kvCell(t('instructionsDetailDuplicateOf'), row.duplicateOf, true)
-        ]
+      { className: panelCss.detailStack },
+      h(StatusBand, {
+        t,
+        dot: band.dot,
+        tone: band.tone,
+        labels: h(Fragment, null, statusTag(t, row), h(Tag, null, scopeLabel(t, row))),
+        mono: row.path
       }),
-      h('h3', { className: panelCss.blockTitle }, t('instructionsPreviewLabel')),
-      preview === undefined
-        ? h('p', { className: panelCss.detailProse }, t('instructionsDetailNoPreview'))
-        : h('pre', { className: css.preview, 'data-instruction-preview': '' }, preview)
+      h(
+        'div',
+        { className: panelCss.block },
+        h('h4', { className: panelCss.blockHead }, t('instructionsDetailChain')),
+        h(KvGrid, {
+          cells: [
+            row.path !== row.displayPath ? kvCell(t('instructionsDetailPath'), row.path, true) : null,
+            row.size === undefined ? null : kvCell(t('instructionsDetailSize'), t('instructionsRowSize', { bytes: row.size })),
+            kvCell(t('instructionsDetailShare'), t('instructionsDetailShareValue', { used: String(row.size ?? 0), budget: String(budget) })),
+            row.duplicateOf === undefined ? null : kvCell(t('instructionsDetailDuplicateOf'), row.duplicateOf, true)
+          ]
+        })
+      ),
+      h(
+        'div',
+        { className: panelCss.block },
+        h('h4', { className: panelCss.blockHead }, t('instructionsPreviewLabel')),
+        preview === undefined ? h('p', { className: panelCss.detailProse }, t('instructionsDetailNoPreview')) : h(MarkdownDocument, { text: preview, t })
+      )
     )
   })
 }

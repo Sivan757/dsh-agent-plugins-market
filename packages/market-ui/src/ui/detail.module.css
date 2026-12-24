@@ -94,6 +94,7 @@
   position: absolute;
   top: 0;
   right: 2px;
+  z-index: 20;
   width: 6px;
   border-radius: 999px;
   corner-shape: round;
@@ -165,9 +166,33 @@
 .footerSlot:empty {
   display: none;
 }
-/* The frontmatter, shown as authored: the prototype's mono block. */
-.frontmatter {
+.footerUtility {
+  margin-right: auto;
+}
+/* Frontmatter stays inspectable inside a collapsed disclosure so the rendered body leads. */
+.frontmatterDetails {
   margin: 0 0 10px;
+}
+.frontmatterSummary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  user-select: none;
+}
+.frontmatterSummary:hover {
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+.frontmatter {
+  margin: 6px 0 0;
   padding: 8px 10px;
   border: 1px solid var(--dsw-alias-border-l2);
   border-radius: var(--dsw-radius-lg);

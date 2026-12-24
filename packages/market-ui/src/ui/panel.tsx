@@ -9,10 +9,11 @@
  * @module client/ui/panel
  */
 import { createElement as h, useEffect, useState, type ReactNode } from 'react'
-import { Button, IconLoadingOutlineMedium, IconPlusOutlineMedium, IconRefreshOutlineMedium } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconLoadingOutlineMedium, IconRefreshOutlineMedium } from '@deepseek-ai/dsh-client-ui-primitives'
 import css from './panel.module.css'
 import cardCss from './resource-card.module.css'
 import formCss from './form.module.css'
+import { AddEntryMenu, type AddFormSubmenuItem } from './AddEntryMenu.js'
 import { beginBusyOperation } from './busy-operation.js'
 import { CodeEditor } from './CodeEditor.js'
 import { DetailModal, FormDialog } from './DetailModal.js'
@@ -23,7 +24,12 @@ import { clientErrorMessage } from './error-message.js'
 /** The trailing header commands have one position and one visual treatment. */
 export function PanelActions(props: {
   addLabel?: string
-  onAdd?: () => void
+  onAdd?: (() => void) | undefined
+  formItems?: readonly AddFormSubmenuItem[] | undefined
+  onStartChat?: (() => void) | undefined
+  createByFormLabel?: string | undefined
+  createViaChatLabel?: string | undefined
+  chatMenuHint?: string | undefined
   refreshLabel?: string
   onRefresh?: () => void
   /**
@@ -42,13 +48,18 @@ export function PanelActions(props: {
     'div',
     { className: css.headerActions },
     props.extra,
-    props.onAdd === undefined
+    props.onAdd === undefined && props.formItems === undefined && props.onStartChat === undefined
       ? null
-      : h(
-          'button',
-          { type: 'button', className: cardCss.iconBtn, disabled: props.busy, title: props.addLabel, 'aria-label': props.addLabel, onClick: props.onAdd },
-          h(IconPlusOutlineMedium, { size: 16 })
-        ),
+      : h(AddEntryMenu, {
+          addLabel: props.addLabel ?? '',
+          onAddForm: props.onAdd,
+          formItems: props.formItems,
+          onStartChat: props.onStartChat,
+          createByFormLabel: props.createByFormLabel,
+          createViaChatLabel: props.createViaChatLabel,
+          menuHint: props.chatMenuHint,
+          busy: props.busy
+        }),
     props.onRefresh === undefined
       ? null
       : h(
@@ -215,9 +226,12 @@ export function EntryEditorModal(props: {
       'div',
       { className: formCss.editorStack },
       // The identity row sits above the body: an entry's name is the one field
-      // the document cannot supply.
+      // the document cannot supply. Paired fields (such as command argument-hint)
+      // stay editable in edit mode when the body is editable.
       props.state.mode !== 'create'
-        ? null
+        ? props.state.routingOnly === true || props.renderNamePairField === undefined
+          ? null
+          : props.renderNamePairField(current.text, text => setDraft({ ...current, text }))
         : props.renderNamePairField === undefined
           ? h('label', { className: formCss.field }, h('span', null, props.nameLabel), nameControl)
           : h(
@@ -259,6 +273,8 @@ export function EntryEditorModal(props: {
 export interface PanelConfirmState {
   title: string
   description?: string
+  /** Optional per-confirm primary label override. */
+  confirmLabel?: string
   /** Optional extra checkbox (e.g. "also delete local files"). */
   checkbox?: { label: string; checked: boolean }
   onConfirm: (checkboxChecked: boolean) => Promise<void> | void
@@ -285,7 +301,7 @@ export function ConfirmModal(props: { state: PanelConfirmState | undefined; conf
       size: 'sm',
       frame: false,
       actions: [
-        h(Button, { key: 'cancel', variant: 'ghost', onClick: props.onClose }, props.cancelLabel),
+        h(Button, { key: 'cancel', variant: 'outline', onClick: props.onClose }, props.cancelLabel),
         h(
           Button,
           {
@@ -296,7 +312,7 @@ export function ConfirmModal(props: { state: PanelConfirmState | undefined; conf
               void Promise.resolve(state.onConfirm(checked)).then(() => props.onClose())
             }
           },
-          props.confirmLabel
+          state.confirmLabel ?? props.confirmLabel
         )
       ]
     },

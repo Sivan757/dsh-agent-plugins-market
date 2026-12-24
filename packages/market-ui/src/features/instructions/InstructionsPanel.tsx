@@ -11,10 +11,11 @@
  */
 import { useEffect, useState, type ReactNode } from 'react'
 import { createElement as h } from 'react'
-import { Button, Menu, IconPlusOutlineMedium, IconTrashOutlineMedium } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconTrashOutlineMedium } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InstructionDeleteResult, InstructionRow, InstructionsPayload, InstructionScope } from '../../api.js'
 import { deleteInstructionFile, fetchInstructions, saveInstructionFile } from '../../api.js'
 import type { Translate } from '../../i18n.js'
+import { buildChatCreationPrompt } from '../../ui/chat-prompts.js'
 import { clientErrorMessage } from '../../ui/error-message.js'
 import { CodeEditor } from '../../ui/CodeEditor.js'
 import { ResourceSurface } from '../../ui/ResourceSurface.js'
@@ -26,7 +27,6 @@ import { InstructionDetail } from './InstructionDetail.js'
 import { statusLocaleKey } from './instructions-view-model.js'
 import css from './instructions.module.css'
 import panelCss from '../../ui/panel.module.css'
-import cardCss from '../../ui/resource-card.module.css'
 
 /** The one drafting session the editor holds. */
 interface EditorState {
@@ -42,6 +42,7 @@ interface InstructionsPanelProps {
   t: Translate
   /** The live session whose workspace to describe; omitted means the host process directory. */
   sessionId?: string
+  onStartChat?: ((prompt: string) => void) | undefined
 }
 
 /**
@@ -62,15 +63,15 @@ function byteLength(text: string): number {
 }
 
 /** The workspace instruction surface. */
-export function InstructionsPanel({ t, sessionId }: InstructionsPanelProps): ReactNode {
+export function InstructionsPanel({ t, sessionId, onStartChat }: InstructionsPanelProps): ReactNode {
   const [payload, setPayload] = useState<InstructionsPayload | undefined>(undefined)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | undefined>(undefined)
+  const [editorError, setEditorError] = useState<string | undefined>(undefined)
   const [notice, setNotice] = useState<string | undefined>(undefined)
   const [editor, setEditor] = useState<EditorState | undefined>(undefined)
   /** The chain entry the reader opened: reading first, editing on request. */
   const [detail, setDetail] = useState<InstructionRow | undefined>(undefined)
-  const [createOpen, setCreateOpen] = useState(false)
   const [confirm, setConfirm] = useState<PanelConfirmState | undefined>(undefined)
 
   const refresh = (): void => {
@@ -89,7 +90,7 @@ export function InstructionsPanel({ t, sessionId }: InstructionsPanelProps): Rea
 
   const openEditor = (row: InstructionRow): void => {
     setNotice(undefined)
-    setError(undefined)
+    setEditorError(undefined)
     // The read carries each existing file's text, so the editor opens on what is
     // on disk. A file over the per-file cap carries none, and its draft starts
     // empty rather than showing content the host refuses to load.
@@ -97,13 +98,14 @@ export function InstructionsPanel({ t, sessionId }: InstructionsPanelProps): Rea
   }
 
   const save = async (draft: EditorState): Promise<boolean> => {
+    setEditorError(undefined)
     try {
       await saveInstructionFile({ scope: draft.scope, directory: draft.directory, candidate: draft.candidate, text: draft.text }, sessionId)
       setEditor(undefined)
       refresh()
       return true
     } catch (caught) {
-      setError(clientErrorMessage(t, caught))
+      setEditorError(clientErrorMessage(t, caught))
       return false
     }
   }
@@ -148,44 +150,24 @@ export function InstructionsPanel({ t, sessionId }: InstructionsPanelProps): Rea
     { className: css.surface },
     h(PanelHeader, {
       subtitle: t('instructionsSubtitle'),
-      actions: h(
-        'div',
-        { className: css.headerActions },
-        // Which file to create is the reader's question, not a default: the chain has one
-        // candidate per root and the project's are the ones that go into the repository.
-        h(Menu, {
-          open: createOpen,
-          onClose: () => setCreateOpen(false),
-          portal: true,
-          compact: true,
-          align: 'end',
-          // The same 24px icon button every other panel puts in this corner: the header
-          // holds icons, and a text button here made this the one face whose add control
-          // changed the header's width. The label moves to the title and the accessible
-          // name, and the menu still asks which file to create.
-          anchor: h(
-            'button',
-            {
-              type: 'button',
-              className: cardCss.iconBtn,
-              title: t('instructionsCreate'),
-              'aria-label': t('instructionsCreate'),
-              'aria-haspopup': 'menu',
-              'aria-expanded': createOpen,
-              disabled: missingRows.length === 0,
-              onClick: () => setCreateOpen(value => !value)
-            },
-            h(IconPlusOutlineMedium, { size: 16 })
-          ),
-          items: missingRows.map(row => ({ id: `${row.scope}:${row.directory}:${row.candidate}`, label: row.displayPath + ' · ' + scopeName(t, row) })),
-          onSelect: (id: string) => {
-            setCreateOpen(false)
-            const row = missingRows.find(entry => `${entry.scope}:${entry.directory}:${entry.candidate}` === id)
-            if (row !== undefined) openEditor(row)
-          }
-        }),
-        h(PanelActions, { refreshLabel: t('refresh'), onRefresh: refresh, busy: loading })
-      )
+      actions: h(PanelActions, {
+        addLabel: t('instructionsCreate'),
+        formItems: missingRows.map(row => ({
+          id: `${row.scope}:${row.directory}:${row.candidate}`,
+          label: row.displayPath + ' · ' + scopeName(t, row),
+          onSelect: () => openEditor(row)
+        })),
+        ...(onStartChat === undefined
+          ? {}
+          : {
+              onStartChat: () => onStartChat(buildChatCreationPrompt(t, 'instructions')),
+              createByFormLabel: t('createByForm'),
+              createViaChatLabel: t('createViaChat')
+            }),
+        refreshLabel: t('refresh'),
+        onRefresh: refresh,
+        busy: loading
+      })
     }),
     error === undefined ? null : h(ReadFailed, { message: error, retryLabel: t('readRetry'), onRetry: refresh }),
     payload?.error === undefined ? null : h('div', { className: css.error, role: 'alert' }, t('instructionsErrorTitle'), ' ', payload.error),
@@ -245,6 +227,10 @@ export function InstructionsPanel({ t, sessionId }: InstructionsPanelProps): Rea
       onOpen: id => {
         const row = rows.find(entry => `${entry.scope}:${entry.directory}:${entry.candidate}` === id)
         if (row !== undefined) setDetail(row)
+      },
+      onEdit: id => {
+        const row = rows.find(entry => `${entry.scope}:${entry.directory}:${entry.candidate}` === id)
+        if (row !== undefined) openEditor(row)
       }
     }),
     // Reading is its own step: a card opens the file, and the buttons inside it start
@@ -277,16 +263,7 @@ export function InstructionsPanel({ t, sessionId }: InstructionsPanelProps): Rea
           onChange: setEditor,
           onClose: () => setEditor(undefined),
           onSave: save,
-          error,
-          // The editor keeps its own delete button, the way the detail does: the card's
-          // icon and the dialog's button both open the same confirmation.
-          onDelete: editor.exists
-            ? () => {
-                const target = editor
-                setEditor(undefined)
-                askDelete(target)
-              }
-            : undefined
+          error: editorError
         }),
     h(ConfirmModal, { state: confirm, confirmLabel: t('panelDelete'), cancelLabel: t('cancel'), onClose: () => setConfirm(undefined) })
   )
@@ -309,10 +286,8 @@ function InstructionEditor(props: {
   onChange: (draft: EditorState) => void
   onClose: () => void
   onSave: (draft: EditorState) => Promise<boolean>
-  /** Removes the file the dialog shows; omitted for a file that does not exist yet. */
-  onDelete?: () => void
 }): ReactNode {
-  const { t, draft, maxSourceBytes, error, onChange, onClose, onSave, onDelete } = props
+  const { t, draft, maxSourceBytes, error, onChange, onClose, onSave } = props
   const [busy, setBusy] = useState(false)
   const bytes = byteLength(draft.text)
   const overLimit = bytes > maxSourceBytes
@@ -325,7 +300,6 @@ function InstructionEditor(props: {
       closeLabel: t('cancel'),
       ...(error === undefined ? {} : { alert: error }),
       actions: [
-        onDelete === undefined ? null : h(Button, { key: 'delete', variant: 'ghost', onClick: onDelete }, t('panelDelete')),
         h(Button, { key: 'cancel', variant: 'outline', onClick: onClose }, t('cancel')),
         h(
           Button,

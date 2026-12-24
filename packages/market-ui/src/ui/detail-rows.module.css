@@ -20,15 +20,24 @@
 .documentRows .actionHeader[data-open='true'] {
   position: sticky;
   top: 0;
-  z-index: 1;
+  z-index: 10;
+  border-bottom: 1px solid var(--dsw-alias-border-l2);
   background: var(--dsw-alias-interactive-bg-hover-solid);
+}
+.documentRows .actionHeader[data-open='true'] + .body {
+  border-top: none;
+}
+.documentRows .body {
+  position: relative;
+  z-index: 0;
+  isolation: isolate;
 }
 
 /* A frame whose content is one sentence rather than rows. */
 .notice {
   padding: 9px 12px;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 18px;
 }
 
@@ -80,8 +89,9 @@ button.row {
   overflow: hidden;
   color: var(--dsw-alias-label-primary);
   font-family: var(--ds-font-family-code);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
+  line-height: 18px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -89,7 +99,8 @@ button.row {
 .summary {
   overflow: hidden;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 11.5px;
+  font-size: 12px;
+  line-height: 18px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

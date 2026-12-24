@@ -15,8 +15,9 @@ export const extensionPresetsEn = {
   epSummaryStyle: 'style {style}',
   epSummaryStylePending: 'style {style} (not captured yet, so it injects nothing)',
   epSummaryNoStyle: 'no output style',
-  epSummaryFiles: '{count} prompt files listed',
-  epSummaryFilesPartial: '{count} prompt files · {missing} not injected',
+  epSummaryFiles: '{count} prompt files',
+  epSummaryFilesPartial: '{count} prompt files · {missing} inactive',
+  epTabInstalled: 'Installed',
   epSelected: 'Preset selected',
   epSelectedWithStyle: 'Preset selected · output style is now {style}',
   epScopeProject: 'project',
@@ -99,7 +100,8 @@ export const extensionPresetsEn = {
   epCommands: 'Commands',
   epAgents: 'Agents',
   epMcp: 'MCP',
-  epLsp: 'LSP'
+  epLsp: 'LSP',
+  epCreateViaChat: 'Create via chat'
 } as const
 export type ExtensionPresetLocaleKey = keyof typeof extensionPresetsEn
 export const extensionPresetsZh: Record<ExtensionPresetLocaleKey, string> = {
@@ -119,8 +121,9 @@ export const extensionPresetsZh: Record<ExtensionPresetLocaleKey, string> = {
   epSummaryStyle: '风格 {style}',
   epSummaryStylePending: '风格 {style}（未抓取，暂不生效）',
   epSummaryNoStyle: '未带输出风格',
-  epSummaryFiles: '列出 {count} 个提示词文件',
-  epSummaryFilesPartial: '列出 {count} 个提示词文件 · {missing} 个未注入',
+  epSummaryFiles: '{count} 个系统提示词',
+  epSummaryFilesPartial: '{count} 个系统提示词 · {missing} 个未生效',
+  epTabInstalled: '已装扩展',
   epSelected: '已切换预设',
   epSelectedWithStyle: '已切换预设 · 输出风格改为 {style}',
   epScopeProject: '项目',
@@ -203,5 +206,6 @@ export const extensionPresetsZh: Record<ExtensionPresetLocaleKey, string> = {
   epCommands: '快捷指令',
   epAgents: '专家',
   epMcp: 'MCP',
-  epLsp: 'LSP'
+  epLsp: 'LSP',
+  epCreateViaChat: '通过会话创建'
 }

@@ -73,6 +73,7 @@
   scrollbar-gutter: stable;
   align-content: start;
   align-items: stretch;
+  padding-bottom: 8px;
 }
 /* Grid: two columns are the floor, not a stop on the way down. The settings
    panel hands a resource list roughly 560px, which `minmax(320px, 1fr)` can
@@ -309,13 +310,16 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Two lines through a bounded block: the nested-scroll compositor paints
-   `-webkit-box` text outside its box, so clamping stays height-based. The block
-   is capped, never reserved — a one-line description leaves a shorter card. */
+/* Two-line ellipsis clamp so long descriptions break cleanly with `…` rather than
+   being sliced mid-glyph at the bottom border. */
 .desc {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   margin: 0;
   max-height: 34px;
   overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--dsw-alias-label-secondary);
   font-size: 12px;
   line-height: 17px;
@@ -430,8 +434,34 @@
   outline-offset: 2px;
 }
 
-/* Above the narrow container breakpoint the cluster stays in the grid, so only
-   the secondary icons fade — the switch and a primary CTA keep their place. */
+/* Secondary hover icons float cleanly in a gradient-masked plate inside grid cards
+   so card titles keep full width at rest and never jitter when hovered. */
+.hoverActionsPlate {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.collection[data-resource-view='grid'] .hoverActionsPlate {
+  position: absolute;
+  top: 50%;
+  right: calc(100% + 2px);
+  z-index: 2;
+  padding: 2px 4px 2px 18px;
+  border-radius: var(--dsw-radius-md);
+  background: linear-gradient(90deg, transparent 0%, var(--dsw-alias-interactive-bg-hover) 32%, var(--dsw-alias-interactive-bg-hover) 100%);
+  transform: translateY(-50%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.14s ease;
+}
+
+.collection[data-resource-view='grid'] .card[data-resource-state]:hover .hoverActionsPlate,
+.collection[data-resource-view='grid'] .card[data-resource-state]:focus-within .hoverActionsPlate {
+  opacity: 1;
+  pointer-events: auto;
+}
+
 .revealOnHover {
   opacity: 0;
   transition: opacity 0.14s ease;

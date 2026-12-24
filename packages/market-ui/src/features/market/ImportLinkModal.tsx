@@ -1,13 +1,24 @@
-/** 1-click URL schema import confirmation modal (`dsh://`, `#/agent-plugins/import`, or `https://`). */
+/** Unified Online Market launcher + 1-click URL schema import confirmation modal (`dsh://`, `#/agent-plugins/import`, or `https://`). */
 import { Fragment, createElement as h, useEffect, useState, type ReactNode } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import { parseImportLink, parsePolicyLink, type MarketImportIntent, type PolicyLinkIntent } from '../../../../market-contracts/src/index.js'
 import type { Translate } from '../../i18n.js'
 import { FormDialog } from '../../ui/DetailModal.js'
 import formCss from '../../ui/form.module.css'
+import css from './market.module.css'
+
+export const ONLINE_MARKET_ORIGIN = 'https://agent-plugins-market.app.toolbay.kapukapu.cn'
+
+/** Map host UI language labels (`'中文'`, `'zh-CN'`, `'English'`, `'ja'`, etc.) to Online Store `lang` param. */
+export function onlineStoreUrl(language: string): string {
+  const lower = language.trim().toLowerCase()
+  const lang = lower.startsWith('zh') || language.includes('中') ? 'zh' : lower.startsWith('ja') || language.includes('日本') ? 'ja' : 'en'
+  return `${ONLINE_MARKET_ORIGIN}/?lang=${lang}`
+}
 
 export interface ImportLinkModalProps {
   t: Translate
+  language: string
   initialValue?: string
   initialIntent?: MarketImportIntent
   busy: boolean
@@ -17,7 +28,7 @@ export interface ImportLinkModalProps {
 }
 
 export function ImportLinkModal(props: ImportLinkModalProps): ReactNode {
-  const { t, busy } = props
+  const { t, language, busy } = props
   const [raw, setRaw] = useState(props.initialValue ?? props.initialIntent?.url ?? '')
 
   useEffect(() => {
@@ -27,6 +38,7 @@ export function ImportLinkModal(props: ImportLinkModalProps): ReactNode {
   const isPolicyLink = raw.trim().toLowerCase().startsWith('dsh://agent-plugins/policy')
   const parsedPolicy = isPolicyLink && props.onPolicyLink !== undefined ? parsePolicyLink(raw) : undefined
   const parsed = raw.trim() === '' && props.initialIntent !== undefined ? ({ ok: true, intent: props.initialIntent } as const) : parseImportLink(raw)
+  const storeUrl = onlineStoreUrl(language)
 
   return h(FormDialog, {
     onClose: props.onClose,
@@ -68,6 +80,27 @@ export function ImportLinkModal(props: ImportLinkModalProps): ReactNode {
     children: h(
       Fragment,
       null,
+      h(
+        'div',
+        { className: css.discoverBanner },
+        h(
+          'div',
+          { className: css.discoverBannerMeta },
+          h('strong', { className: css.discoverBannerTitle }, t('discoverMarketTitle')),
+          h('p', { className: css.discoverBannerDesc }, t('discoverMarketSubtitle'))
+        ),
+        h(
+          Button,
+          {
+            variant: 'outline',
+            size: 'sm',
+            onClick: () => {
+              window.open(storeUrl, '_blank', 'noopener,noreferrer')
+            }
+          },
+          t('discoverOpenExternal')
+        )
+      ),
       h(
         'label',
         { className: formCss.field },

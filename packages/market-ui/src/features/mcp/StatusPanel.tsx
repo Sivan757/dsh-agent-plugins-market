@@ -8,8 +8,8 @@ import { ResourceSurface } from '../../ui/ResourceSurface.js'
 import { buildFaceEntry, type FaceRowFacts } from '../../ui/face-entry.js'
 import { mcpRuntimeState } from '../../../../market-contracts/src/contracts/mcp-status.js'
 import { pollUntilTranslated } from '../../ui/translation-settle.js'
-import { nextConnectionRead } from './mcp-status-view-model.js'
-import { surfaceProviderCuts } from '../../ui/surface-facets.js'
+import { nextConnectionRead, mcpProviderCuts } from './mcp-status-view-model.js'
+import { buildChatCreationPrompt } from '../../ui/chat-prompts.js'
 import { mcpConnectionNote, mcpDisplayName, mcpStateLabel } from './state-helpers.js'
 import { withBusyOperation } from '../../ui/busy-operation.js'
 import { clientErrorMessage } from '../../ui/error-message.js'
@@ -22,6 +22,7 @@ import css from './mcp-status.module.css'
 interface McpStatusPanelProps {
   t: Translate
   credentials?: CredentialApi
+  onStartChat?: ((prompt: string) => void) | undefined
 }
 
 const EMPTY_STATUS: McpStatusPayload = {
@@ -32,7 +33,7 @@ const EMPTY_STATUS: McpStatusPayload = {
 }
 
 /** DSH-native MCP inventory with a per-state overview and per-service detail. */
-export function McpStatusPanel({ t, credentials }: McpStatusPanelProps): ReactNode {
+export function McpStatusPanel({ t, credentials, onStartChat }: McpStatusPanelProps): ReactNode {
   const [payload, setPayload] = useState<McpStatusPayload>(EMPTY_STATUS)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | undefined>(undefined)
@@ -181,6 +182,10 @@ export function McpStatusPanel({ t, credentials }: McpStatusPanelProps): ReactNo
     // connection dropped, absent otherwise.
     const connectionNote = mcpConnectionNote(t, entry, now)
     const switchable = entry.suiteId !== undefined && entry.serverKey !== undefined && entry.state !== 'foreign'
+    const isHost = entry.kind !== 'plugin' && entry.hostManaged === true
+    const transportText = isHost && entry.transport === 'host' ? undefined : entry.transport
+    const loadingText = entry.toolLoading === 'on-demand' ? t('mcpOnDemand') : undefined
+    const metaText = [transportText, loadingText].filter((part): part is string => part !== undefined).join(' · ')
     return {
       surface: 'mcp',
       provider: entry.kind === 'plugin' ? 'suite' : 'user',
@@ -188,10 +193,10 @@ export function McpStatusPanel({ t, credentials }: McpStatusPanelProps): ReactNo
       name: mcpDisplayName(entry),
       ...(entry.name === mcpDisplayName(entry) ? {} : { hint: entry.name }),
       mono: true,
-      monoBody: connectionNote === undefined,
-      tag: entry.kind === 'plugin' ? t('mcpPlugin') : entry.hostManaged ? t('mcpHostManaged') : t('mcpDirect'),
-      description: connectionNote ?? entry.endpoint ?? t('mcpObservedEndpoint'),
-      meta: entry.toolLoading === 'on-demand' ? `${entry.transport} · ${t('mcpOnDemand')}` : entry.transport,
+      monoBody: connectionNote === undefined && entry.endpoint !== undefined,
+      tag: entry.kind === 'plugin' ? t('mcpPlugin') : isHost ? t('mcpHostManaged') : t('mcpDirect'),
+      description: connectionNote ?? entry.endpoint ?? (isHost ? t('mcpHostConnectorsLocation') : t('mcpObservedEndpoint')),
+      ...(metaText === '' ? {} : { meta: metaText }),
       counts: [{ label: entry.tools.length === 1 ? t('mcpTool') : t('mcpTools'), count: entry.tools.length }],
       keywords: [entry.name, entry.endpoint ?? '', entry.transport, entry.reason ?? '', ...(entry.credentialRefs ?? [])].join(' '),
       showSwitch: switchable,
@@ -212,7 +217,7 @@ export function McpStatusPanel({ t, credentials }: McpStatusPanelProps): ReactNo
     return {
       ...buildFaceEntry(t, factsOf(entry), 'settings'),
       chip: true,
-      source: entry.kind === 'plugin' ? (entry.suiteId ?? entry.source ?? '—') : entry.hostManaged ? t('mcpHostManaged') : t('mcpDirect'),
+      source: entry.kind === 'plugin' ? (entry.suiteId ?? entry.source ?? '—') : entry.hostManaged ? `${t('mcpHostManaged')} · ${t('mcpReadOnly')}` : t('mcpDirect'),
       ...(entry.state === 'failed' || entry.state === 'degraded'
         ? { primary: { label: t('mcpRetryConnection'), title: t('mcpRetryPreservesCredentials'), onSelect: () => void retry(entry) } }
         : {}),
@@ -228,7 +233,19 @@ export function McpStatusPanel({ t, credentials }: McpStatusPanelProps): ReactNo
     // says something the tab does not.
     h(PanelHeader, {
       subtitle: t('mcpStatusSubtitle'),
-      actions: h(PanelActions, { refreshLabel: t('refresh'), onRefresh: refresh, busy: loading })
+      actions: h(PanelActions, {
+        ...(onStartChat === undefined
+          ? {}
+          : {
+              addLabel: t('mcpAddConnector'),
+              onStartChat: () => onStartChat(buildChatCreationPrompt(t, 'mcp')),
+              createViaChatLabel: t('createViaChat'),
+              chatMenuHint: t('mcpHostConnectorsMenuHint')
+            }),
+        refreshLabel: t('refresh'),
+        onRefresh: refresh,
+        busy: loading
+      })
     }),
     // The last read's failure stays visible above the list: a stale row is
     // still worth seeing, and the retry sits where the failure is.
@@ -239,11 +256,7 @@ export function McpStatusPanel({ t, credentials }: McpStatusPanelProps): ReactNo
       capabilities: { toggle: true, counts: true },
       searchLabel: t('mcpSearch'),
       searchPlaceholder: t('mcpSearch'),
-      // A failed read has no counts to offer: three tabs reading 0 would state
-      // the same false fact the empty text did.
-      // The shared provider facet: a failed connector is found by its rail and its state
-      // word, so the panel no longer hides rows behind a "needs attention" cut.
-      filters: surfaceProviderCuts('mcp', t, id => (byId.get(id)?.kind === 'plugin' ? 'suite' : 'user')),
+      filters: mcpProviderCuts(payload.entries, t),
       beforeView: h(BilingualToggle, { t, showOriginal, onToggle: flipOriginal }),
       toListLabel: t('switchToList'),
       toGridLabel: t('switchToGrid'),
@@ -275,6 +288,7 @@ export function McpStatusPanel({ t, credentials }: McpStatusPanelProps): ReactNo
           entry: selected,
           now,
           t,
+          ...(credentials === undefined ? {} : { credentials }),
           showOriginal: showOriginal || payloadLanguage !== language,
           onClose: () => {
             setSelected(undefined)

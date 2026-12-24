@@ -6,11 +6,11 @@ import { dismissHostPrompts } from './support/market.js'
  * Host Plugin Manager integration for `dsh-agent-plugins-market`:
  * 1. Bundle overview renders `docs/DETAIL.md` hero image cleanly instead of dumping `README.md`.
  * 2. Top-level bundle detail renders zero `[data-plugin-config]` blocks (all config is folded inside rows).
- * 3. Component list renders 7 rows (5 active by default, 2 disabled by default).
+ * 3. Component list renders 6 rows (5 active by default, 1 disabled by default).
  * 4. Opening Market Core & Auto Translation rows shows their scoped configuration panels cleanly.
  * 5. Toggling Session Presets OFF and back ON updates `/api/agent-plugins/capabilities` live without error.
  */
-test('plugin manager shows hero detail, 7 decoupled components, folded row config, and live toggle', async ({ page }) => {
+test('plugin manager shows hero detail, 6 decoupled components, folded row config, and live toggle', async ({ page }) => {
   const baseUrl = readHostTarget().url
   await page.goto(baseUrl)
   await page.waitForLoadState('load')
@@ -29,7 +29,7 @@ test('plugin manager shows hero detail, 7 decoupled components, folded row confi
     const heroImg = bundleDetail.locator('img[src*="preview"]')
     await expect(heroImg).toBeVisible()
     await expect.poll(async () => heroImg.evaluate(img => (img as HTMLImageElement).complete && (img as HTMLImageElement).naturalWidth > 0)).toBe(true)
-    await expect(bundleDetail.getByRole('heading', { name: 'Agent Plugins Market', exact: true })).toBeVisible()
+    await expect(bundleDetail.getByRole('heading', { name: 'Agent Plugins', exact: true })).toBeVisible()
     // Full README sections like "What it is" or raw markdown tables must NOT appear on the bundle detail page.
     await expect(bundleDetail.getByText('What it is', { exact: true })).toHaveCount(0)
     await expect(bundleDetail.locator('[data-plugin-config]')).toHaveCount(0)
@@ -37,9 +37,9 @@ test('plugin manager shows hero detail, 7 decoupled components, folded row confi
 
   const rowsSection = bundleDetail.locator('[data-plugin-rows]')
 
-  await test.step('lists all 7 components with 5 enabled and 2 disabled by default', async () => {
-    await expect(rowsSection.locator('li[data-plugin-row]')).toHaveCount(7)
-    const coreRow = rowsSection.locator('li[data-plugin-row]').filter({ hasText: 'Agent Plugins Market' }).first()
+  await test.step('lists all 6 components with 5 enabled and 1 disabled by default', async () => {
+    await expect(rowsSection.locator('li[data-plugin-row]')).toHaveCount(6)
+    const coreRow = rowsSection.locator('li[data-plugin-row]').filter({ hasText: 'Agent Plugins' }).first()
     await expect(coreRow).toBeVisible()
     await expect(coreRow).not.toHaveAttribute('data-state', 'off')
 
@@ -49,16 +49,14 @@ test('plugin manager shows hero detail, 7 decoupled components, folded row confi
       await expect(row).not.toHaveAttribute('data-state', 'off')
     }
 
-    for (const mod of ['dsh-agent-plugins-market/auto-update', 'dsh-agent-plugins-market/feedback']) {
-      const row = rowsSection.locator('li[data-plugin-row]').filter({ hasText: mod }).first()
-      await expect(row).toBeVisible()
-      await expect(row).toHaveAttribute('data-state', 'off')
-    }
+    const autoUpdateRow = rowsSection.locator('li[data-plugin-row]').filter({ hasText: 'dsh-agent-plugins-market/auto-update' }).first()
+    await expect(autoUpdateRow).toBeVisible()
+    await expect(autoUpdateRow).toHaveAttribute('data-state', 'off')
   })
 
   await test.step('Market Core row opens slim core config without legacy feature switches', async () => {
-    const coreRow = rowsSection.locator('li[data-plugin-row]').filter({ hasText: 'Agent Plugins Market' }).first()
-    await coreRow.getByRole('button', { name: /Configure Agent Plugins Market/i }).click()
+    const coreRow = rowsSection.locator('li[data-plugin-row]').filter({ hasText: 'Agent Plugins' }).first()
+    await coreRow.getByRole('button', { name: /Configure Agent Plugins/i }).click()
 
     const rowDetail = page.locator('[data-plugin-row-detail="dsh-agent-plugins-market#dsh-agent-plugins-market"]')
     await expect(rowDetail).toBeVisible()

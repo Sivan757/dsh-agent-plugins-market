@@ -5,12 +5,9 @@ import { frontmatter } from './frontmatter.js'
 import css from './detail.module.css'
 
 /**
- * Render one document: its frontmatter verbatim in a mono block, as written,
- * above the rendered body.
- *
- * Showing the block as authored keeps the preview honest about what the file
- * says — a YAML tree would re-present the same keys in a shape the file never
- * has — and it is what the document's own reader shows.
+ * Render one document: rendered Markdown body first, with raw YAML frontmatter
+ * tucked into a collapsed disclosure so metadata stays inspectable without
+ * burying the document heading.
  */
 export function MarkdownDocument({ text, t }: { text: string; t: Translate }): ReactNode {
   let parsed: ReturnType<typeof frontmatter>
@@ -22,7 +19,14 @@ export function MarkdownDocument({ text, t }: { text: string; t: Translate }): R
   return h(
     'div',
     { className: css.preview },
-    parsed.raw === '' ? null : h('pre', { className: css.frontmatter }, parsed.raw),
+    parsed.raw === ''
+      ? null
+      : h(
+          'details',
+          { className: css.frontmatterDetails },
+          h('summary', { className: css.frontmatterSummary }, t('frontmatterSummary')),
+          h('pre', { className: css.frontmatter }, parsed.raw)
+        ),
     h(MarkdownText, { text: parsed.body, labels: { code: { copyLabel: t('mdCodeCopy'), copiedLabel: t('mdCodeCopied') }, footnotes: t('mdFootnotes') } })
   )
 }

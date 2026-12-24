@@ -56,7 +56,7 @@ export function InstallConfirmModal(props: InstallConfirmModalProps): ReactNode 
     size: 'md',
     frame: false,
     actions: [
-      h(Button, { key: 'cancel', variant: 'ghost', disabled: busy, onClick: props.onClose }, t('cancel')),
+      h(Button, { key: 'cancel', variant: 'outline', disabled: busy, onClick: props.onClose }, t('cancel')),
       h(
         Button,
         {

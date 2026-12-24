@@ -11,21 +11,25 @@ import { mcpDetailActions } from './detail-actions.js'
 import { clientErrorMessage } from '../../ui/error-message.js'
 import { TOOL_PAGE_SIZE, toolParameterRows } from './detail-helpers.js'
 import { KvGrid, kvCell } from '../../ui/DetailRows.js'
+import { McpCredentialFields, credentialUsage, literalSeats, type McpSecretEntry } from '../../ui/McpCredentialFields.js'
+import type { CredentialApi } from '../../credentials.js'
 import { displayText } from '../../ui/translated-text.js'
 import { useAssistantEnabled } from '../../ui/capabilities.js'
 import { useTranslationEnabled } from '../../ui/translation-enabled.js'
 import { hintProps, hoverHint } from '../../ui/hover-hint.js'
 import { mcpCardState, mcpConnectionNote, mcpDisplayName, mcpDotState, mcpStateLabel, mcpTagTone } from './state-helpers.js'
-import { mcpToolRows } from './mcp-status-view-model.js'
+import { mcpProviderBucket, mcpToolRows } from './mcp-status-view-model.js'
 import { copyText, diagnosticsText } from '../../ui/diagnostics.js'
 import { setMcpServerTool, setMcpServerToolLoading } from '../../api.js'
 import css from './mcp-status.module.css'
+import detailCss from '../../ui/detail.module.css'
 import panelCss from '../../ui/panel.module.css'
 
 export function McpDetailModal({
   entry,
   now = Date.now(),
   t,
+  credentials,
   showOriginal = false,
   readOnly = false,
   onClose,
@@ -38,6 +42,8 @@ export function McpDetailModal({
   /** The panel's clock, so a retry countdown reads the same here as on the card. */
   now?: number
   t: Translate
+  /** Host credential wire for fixing `needs-credentials` servers directly in Detail. */
+  credentials?: CredentialApi
   /** The panel's text view, and the switch that drives it. */
   showOriginal?: boolean
   /** Prevent global tool-filter and authentication changes in preset details. */
@@ -73,6 +79,7 @@ export function McpDetailModal({
   // declaration here, so both stay read-only; a declared server is this
   // plugin's to edit, probe, and pick tools for.
   const editableServer = entry.suiteId !== undefined && entry.serverKey !== undefined && entry.state !== 'foreign'
+  const isHostOwned = mcpProviderBucket(entry) === 'host'
   const toolsEditable = editableServer && !readOnly
   const currentToolLoading: 'eager' | 'on-demand' = entry.toolLoading ?? 'on-demand'
   const toggleTool = (tool: string, enabled: boolean): void => {
@@ -166,6 +173,7 @@ export function McpDetailModal({
       {
         key: 'diagnostics',
         variant: 'ghost',
+        className: detailCss.footerUtility,
         title: t('copyDiagnosticsExplain'),
         onClick: () => {
           void copyText(diagnostics).then(copied => setFeedback({ error: !copied, text: t(copied ? 'diagnosticsCopied' : 'diagnosticsCopyFailed') }))
@@ -180,7 +188,7 @@ export function McpDetailModal({
         Button,
         {
           key: 'retry',
-          variant: 'outline',
+          variant: actions.reauthorize ? 'outline' : 'primary',
           disabled: pending,
           title: t('mcpRetryPreservesCredentials'),
           'aria-label': t('mcpRetryConnection'),
@@ -193,29 +201,13 @@ export function McpDetailModal({
       )
     )
   }
-  if (!readOnly && onProbe !== undefined && (entry.kind === 'plugin' || entry.hostManaged === true)) {
-    secondary.push(
-      h(
-        Button,
-        {
-          key: 'probe',
-          variant: 'ghost',
-          disabled: pending,
-          onClick: () => {
-            void probe()
-          }
-        },
-        t('mcpProbe')
-      )
-    )
-  }
   if (!readOnly && actions.reauthorize) {
     secondary.push(
       h(
         Button,
         {
           key: 'reauthorize',
-          variant: entry.authorizationPending ? 'primary' : 'ghost',
+          variant: entry.authorizationPending || guidance === 'auth' ? 'primary' : 'outline',
           disabled: pending,
           title: t('mcpReauthExplain'),
           onClick: () => {
@@ -231,7 +223,7 @@ export function McpDetailModal({
       )
     )
   }
-  /** One closing path for the header's close control and the footer's button. */
+  /** One closing path for the header's close control and Escape. */
   const close = (): void => {
     if (!pending) onClose()
   }
@@ -239,15 +231,30 @@ export function McpDetailModal({
   // carries the attempt the user is waiting on and the last error.
   const connectionNote = mcpConnectionNote(t, entry, now)
   const liveAuthUrl = authUrlOverride ?? entry.authorizationUrl
+  const canProbe = !readOnly && onProbe !== undefined && (entry.kind === 'plugin' || isHostOwned)
+  const credentialUse = credentialUsage(t, entry.config)
+  for (const ref of entry.credentialRefs ?? []) {
+    if (credentialUse[ref] === undefined) credentialUse[ref] = []
+  }
+  const secretEntries: McpSecretEntry[] = Object.entries(credentialUse).map(([ref, usage]) => ({ kind: 'reference', ref, usage }))
+  for (const seat of literalSeats(t, entry.config)) {
+    secretEntries.push({ kind: 'literal', label: seat.label })
+  }
+  const overviewCells = [
+    entry.kind === 'plugin' ? kvCell(t('sourceLabel'), entry.suiteId ?? entry.source ?? '—', true) : null,
+    entry.name === (entry.serverKey ?? entry.name) ? null : kvCell(t('mcpMountNameLabel'), entry.name, true),
+    entry.mountMs === undefined ? null : kvCell(t('mcpMountDurationLabel'), t('mcpMountDurationValue', { ms: entry.mountMs }), true),
+    entry.toolLoading !== undefined && !toolsEditable ? kvCell(t('mcpToolLoadingLabel'), t(entry.toolLoading === 'on-demand' ? 'mcpOnDemand' : 'mcpEager')) : null
+  ].filter((cell): cell is ReactNode => cell !== null)
   return h(DetailModal, {
     open: true,
     onClose: close,
     title: mcpDisplayName(entry),
     closeLabel: t('mcpClose'),
-    actions: [...secondary, h(Button, { key: 'close', variant: 'outline', onClick: close }, t('mcpClose'))],
+    actions: secondary,
     children: h(
       'div',
-      null,
+      { className: panelCss.detailStack },
       h(StatusBand, {
         t,
         dot: mcpDotState(entry.state),
@@ -256,43 +263,54 @@ export function McpDetailModal({
           Fragment,
           null,
           h(Tag, { tone: mcpTagTone(entry.state) }, mcpStateLabel(t, entry.state)),
-          h(Tag, null, entry.kind === 'plugin' ? t('mcpPlugin') : entry.hostManaged ? t('mcpHostManaged') : t('mcpDirect')),
-          h(Tag, { tone: 'quiet' }, entry.transport),
-          entry.toolLoading === undefined ? null : h(Tag, { tone: 'quiet' }, t(entry.toolLoading === 'on-demand' ? 'mcpOnDemand' : 'mcpEager')),
-          // A server that declares no `auth` block still runs the OAuth flow
-          // when it answers 401, and the redacted configuration cannot show
-          // that, so the note rides on the status band.
-          entry.oauthDefault === true ? h(Tag, { tone: 'quiet' }, t('mcpOauthDefault')) : null
+          h(Tag, null, entry.kind === 'plugin' ? t('mcpPlugin') : isHostOwned ? t('mcpHostManaged') : t('mcpDirect')),
+          isHostOwned ? h(Tag, { tone: 'quiet' }, t('mcpReadOnly')) : null,
+          isHostOwned && entry.transport === 'host' ? null : h(Tag, { tone: 'quiet' }, entry.transport)
         ),
+        ...(canProbe
+          ? {
+              actions: h(
+                Button,
+                {
+                  size: 'sm',
+                  variant: 'outline',
+                  disabled: pending,
+                  onClick: () => {
+                    void probe()
+                  }
+                },
+                t('mcpProbe')
+              )
+            }
+          : {}),
         ...(feedback === undefined ? {} : { echo: feedback }),
         ...(guidance === undefined ? {} : { guidance }),
         // A dropped connection's own sentence outranks the recorded diagnostic:
         // it names the phase and the attempt the user is waiting on.
         ...((connectionNote ?? entry.reason) === undefined ? {} : { reason: connectionNote ?? entry.reason }),
         ...(entry.causes === undefined ? {} : { causes: entry.causes }),
-        mono: entry.endpoint ?? t('mcpObservedEndpoint')
+        ...(entry.endpoint === undefined && isHostOwned ? {} : { mono: entry.endpoint ?? t('mcpObservedEndpoint') }),
+        // A failed or degraded connection has something to explain; a mounted one does not, and
+        // a read-only surface keeps the explanation available because reading is all it does.
+        ...(assistantEnabled && (entry.state === 'failed' || entry.state === 'degraded')
+          ? {
+              footer: h(DiagnoseBlock, {
+                t,
+                face: 'mcp',
+                failure: {
+                  state: entry.state,
+                  ...(entry.code === undefined ? {} : { code: entry.code }),
+                  ...((connectionNote ?? entry.reason) === undefined ? {} : { reason: connectionNote ?? entry.reason }),
+                  ...(entry.causes === undefined ? {} : { causes: entry.causes }),
+                  transport: entry.transport,
+                  ...(entry.mountMs === undefined ? {} : { mountMs: entry.mountMs })
+                },
+                disabled: pending
+              })
+            }
+          : {})
       }),
-      // A failed or degraded connection has something to explain; a mounted one does not, and
-      // a read-only surface keeps the explanation available because reading is all it does.
-      assistantEnabled && (entry.state === 'failed' || entry.state === 'degraded')
-        ? h(
-            'div',
-            { className: panelCss.block },
-            h(DiagnoseBlock, {
-              t,
-              face: 'mcp',
-              failure: {
-                state: entry.state,
-                ...(entry.code === undefined ? {} : { code: entry.code }),
-                ...((connectionNote ?? entry.reason) === undefined ? {} : { reason: connectionNote ?? entry.reason }),
-                ...(entry.causes === undefined ? {} : { causes: entry.causes }),
-                transport: entry.transport,
-                ...(entry.mountMs === undefined ? {} : { mountMs: entry.mountMs })
-              },
-              disabled: pending
-            })
-          )
-        : null,
+      isHostOwned ? h('div', { className: panelCss.notice, role: 'status' }, t('mcpHostReadOnlyHint')) : null,
       // The one destructive confirmation sits directly under the band it
       // belongs to, and keeps its in-line shape rather than becoming a panel
       // or the host's risk dialog.
@@ -322,43 +340,48 @@ export function McpDetailModal({
       liveAuthUrl === undefined
         ? null
         : h('p', { className: panelCss.detailProse }, h('a', { href: liveAuthUrl, target: '_blank', rel: 'noopener noreferrer' }, t('mcpAuthOpenLink'))),
-      h(
-        'div',
-        { className: panelCss.block },
-        h('h4', { className: panelCss.blockHead }, t('overviewSection')),
-        h(KvGrid, {
-          cells: [
-            kvCell(t('sourceLabel'), entry.kind === 'plugin' ? (entry.suiteId ?? entry.source ?? '—') : entry.hostManaged ? t('mcpHostManaged') : t('mcpDirect'), true),
-            kvCell(t('detailTypeLabel'), entry.kind === 'plugin' ? t('panelSourcePlugin') : entry.hostManaged ? t('mcpHostManaged') : t('panelSourceUser')),
-            kvCell(t('detailTransport'), entry.transport, true),
-            // How long the last attempt took: the one number that separates a slow
-            // handshake from a configuration error when the reason alone is ambiguous.
-            entry.mountMs === undefined ? null : kvCell(t('mcpMountDurationLabel'), t('mcpMountDurationValue', { ms: entry.mountMs }), true),
-            // The mount identity the runtime registers, which is not always the name the
-            // declaration uses. A user's own declaration mounts under its key and then
-            // there is nothing extra to name.
-            entry.name === (entry.serverKey ?? entry.name) ? null : kvCell(t('mcpMountNameLabel'), entry.name, true)
-          ]
-        })
-      ),
+      overviewCells.length === 0
+        ? null
+        : h('div', { className: panelCss.block }, h('h4', { className: panelCss.blockHead }, t('overviewSection')), h(KvGrid, { cells: overviewCells })),
+      !readOnly && !isHostOwned && secretEntries.length > 0 && credentials !== undefined
+        ? h(McpCredentialFields, {
+            t,
+            api: credentials,
+            secrets: secretEntries,
+            defaultOpen: entry.state === 'needs-credentials',
+            onChanged: () => {
+              void onRefresh(entry.id)
+            }
+          })
+        : null,
       // A failure this machine's proxy explains says so here, next to the advice:
       // the service owner cannot answer it, and the reader would otherwise spend the
       // next hour on the remote side.
       entry.proxyMismatch === undefined
         ? null
-        : h('p', { className: panelCss.detailProse, 'data-proxy-mismatch': '' }, t('mcpProxyMismatch', { proxy: entry.proxyMismatch.proxy, host: entry.proxyMismatch.host })),
-      entry.kind === 'direct' && !entry.managed && !entry.hostManaged ? h('p', { className: panelCss.detailProse }, t('mcpDirectBoundary')) : null,
+        : h(
+            'div',
+            { className: css.proxyNotice, role: 'note', 'data-proxy-mismatch': '' },
+            t('mcpProxyMismatch', { proxy: entry.proxyMismatch.proxy, host: entry.proxyMismatch.host })
+          ),
+      entry.kind === 'direct' && !entry.managed && !isHostOwned ? h('p', { className: panelCss.detailProse }, t('mcpDirectBoundary')) : null,
       toolsEditable
         ? h(
             'label',
-            { className: css.toolIdentity },
+            { className: css.settingRow },
             h('input', {
               type: 'checkbox',
+              className: css.settingCheckbox,
               checked: currentToolLoading === 'on-demand',
               disabled: toolBusy,
               onChange: (event: { target: HTMLInputElement }) => toggleToolLoading(event.target.checked ? 'on-demand' : 'eager')
             }),
-            h('span', null, `${t('mcpToolLoadingLabel')} — ${t('mcpToolLoadingHint')}`)
+            h(
+              'span',
+              { className: css.settingText },
+              h('span', { className: css.settingTitle }, t('mcpToolLoadingLabel')),
+              h('span', { className: css.settingHint }, t('mcpToolLoadingHint'))
+            )
           )
         : null,
       h(
@@ -390,9 +413,9 @@ export function McpDetailModal({
               { className: panelCss.detailProse },
               // A failed mount has no registry to read, so the empty list is a
               // symptom of the state rather than a statement about the server.
-              entry.state === 'failed' || entry.state === 'orphaned' || entry.state === 'connecting'
+              entry.state === 'failed' || entry.state === 'degraded' || entry.state === 'needs-credentials' || entry.state === 'orphaned' || entry.state === 'connecting'
                 ? t('mcpToolsUnreachable')
-                : entry.advertisedTools === false && entry.state === 'degraded'
+                : entry.state === 'connected' && entry.advertisedTools === false
                   ? t('mcpZeroTools')
                   : t('mcpNoTools')
             )

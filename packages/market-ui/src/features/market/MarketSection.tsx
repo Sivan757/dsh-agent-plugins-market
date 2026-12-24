@@ -21,8 +21,7 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { postAction, syncPolicy, type OverviewData, type SuiteCardData } from '../../api.js'
 import type { MarketImportIntent, PolicyLinkIntent } from '../../../../market-contracts/src/index.js'
-import { ImportLinkModal } from './ImportLinkModal.js'
-import { OnlineMarketModal } from './OnlineMarketModal.js'
+import { ImportLinkModal, onlineStoreUrl } from './ImportLinkModal.js'
 import { PolicyModal, type PolicyPrefill } from './PolicyModal.js'
 import { loadOverview, peekOverview, invalidateOverview, startDescriptionRefresh } from './market-resource.js'
 import { SourceTabsRow, type SourceTabItem } from '../../ui/SourceTabsRow.js'
@@ -41,6 +40,7 @@ import { BilingualToggle } from '../../ui/BilingualToggle.js'
 import { useAssistantEnabled } from '../../ui/capabilities.js'
 import { useTranslationEnabled, useTranslationRefresh } from '../../ui/translation-enabled.js'
 import { BusyIndicator } from '../../ui/panel.js'
+import { buildChatCreationPrompt } from '../../ui/chat-prompts.js'
 import css from './market.module.css'
 import panelCss from '../../ui/panel.module.css'
 import { PanelHeader, PanelActions, ReadFailed } from '../../ui/panel.js'
@@ -51,6 +51,7 @@ export interface MarketSectionProps {
   t: Translate
   /** The host surface controls only outer spacing; data and actions stay shared. */
   mode?: 'settings' | 'page'
+  onStartChat?: ((prompt: string) => void) | undefined
   /** Optional 1-click import intent received from a URL deep link. */
   pendingImport?: { seq: number; raw: string; intent: MarketImportIntent }
   onConsumeImport?: () => void
@@ -75,7 +76,7 @@ interface ConfirmState {
   deleteCheckout: boolean
 }
 
-export function MarketSection({ t, mode = 'settings', pendingImport, onConsumeImport, pendingPolicy, onConsumePolicy }: MarketSectionProps): ReactNode {
+export function MarketSection({ t, mode = 'settings', onStartChat, pendingImport, onConsumeImport, pendingPolicy, onConsumePolicy }: MarketSectionProps): ReactNode {
   // Seeded from the cache without starting a request: the mount effect below is
   // the single owner of that request, and render must not race it.
   const [overview, setOverview] = useState<OverviewData>(() => peekOverview().initial)
@@ -92,7 +93,7 @@ export function MarketSection({ t, mode = 'settings', pendingImport, onConsumeIm
   const [pickedIds, setPickedIds] = useState<string[] | undefined>(undefined)
   const [suggesting, setSuggesting] = useState(false)
   const [editor, setEditor] = useState<EditorState>(undefined)
-  const [discoverOpen, setDiscoverOpen] = useState(false)
+  const [editorError, setEditorError] = useState<string | undefined>(undefined)
   const [importModal, setImportModal] = useState<{ initialValue?: string; initialIntent?: MarketImportIntent } | undefined>(undefined)
   const [policyModal, setPolicyModal] = useState<{ open: boolean; prefill?: PolicyPrefill }>({ open: false })
   // The whole card record, so the detail dialog can offer the same install and
@@ -233,7 +234,9 @@ export function MarketSection({ t, mode = 'settings', pendingImport, onConsumeIm
     return [
       { id: 'all', label: `${t('tabAll')} ${overview.totals.all}` },
       ...ordered.map(source => {
-        const notes = source.scanNotes ?? []
+        const notes = (source.scanNotes ?? []).map(note =>
+          note === 'source checkout directory is unavailable; refresh the source to restore it' ? t('sourceNotSyncedHint') : note
+        )
         const noteHint = notes.length === 0 ? undefined : `${t('scanNotes')}: ${notes.slice(0, 8).join(t('sourceErrorSeparator'))}`
         const lockHint = source.locked === true ? t('policySourceLockedHint') : undefined
         const combinedTitle = [lockHint, noteHint].filter((x): x is string => x !== undefined).join(t('sourceErrorSeparator'))
@@ -431,7 +434,17 @@ export function MarketSection({ t, mode = 'settings', pendingImport, onConsumeIm
           subtitle: t('navDescription'),
           actions: h(PanelActions, {
             addLabel: t('addSource'),
-            onAdd: () => setEditor({ mode: 'add' }),
+            onAdd: () => {
+              setEditorError(undefined)
+              setEditor({ mode: 'add' })
+            },
+            ...(onStartChat === undefined
+              ? {}
+              : {
+                  onStartChat: () => onStartChat(buildChatCreationPrompt(t, 'market')),
+                  createByFormLabel: t('createByForm'),
+                  createViaChatLabel: t('createViaChat')
+                }),
             refreshLabel: t('refreshAll'),
             onRefresh: () => {
               void action('s:refresh:all', 'sources/refresh', {})
@@ -452,7 +465,7 @@ export function MarketSection({ t, mode = 'settings', pendingImport, onConsumeIm
               ),
               h(
                 'button',
-                { type: 'button', className: cardCss.iconBtn, title: t('discoverMarketButton'), 'aria-label': t('discoverMarketButton'), onClick: () => setDiscoverOpen(true) },
+                { type: 'button', className: cardCss.iconBtn, title: t('discoverMarketButton'), 'aria-label': t('discoverMarketButton'), onClick: () => setImportModal({}) },
                 h(IconGlobeOutlineMedium, { size: 16 })
               ),
               assistantEnabled
@@ -521,7 +534,10 @@ export function MarketSection({ t, mode = 'settings', pendingImport, onConsumeIm
             onDelete: id => setConfirm({ kind: 'removeSource', sourceId: id, deleteCheckout: true }),
             onEdit: id => {
               const source = overview.sources.find(entry => entry.id === id)
-              if (source !== undefined) setEditor({ mode: 'edit', source })
+              if (source !== undefined) {
+                setEditorError(undefined)
+                setEditor({ mode: 'edit', source })
+              }
             }
           }),
           unmanaged.length === 0
@@ -582,6 +598,55 @@ export function MarketSection({ t, mode = 'settings', pendingImport, onConsumeIm
         // nothing. A filtered or searched miss keeps the matching wording.
         emptyText:
           readError !== undefined && overview.totals.all === 0 ? t('statusUnreadable') : loading ? t('loading') : overview.totals.all === 0 ? t('emptyNoSources') : t('empty'),
+        ...(readError === undefined && !loading && overview.totals.all === 0
+          ? {
+              emptyContent: h(
+                'div',
+                { className: css.emptyOnboarding },
+                h('strong', { className: css.emptyOnboardingTitle }, t('emptyOnboardingTitle')),
+                h('p', { className: css.emptyOnboardingDesc }, t('emptyOnboardingDesc')),
+                h(
+                  'div',
+                  { className: css.emptyOnboardingActions },
+                  h(
+                    Button,
+                    {
+                      variant: 'primary',
+                      size: 'sm',
+                      disabled: busy !== undefined,
+                      onClick: () => {
+                        void action('s:refresh:all', 'sources/refresh', {})
+                      }
+                    },
+                    t('emptyOnboardingSync')
+                  ),
+                  h(
+                    Button,
+                    {
+                      variant: 'outline',
+                      size: 'sm',
+                      onClick: () => {
+                        window.open(onlineStoreUrl(language), '_blank', 'noopener,noreferrer')
+                      }
+                    },
+                    t('emptyOnboardingStore')
+                  ),
+                  h(
+                    Button,
+                    {
+                      variant: 'ghost',
+                      size: 'sm',
+                      onClick: () => {
+                        setEditorError(undefined)
+                        setEditor({ mode: 'add' })
+                      }
+                    },
+                    t('addSource')
+                  )
+                )
+              )
+            }
+          : {}),
         onOpen: id => {
           const suite = suiteById.get(id)
           if (suite !== undefined) setDetail(suite)
@@ -660,7 +725,7 @@ export function MarketSection({ t, mode = 'settings', pendingImport, onConsumeIm
                 size: 'md',
                 frame: false,
                 actions: [
-                  h(Button, { key: 'cancel', variant: 'ghost', disabled: busy !== undefined, onClick: () => setInstallConfirm(undefined) }, t('cancel')),
+                  h(Button, { key: 'cancel', variant: 'outline', disabled: busy !== undefined, onClick: () => setInstallConfirm(undefined) }, t('cancel')),
                   h(Button, { key: 'confirm', variant: 'primary', disabled: busy !== undefined, onClick: () => void onConfirmTrustInstall() }, t('installConfirmAction'))
                 ],
                 children: h(
@@ -721,7 +786,7 @@ export function MarketSection({ t, mode = 'settings', pendingImport, onConsumeIm
             size: 'sm',
             frame: false,
             actions: [
-              h(Button, { key: 'cancel', variant: 'ghost', disabled: busy !== undefined, onClick: () => setConfirm(undefined) }, t('cancel')),
+              h(Button, { key: 'cancel', variant: 'outline', disabled: busy !== undefined, onClick: () => setConfirm(undefined) }, t('cancel')),
               h(
                 Button,
                 {
@@ -798,67 +863,44 @@ export function MarketSection({ t, mode = 'settings', pendingImport, onConsumeIm
             t,
             editor,
             busy: busy !== undefined,
-            onClose: () => setEditor(undefined),
+            alert: editorError,
+            onClose: () => {
+              setEditorError(undefined)
+              setEditor(undefined)
+            },
             onSave: async ({ url, branch, kind, sha256 }) => {
+              setEditorError(undefined)
               const key = editor.mode === 'edit' ? `s:edit:${editor.source.id}` : `s:add:${url}`
               const body: Record<string, unknown> = { url, local: kind === 'local', kind }
               if (branch !== '' && kind === 'git') body['branch'] = branch
               if (sha256 !== '' && kind === 'archive') body['sha256'] = sha256
-              if (editor.mode === 'add') {
-                setBusy(key)
-                try {
+              setBusy(key)
+              try {
+                if (editor.mode === 'add') {
                   const payload = await postAction('sources/add', body)
                   const derived = (payload['source'] as { id?: string } | undefined)?.id
                   await refresh(true)
                   setEditor(undefined)
                   if (derived !== undefined) setCategory(derived)
                   return true
-                } catch (error) {
-                  const text = clientErrorMessage(t, error)
-                  setToast({ key: Date.now(), message: `${t('actionFail')}: ${text}` })
-                  return false
-                } finally {
-                  setBusy(undefined)
                 }
+                await postAction('sources/update', { id: editor.source.id, ...body })
+                await refresh(true)
+                setEditor(undefined)
+                return true
+              } catch (error) {
+                setEditorError(clientErrorMessage(t, error))
+                return false
+              } finally {
+                setBusy(undefined)
               }
-              const ok = await action(key, 'sources/update', { id: editor.source.id, ...body })
-              if (ok) setEditor(undefined)
-              return ok
-            },
-            onRemove: id => {
-              setConfirm({ kind: 'removeSource', sourceId: id, deleteCheckout: true })
-              setEditor(undefined)
-            }
-          }),
-      !discoverOpen
-        ? null
-        : h(OnlineMarketModal, {
-            t,
-            language,
-            onClose: () => setDiscoverOpen(false),
-            onOpenManualLink: () => {
-              setDiscoverOpen(false)
-              setImportModal({})
-            },
-            onImportIntent: intent => {
-              setDiscoverOpen(false)
-              setImportModal({ initialIntent: intent })
-            },
-            onPolicyIntent: intent => {
-              setDiscoverOpen(false)
-              setPolicyModal({
-                open: true,
-                prefill:
-                  intent.policy !== undefined
-                    ? { mode: 'json', jsonText: JSON.stringify(intent.policy, null, 2), ...(intent.pubkey === undefined ? {} : { pubkey: intent.pubkey }) }
-                    : { mode: 'url', ...(intent.url === undefined ? {} : { url: intent.url }), ...(intent.pubkey === undefined ? {} : { pubkey: intent.pubkey }) }
-              })
             }
           }),
       importModal === undefined
         ? null
         : h(ImportLinkModal, {
             t,
+            language,
             ...(importModal.initialValue === undefined ? {} : { initialValue: importModal.initialValue }),
             ...(importModal.initialIntent === undefined ? {} : { initialIntent: importModal.initialIntent }),
             busy: busy !== undefined,

@@ -9,13 +9,16 @@ import {
   fetchInstructions,
   fetchLspStatus,
   fetchMcpStatus,
+  fetchOutputStyles,
   fetchUserPanelEntry,
   type InstructionsPayload,
   type LspStatusEntry,
   type McpStatusEntry,
   type UserPanelEntry
 } from '../api.js'
+import type { OutputStylesPayload } from '../../../market-contracts/src/contracts/output-styles.js'
 import { InstructionDetail } from '../features/instructions/InstructionDetail.js'
+import { StyleDetail } from '../features/output-styles/OutputStylesPanel.js'
 import type { Translate } from '../i18n.js'
 import { HookDetailModal } from '../ui/HookDetailModal.js'
 import type { ExtensionDetailProps } from '../features/extension-presets/details.js'
@@ -42,6 +45,7 @@ function ResourceDetail({ resource, t, showOriginal, onClose }: ExtensionDetailP
   const [mcp, setMcp] = useState<McpStatusEntry>()
   const [lsp, setLsp] = useState<LspStatusEntry>()
   const [chain, setChain] = useState<InstructionsPayload>()
+  const [styles, setStyles] = useState<OutputStylesPayload>()
   const [error, setError] = useState('')
   const translate = t as Translate
   const panelKind = address.kind === 'panel' ? address.panel : undefined
@@ -66,6 +70,9 @@ function ResourceDetail({ resource, t, showOriginal, onClose }: ExtensionDetailP
         const next = payload.entries.find(row => row.id === address.entryId)
         if (!next) throw new Error(t('epLoadFailed'))
         if (alive) setLsp(next)
+      } else if (address.kind === 'outputStyle') {
+        const payload = await fetchOutputStyles(address.sessionId)
+        if (alive) setStyles(payload)
       }
     }
     void load().catch(reason => {
@@ -123,11 +130,23 @@ function ResourceDetail({ resource, t, showOriginal, onClose }: ExtensionDetailP
   }
   // The prompt layer: a style is one choice the footer's switch selects.
   if (address.kind === 'outputStyle') {
+    const styleRow = styles?.styles.find(item => item.id === address.entryId)
+    if (styleRow !== undefined) {
+      return h(StyleDetail, {
+        t: translate,
+        row: styleRow,
+        selected: styleRow.id === styles?.selected,
+        injected: styles?.injected ?? '',
+        note: t('epStyleChoiceNote'),
+        onClose
+      })
+    }
     return h(
       DetailModal,
       { open: true, title: resource.name, closeLabel: t('epClose'), onClose },
       resource.description === undefined ? null : h('p', { className: panelCss.detailProse }, resource.description),
-      h('p', { className: panelCss.detailProse }, t('epStyleChoiceNote'))
+      h('p', { className: panelCss.detailProse }, t('epStyleChoiceNote')),
+      error !== '' || styles !== undefined ? null : h('p', { role: 'status', className: panelCss.detailProse }, t('epLoading'))
     )
   }
   // The fallback keeps the localized display name the list row and the loaded

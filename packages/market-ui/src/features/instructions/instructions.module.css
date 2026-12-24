@@ -8,31 +8,6 @@
   overflow-wrap: anywhere;
 }
 
-/* The header holds one button and the panel actions; they sit on one line, right-aligned. */
-.headerActions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-/* The read-only preview: the file as it is on disk, in the editor's own skin.
-   A code block, so it takes the host's code-block tier. */
-.preview {
-  max-height: 320px;
-  margin: 6px 0 0;
-  padding: 10px 12px;
-  overflow: auto;
-  border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: var(--dsw-radius-lg);
-  background: var(--dsw-alias-bg-layer-1);
-  color: var(--dsw-alias-label-primary);
-  font-family: var(--ds-font-family-code);
-  font-size: 12px;
-  line-height: 19px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
 .sessionHint {
   flex: none;
   margin: 0 0 8px;

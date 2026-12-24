@@ -40,10 +40,17 @@ test('installs the seeded suite, lists its skill, then uninstalls it', async ({ 
     await expect(card).toHaveAttribute('data-resource-state', 'active')
   })
 
-  await test.step('the Skills tab lists the installed skill', async () => {
+  await test.step('the Skills tab lists the installed skill and opens a clean read-only detail modal', async () => {
     await market.workspace.getByRole('tab', { name: 'Skills', exact: true }).click()
     const panel = market.workspace.getByRole('tabpanel', { name: 'Skills' })
     await expect(panel).toContainText('demo-skill')
+    await panel.locator('[data-card-open]').first().click()
+    const skillDetail = market.page.getByRole('dialog', { name: 'demo-skill' })
+    await expect(skillDetail).toBeVisible()
+    await expect(skillDetail.getByRole('button', { name: 'Done', exact: true })).toHaveCount(0)
+    await expect(skillDetail.getByRole('button', { name: 'Close', exact: true })).toHaveCount(1)
+    await skillDetail.getByRole('button', { name: 'Close', exact: true }).click()
+    await expect(skillDetail).toBeHidden()
   })
 
   await test.step('uninstall from the detail dialog after acknowledging the risk', async () => {

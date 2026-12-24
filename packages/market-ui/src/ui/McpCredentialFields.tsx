@@ -133,6 +133,7 @@ function ReferenceSecretRow(props: {
   secret: Extract<McpSecretEntry, { kind: 'reference' }>
   facts: CredentialFacts
   onFact: (ref: string, fact: { configured?: boolean; writable?: boolean }) => void
+  onChanged?: (() => void) | undefined
 }): ReactNode {
   const { t, api, secret, facts } = props
   const [draft, setDraft] = useState('')
@@ -153,6 +154,7 @@ function ReferenceSecretRow(props: {
       setDraft('')
       const view = await describeCredential(api, secret.ref).catch(() => undefined)
       props.onFact(secret.ref, { configured: view?.configured === true })
+      props.onChanged?.()
     } catch {
       // The Host refused the write; the draft survives so the user can retry.
     } finally {
@@ -168,6 +170,7 @@ function ReferenceSecretRow(props: {
       await unsetCredential(api, secret.ref)
       const view = await describeCredential(api, secret.ref).catch(() => undefined)
       props.onFact(secret.ref, { configured: view?.configured === true })
+      props.onChanged?.()
     } catch {
       // The Host refused; the badge keeps what the wire last reported.
     } finally {
@@ -234,12 +237,12 @@ function ReferenceSecretRow(props: {
  * own the document it lives in.
  * @returns the rows, or nothing when the service carries no secret.
  */
-export function McpCredentialFields(props: { t: Translate; api?: CredentialApi; secrets: McpSecretEntry[] }): ReactNode {
-  const { t, api, secrets } = props
+export function McpCredentialFields(props: { t: Translate; api?: CredentialApi; secrets: McpSecretEntry[]; defaultOpen?: boolean; onChanged?: () => void }): ReactNode {
+  const { t, api, secrets, defaultOpen = false, onChanged } = props
   const [facts, setFacts] = useState<CredentialFacts>(UNKNOWN_FACTS)
   // The group is the one fold: a secret's control and its identity line are the
   // same detail, so folding them apart would hide one fact twice.
-  const [groupOpen, setGroupOpen] = useState(false)
+  const [groupOpen, setGroupOpen] = useState(defaultOpen)
   const references = secrets.flatMap(secret => (secret.kind === 'reference' ? [secret.ref] : []))
   const refKey = references.join('|')
 
@@ -301,7 +304,7 @@ export function McpCredentialFields(props: { t: Translate; api?: CredentialApi; 
               ? h(LiteralSecretRow, { key: index, t, secret })
               : api === undefined
                 ? h(DetailRow, { key: index, name: secret.ref, summary: (secret.usage ?? []).join(' · '), expandable: false })
-                : h(ReferenceSecretRow, { key: index, t, api, secret, facts, onFact })
+                : h(ReferenceSecretRow, { key: index, t, api, secret, facts, onFact, onChanged })
           )
         )
   )

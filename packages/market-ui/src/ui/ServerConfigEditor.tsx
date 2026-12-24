@@ -200,34 +200,31 @@ export function ServerConfigEditor(props: {
         onClear: () => writeSeat(seat.field, seat.key, undefined)
       })
   }
+  const transportValue: 'stdio' | 'streamable-http' | 'sse' = type === 'streamable-http' || type === 'sse' ? type : 'stdio'
   const transportField =
     props.kind === 'mcp'
       ? h(
           'div',
           { className: formCss.field },
           h('span', null, props.t('detailTransport')),
-          h(
-            'div',
-            { className: formCss.seg, role: 'group', 'aria-label': props.t('detailTransport') },
-            ['stdio', 'streamable-http', 'sse'].map(value =>
-              h(
-                'button',
-                {
-                  type: 'button',
-                  key: value,
-                  'aria-pressed': type === value,
-                  disabled: hasIssue,
-                  onClick: () => {
-                    // The control reads the document it renders; this guard keeps
-                    // an in-flight value from reaching `update`.
-                    if (config === undefined) return
-                    update(changeTransport(config, value))
-                  }
-                },
-                value
-              )
-            )
-          )
+          h(SegmentedControl<'stdio' | 'streamable-http' | 'sse'>, {
+            id: 'server-config-transport',
+            value: transportValue,
+            options: [
+              { value: 'stdio', label: 'stdio' },
+              { value: 'streamable-http', label: 'streamable-http' },
+              { value: 'sse', label: 'sse' }
+            ],
+            label: props.t('detailTransport'),
+            disabled: props.disabled === true || hasIssue,
+            className: formCss.segSelf,
+            onChange: value => {
+              // The control reads the document it renders; this guard keeps
+              // an in-flight value from reaching `update`.
+              if (config === undefined) return
+              update(changeTransport(config, value))
+            }
+          })
         )
       : null
   const identityRow =

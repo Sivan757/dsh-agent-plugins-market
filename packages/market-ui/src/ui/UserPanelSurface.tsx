@@ -6,11 +6,12 @@
  * @module client/ui/UserPanelSurface
  */
 import { createElement as h, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { IconTrashOutlineMedium } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconTrashOutlineMedium, SegmentedControl } from '@deepseek-ai/dsh-client-ui-primitives'
 import { createUserPanelEntry, deleteUserPanelEntry, fetchUserPanelEntry, updateUserPanelEntry, type UserPanelEntry, type UserPanelKind } from '../api.js'
 import { cachedUserPanel, loadUserPanel } from './user-panel-resource.js'
 import { commandCallName } from '../../../market-contracts/src/model/command-names.js'
 import type { Translate } from '../i18n.js'
+import { buildChatCreationPrompt } from './chat-prompts.js'
 import { ResourceSurface } from './ResourceSurface.js'
 import { buildFaceEntry } from './face-entry.js'
 import { surfaceProviderCuts } from './surface-facets.js'
@@ -38,11 +39,12 @@ function draftTemplate(kind: UserPanelKind, t: Translate): string {
 }
 
 /** The generic user-panel surface for one panel kind. */
-export function UserPanelSurface(props: { t: Translate; kind: UserPanelKind }): ReactNode {
-  const { t, kind } = props
+export function UserPanelSurface(props: { t: Translate; kind: UserPanelKind; onStartChat?: ((prompt: string) => void) | undefined }): ReactNode {
+  const { t, kind, onStartChat } = props
   const [entries, setEntries] = useState<UserPanelEntry[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | undefined>(undefined)
+  const [editorError, setEditorError] = useState<string | undefined>(undefined)
   const [busy, setBusy] = useState(false)
   const [editor, setEditor] = useState<PanelEditorState | undefined>(undefined)
   // The document editor shows one view at a time; the switch lives above it.
@@ -156,7 +158,7 @@ export function UserPanelSurface(props: { t: Translate; kind: UserPanelKind }): 
   )
 
   const openCreate = (): void => {
-    setError(undefined)
+    setEditorError(undefined)
     setShowPreview(false)
     setEditor({ mode: 'create', name: '', text: draftTemplate(kind, t) })
   }
@@ -179,7 +181,7 @@ export function UserPanelSurface(props: { t: Translate; kind: UserPanelKind }): 
     // Plugin skills/commands have no routing controls and stay guarded.
     const routingEditable = entry.origin === 'plugin' && kind === 'agents'
     if (entry.origin !== 'user' && !routingEditable) return
-    setError(undefined)
+    setEditorError(undefined)
     setBusy(true)
     void (async () => {
       try {
@@ -220,21 +222,30 @@ export function UserPanelSurface(props: { t: Translate; kind: UserPanelKind }): 
   }
 
   const saveEditor = async (state: PanelEditorState): Promise<boolean> => {
+    setEditorError(undefined)
     if (kind === 'agents') {
       const fields = readRoleFields(state.text)
       if (fields.provider !== '' && (fields.model === '' || fields.model === 'inherit')) {
-        setError(t('personaSelectModel'))
+        setEditorError(t('personaSelectModel'))
         return false
       }
     }
-    if (state.mode === 'create') {
-      const ok = await mutate(() => createUserPanelEntry(kind, state.name, state.text))
-      if (ok) setEditor(undefined)
-      return ok
+    setBusy(true)
+    try {
+      if (state.mode === 'create') {
+        await createUserPanelEntry(kind, state.name, state.text)
+      } else {
+        await updateUserPanelEntry(kind, state.id ?? state.name, state.text)
+      }
+      await refresh()
+      setEditor(undefined)
+      return true
+    } catch (reason) {
+      setEditorError(clientErrorMessage(t, reason))
+      return false
+    } finally {
+      setBusy(false)
     }
-    const ok = await mutate(() => updateUserPanelEntry(kind, state.id ?? state.name, state.text))
-    if (ok) setEditor(undefined)
-    return ok
   }
 
   const openDelete = (entry: UserPanelEntry): void => {
@@ -316,6 +327,13 @@ export function UserPanelSurface(props: { t: Translate; kind: UserPanelKind }): 
       actions: h(PanelActions, {
         addLabel: t('panelAdd'),
         onAdd: openCreate,
+        ...(onStartChat === undefined
+          ? {}
+          : {
+              onStartChat: () => onStartChat(buildChatCreationPrompt(t, kind === 'agents' ? 'agents' : kind)),
+              createByFormLabel: t('createByForm'),
+              createViaChatLabel: t('createViaChat')
+            }),
         refreshLabel: t('refresh'),
         onRefresh: () => {
           void refresh(true)
@@ -367,19 +385,24 @@ export function UserPanelSurface(props: { t: Translate; kind: UserPanelKind }): 
         editor?.mode === 'create'
           ? t(kind === 'skills' ? 'panelAddSkillTitle' : kind === 'commands' ? 'panelAddCommandTitle' : 'panelAddPersonaTitle')
           : (editor?.name ?? t(kind === 'skills' ? 'panelEditSkillTitle' : kind === 'commands' ? 'panelEditCommandTitle' : 'panelEditPersonaTitle')),
-      modeControl: h(
-        'div',
-        { className: formCss.seg },
-        h('button', { type: 'button', 'aria-pressed': !showPreview, onClick: () => setShowPreview(false) }, t('detailMarkdown')),
-        h('button', { type: 'button', 'aria-pressed': showPreview, onClick: () => setShowPreview(true) }, t('detailPreview'))
-      ),
+      modeControl: h(SegmentedControl<'edit' | 'preview'>, {
+        id: 'entry-editor-mode',
+        value: showPreview ? 'preview' : 'edit',
+        options: [
+          { value: 'edit', label: t('detailMarkdown') },
+          { value: 'preview', label: t('detailPreview') }
+        ],
+        label: t('detailPreview'),
+        disabled: busy,
+        onChange: next => setShowPreview(next === 'preview')
+      }),
       showPreview,
       nameLabel: t('panelNamePh'),
       namePlaceholder: t(kind === 'skills' ? 'editorNamePhSkill' : kind === 'commands' ? 'editorNamePhCommand' : 'editorNamePhPersona'),
       textLabel: t(kind === 'skills' ? 'panelSkillTextLabel' : kind === 'commands' ? 'panelCommandTextLabel' : 'panelPersonaTextLabel'),
       description: t(editor?.mode === 'create' ? 'editorCreateHint' : editor?.routingOnly === true ? 'editorRoutingHint' : 'editorEditHint'),
       busy,
-      saveError: error,
+      saveError: editorError,
       saveLabel: editor?.mode === 'create' ? t('editorCreate') : t('panelSave'),
       cancelLabel: t('cancel'),
       // A command's argument hint is frontmatter, so it pairs with the name on
@@ -423,6 +446,15 @@ export function UserPanelSurface(props: { t: Translate; kind: UserPanelKind }): 
                   const target = detail
                   setDetail(undefined)
                   openDelete(target)
+                }
+              }
+            : {}),
+          ...(detail.origin === 'user' || (detail.origin === 'plugin' && kind === 'agents')
+            ? {
+                onEdit: () => {
+                  const target = detail
+                  setDetail(undefined)
+                  openEdit(target)
                 }
               }
             : {})

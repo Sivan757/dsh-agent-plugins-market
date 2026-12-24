@@ -5,6 +5,7 @@ import css from './detail.module.css'
 import formCss from './form.module.css'
 
 const FooterTarget = createContext<HTMLDivElement | null>(null)
+const FooterPortalRegistry = createContext<(() => () => void) | null>(null)
 const SettingsFrame = createContext<{ footer?: ReactNode } | null>(null)
 
 /** Keep nested resource details in the preset manager's fixed settings-sized frame. */
@@ -15,7 +16,19 @@ export function SettingsSizedDetails({ children, footer }: { children: ReactNode
 /** Configuration editors contribute their save action to the same fixed footer as other details. */
 export function DetailFooterAction({ children }: { children: ReactNode }): ReactNode {
   const target = useContext(FooterTarget)
-  return target === null ? null : createPortal(children, target)
+  const register = useContext(FooterPortalRegistry)
+  const hasContent = hasFooterContent(children)
+  useEffect(() => {
+    if (!hasContent || register === null) return
+    return register()
+  }, [hasContent, register])
+  return target === null || !hasContent ? null : createPortal(children, target)
+}
+
+function hasFooterContent(node: ReactNode): boolean {
+  if (node === null || node === undefined || typeof node === 'boolean' || node === '') return false
+  if (Array.isArray(node)) return node.some(hasFooterContent)
+  return true
 }
 
 /** The three shipped dialog widths: confirm, form, or detail and editor. */
@@ -111,7 +124,8 @@ function ScrollRegion({ children }: { children: ReactNode }): ReactNode {
  * rather than at the edge where they press the button.
  */
 export function DetailModal(
-  props: ComponentProps<typeof Modal> & {
+  props: Omit<ComponentProps<typeof Modal>, 'closeLabel'> & {
+    closeLabel?: string
     size?: DetailSize
     height?: DetailHeight
     /**
@@ -128,30 +142,34 @@ export function DetailModal(
   }
 ): ReactNode {
   const [target, setTarget] = useState<HTMLDivElement | null>(null)
+  const [portalCount, setPortalCount] = useState(0)
+  const registerPortal = useRef(() => {
+    setPortalCount(count => count + 1)
+    return () => setPortalCount(count => Math.max(0, count - 1))
+  }).current
   const settingsFrame = useContext(SettingsFrame)
   // A detail opened from the preset manager rides the manager's frame: its own
   // width and height are the frame's, not a second size chosen at random.
-  const { size: sizeProp, height: heightProp, frame: frameProp, actions, alert, ...modal } = props
+  const { size: sizeProp, height: heightProp, frame: frameProp, actions, alert, closeLabel, ...modal } = props
   const inFrame = settingsFrame !== null && frameProp !== false
   const size: DetailSize = inFrame ? 'lg' : (sizeProp ?? 'lg')
   const height: DetailHeight = inFrame ? 'frame' : (heightProp ?? 'auto')
   // A dialog with no description keeps only the header's own 12px under the
   // title: the host's body margin assumes a sentence sits between the two.
   const compactTop = modal.description === undefined || modal.description === '' ? ` ${css.compactTop}` : ''
-  return h(
-    FooterTarget.Provider,
-    { value: target },
-    h(Modal, {
-      ...modal,
-      className: `${modal.className ?? ''} ${css.dialog} ${sizeClass(size)}${compactTop}${heightClass(height)}`,
-      contentClassName: `${modal.contentClassName ?? ''} ${css.body}`,
-      children: [
-        alert === undefined || alert === '' ? null : h('p', { key: 'alert', className: css.alert, role: 'alert' }, alert),
-        h(ScrollRegion, { key: 'scroll', children: h('div', { className: css.contentStack }, modal.children) })
-      ],
-      footer: h('div', { className: css.footer }, settingsFrame?.footer, actions, h('div', { ref: setTarget, className: css.footerSlot }))
-    })
-  )
+  const showFooter = hasFooterContent(settingsFrame?.footer) || hasFooterContent(actions) || portalCount > 0
+  const baseModalProps = {
+    ...modal,
+    className: `${modal.className ?? ''} ${css.dialog} ${sizeClass(size)}${compactTop}${heightClass(height)}`,
+    contentClassName: `${modal.contentClassName ?? ''} ${css.body}`,
+    children: [
+      alert === undefined || alert === '' ? null : h('p', { key: 'alert', className: css.alert, role: 'alert' }, alert),
+      h(ScrollRegion, { key: 'scroll', children: h('div', { className: css.contentStack }, modal.children) })
+    ],
+    ...(showFooter ? { footer: h('div', { className: css.footer }, settingsFrame?.footer, actions, h('div', { ref: setTarget, className: css.footerSlot })) } : {})
+  }
+  const modalNode = modal.headless === true ? h(Modal, { ...baseModalProps, headless: true }) : h(Modal, { ...baseModalProps, headless: false, closeLabel: closeLabel ?? 'Close' })
+  return h(FooterPortalRegistry.Provider, { value: registerPortal }, h(FooterTarget.Provider, { value: target }, modalNode))
 }
 
 /**
@@ -171,7 +189,7 @@ export function FormDialog(props: {
   /** The footer's buttons, in reading order; they render right-aligned. */
   actions?: ReactNode
   onClose: () => void
-  closeLabel: string
+  closeLabel?: string
   size?: DetailSize
   height?: DetailHeight
   frame?: boolean
@@ -192,7 +210,7 @@ export function FormDialog(props: {
     ...(props.className === undefined ? {} : { className: props.className }),
     ...(props.contentClassName === undefined ? {} : { contentClassName: props.contentClassName }),
     onClose: props.onClose,
-    closeLabel: props.closeLabel,
+    closeLabel: props.closeLabel ?? 'Cancel',
     children: h('div', { className: formCss.form }, props.children)
   })
 }

@@ -1,11 +1,11 @@
-import { createElement as h, useState, type ReactNode } from 'react'
-import { Button, JsonTree, StateDot, Tag } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Fragment, createElement as h, useState, type ReactNode } from 'react'
+import { Button, Tag } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ExtensionDetail, ExtensionHookRunResult } from '../../../market-contracts/src/contracts/extension-presets.js'
 import type { Translate } from '../i18n.js'
 import { runExtensionHook } from '../api.js'
 import { DetailModal } from './DetailModal.js'
-import { DetailRow, DetailRows, KvGrid } from './DetailRows.js'
-import { jsonTreeLabels } from './json-tree-labels.js'
+import { KvGrid, kvCell } from './DetailRows.js'
+import { StatusBand } from './StatusBand.js'
 import { clientErrorMessage } from './error-message.js'
 import css from './hook-detail.module.css'
 import panel from './panel.module.css'
@@ -15,16 +15,10 @@ type RunState = { status: 'running' } | { status: 'done'; result: ExtensionHookR
 
 /**
  * The read-only declaration, then one on-demand dry run.
- *
- * The status card carries the full command. The declaration block repeats it as
- * its row's clipped preview, because that block shows one declaration as one
- * record and the row names the command that record runs.
  */
 export function HookDetailModal({ detail, t, onClose }: { detail: Extract<ExtensionDetail, { kind: 'hook' }>; t: Translate; onClose: () => void }): ReactNode {
   const [run, setRun] = useState<RunState | undefined>(undefined)
-  const [declarationOpen, setDeclarationOpen] = useState(false)
   const support = detail.support === 'supported' ? t('hooksFilterSupported') : t(detail.support === 'supported-partial' ? 'hooksEventPartial' : 'hooksEventUnsupported')
-  const cell = (label: string, value: string) => h('div', { key: label }, h('dt', { className: panel.kvKey }, label), h('dd', { className: panel.kvValue }, value))
   // A rejected declaration carries no admitted hook, so it offers no run.
   const runnable = detail.command !== undefined && detail.hookIndex !== undefined
   const start = (): void => {
@@ -39,6 +33,8 @@ export function HookDetailModal({ detail, t, onClose }: { detail: Extract<Extens
       .then(result => setRun({ status: 'done', result }))
       .catch(caught => setRun({ status: 'failed', message: clientErrorMessage(t, caught) }))
   }
+  const dot = detail.support === 'supported' ? 'done' : detail.support === 'supported-partial' ? 'warning' : 'idle'
+  const tone = detail.support === 'supported' ? 'success' : detail.support === 'supported-partial' ? 'warn' : 'neutral'
   return h(
     DetailModal,
     {
@@ -46,67 +42,35 @@ export function HookDetailModal({ detail, t, onClose }: { detail: Extract<Extens
       title: detail.provenance,
       closeLabel: t('mcpClose'),
       onClose,
-      // The dry run is an action on this declaration, so it stands on the
-      // footer row with the close action rather than beside the result it
-      // replaces. A rejected declaration carries no admitted hook and offers no
-      // run at all.
-      actions: [
-        runnable ? h(Button, { key: 'run', variant: 'outline', disabled: run?.status === 'running', onClick: start }, t('hookRunStart')) : null,
-        h(Button, { key: 'close', variant: 'ghost', onClick: onClose }, t('mcpClose'))
-      ]
+      actions: runnable ? [h(Button, { key: 'run', variant: 'outline', disabled: run?.status === 'running', onClick: start }, t('hookRunStart'))] : undefined
     },
     h(
       'div',
-      { className: css.stack },
-      h(
-        'div',
-        { className: css.card },
-        h(
-          'div',
-          { className: css.cardTags },
+      { className: panel.detailStack },
+      h(StatusBand, {
+        t,
+        dot,
+        tone,
+        labels: h(
+          Fragment,
+          null,
           h(Tag, { tone: detail.support === 'supported' ? 'success' : detail.support === 'supported-partial' ? 'warning' : 'outline' }, support),
           h(Tag, { tone: 'outline' }, detail.event),
-          detail.matcher === undefined ? null : h(Tag, { tone: 'outline' }, t('hookDetailMatcher') + ' ' + detail.matcher),
-          h('span', { className: css.cardName }, detail.provenance)
+          detail.matcher === undefined ? null : h(Tag, { tone: 'outline' }, t('hookDetailMatcher') + ' ' + detail.matcher)
         ),
-        detail.command === undefined
-          ? null
-          : h('div', { className: css.pathLine }, h(StateDot, { state: 'done', className: css.pathDot }), h('code', { className: css.pathText }, detail.command))
-      ),
+        mono: detail.command
+      }),
       h(
         'section',
         { className: panel.block },
         h('h3', { className: panel.blockHead }, t('hookDetailOverview')),
         h(KvGrid, {
           cells: [
-            cell(t('hookDetailSource'), detail.provenance),
-            cell(t('hookDetailEvent'), detail.event),
-            cell(t('hookDetailMatcher'), detail.matcher ?? '*'),
-            cell(t('hookDetailTimeout'), detail.timeoutSec === undefined ? t('hookRunTimeoutInherited') : t('hookDetailSeconds', { count: detail.timeoutSec })),
-            cell(t('hookDetailPosition'), detail.hookIndex === undefined ? '—' : t('hookDetailPositionValue', { index: detail.hookIndex + 1 })),
-            cell(t('hookDetailKind'), t('hookDetailKindCommand')),
-            cell(t('hookDetailSuite'), detail.sourceId),
-            cell(t('hookDetailRunDir'), t('hookDetailRunDirHome'))
+            kvCell(t('hookDetailPosition'), detail.hookIndex === undefined ? '—' : t('hookDetailPositionValue', { index: detail.hookIndex + 1 })),
+            kvCell(t('hookDetailTimeout'), detail.timeoutSec === undefined ? t('hookRunTimeoutInherited') : t('hookDetailSeconds', { count: detail.timeoutSec })),
+            kvCell(t('hookDetailSuite'), detail.sourceId, true)
           ]
         })
-      ),
-      h(
-        'section',
-        { className: panel.block },
-        h('h3', { className: panel.blockHead }, t('hookDetailDeclaration')),
-        // One declaration is one record, so it reads as one row: the event names
-        // it, the command previews it, and the row opens on the JSON itself.
-        h(
-          DetailRows,
-          null,
-          h(DetailRow, {
-            name: detail.event,
-            summary: detail.command,
-            open: declarationOpen,
-            onToggle: () => setDeclarationOpen(current => !current),
-            children: h(JsonTree, { data: declarationJson(detail), label: detail.event, copyable: true, labels: jsonTreeLabels(t) })
-          })
-        )
       ),
       detail.diagnostic === undefined
         ? null
@@ -121,25 +85,6 @@ export function HookDetailModal({ detail, t, onClose }: { detail: Extract<Extens
         : null
     )
   )
-}
-
-/**
- * The declaration's own facts, assembled from the scanned fields.
- *
- * The wire carries the scanned declaration and never the file's raw bytes, so
- * the block reads as the declaration, not as a copy of its source. Address
- * fields and host-derived facts stay out: the block states what the declaration
- * says, not where it lives or what the host can run. The timeout states the
- * declared seconds under the scanned `timeout` key.
- */
-function declarationJson(detail: Extract<ExtensionDetail, { kind: 'hook' }>): Record<string, unknown> {
-  return {
-    event: detail.event,
-    ...(detail.matcher === undefined ? {} : { matcher: detail.matcher }),
-    ...(detail.command === undefined ? {} : { command: detail.command }),
-    ...(detail.timeoutSec === undefined ? {} : { timeout: detail.timeoutSec }),
-    ...(detail.diagnostic === undefined ? {} : { diagnostic: detail.diagnostic })
-  }
 }
 
 /** The server's stable failure codes read as sentences; any other error keeps its own words. */
@@ -161,7 +106,7 @@ function resultBlock(run: RunState, t: Translate): ReactNode {
   const wrote = result.stdout !== '' || result.stderr !== ''
   return h(
     'div',
-    { className: css.section },
+    { className: css.stack },
     h(
       'p',
       { className: result.error === undefined ? css.status : css.failure, role: result.error === undefined ? 'status' : 'alert' },
