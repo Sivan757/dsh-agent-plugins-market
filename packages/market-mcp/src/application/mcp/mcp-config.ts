@@ -14,7 +14,7 @@
  * expansion beyond the two built-in variables, and per-server client policy
  * (OAuth, tool lists, timeouts) comes from the `com.deepseek.harness`
  * namespace instead of the `mcp.json` body. Dialect-native files and
- * user-owned config keep the credential seam: every `${NAME}` — including
+ * project-native config keep the credential seam: every `${NAME}` — including
  * ones inside a streamable-http `url` — expands through the optional DSH
  * credentials resolver at mount time, and missing references fail closed per
  * server instead of becoming empty strings.
@@ -216,9 +216,10 @@ export async function toMcpMounts(
 
 /**
  * Whether a suite's MCP declarations are package data under the portable
- * format. Installed v1 suites are; the user's own `~/.agents/mcp.json`,
- * project-native config, and every dialect-native file are user-owned data
- * where `${NAME}` credential references stay resolvable.
+ * format. Installed v1 suites are; project-native config and every
+ * dialect-native file are user-owned data where `${NAME}` credential
+ * references stay resolvable. Personal standalone MCP servers belong to Host
+ * Settings (`Plugins / Connectors`).
  */
 export function isPortableMcp(suite: Suite): boolean {
   return suite.dimension !== 'user' && suite.manifest.layout === 'agent-plugin-v1'
@@ -589,11 +590,6 @@ function sanitizeToken(raw: string): string {
  * suite/server pair are the same server for the model, so the second mount
  * is skipped with a `duplicate-mount` diagnostic instead of registering a
  * shadow copy under a mangled name.
- *
- * The user's own declaration file is the exception. Its servers are the
- * user's, not a package's, so each mounts under its own server key alone —
- * the model reads `mcp__<serverKey>__<tool>`, the same name that declaration
- * carries in every other MCP client.
  */
 export function deriveServerName(suite: Pick<Suite, 'sourceId' | 'id'>, serverKey: string): string {
   const candidate = `${sanitizeToken(suite.id)}__${sanitizeToken(serverKey)}`

@@ -58,7 +58,6 @@ import {
   type LocaleSettingsSource
 } from '../../market-runtime/src/index.js'
 import { MarketSettingsNamespace } from './platform/settings-namespace.js'
-import { collectDiagnostics, pluginVersion } from './platform/diagnostics.js'
 import { ALL_SURFACES_ON } from '../../market-contracts/src/contracts/surface-toggles.js'
 import {
   McpHealthMonitor,
@@ -207,8 +206,7 @@ export async function apply(
     agentRoles: false,
     translation: false,
     assistant: false,
-    autoUpdate: false,
-    feedback: false
+    autoUpdate: false
   }
   const capabilityTokens: Partial<Record<MarketCapabilityKey, symbol>> = {}
   let presetsHandle: MarketPresetsHandle | undefined
@@ -331,7 +329,9 @@ export async function apply(
     switchSettleMs
   )
   const surfaceToggles = new SurfaceToggleService(resourceFilters)
-  void resourceFilters.reload().catch(error => ctx.logger.warn('workspace policy: ' + String(error)))
+  const filtersLoaded = resourceFilters.reload().catch(error => ctx.logger.warn('workspace policy: ' + String(error)))
+  runtime.setSurfaceGates({ allows: surface => resourceFilters.allowsSurface(surface) })
+  runtime.setMcpEntryFilter(() => resourceFilters)
   const tabLayout = new TabLayoutService(dataRoot, process.cwd())
   void tabLayout.reload().catch(error => ctx.logger.warn('workspace tab layout: ' + String(error)))
 
@@ -489,6 +489,7 @@ export async function apply(
 
   void Promise.resolve()
     .then(async () => {
+      await filtersLoaded
       await policyReconciler.syncNow()
       await scheduler.request()
     })
@@ -635,14 +636,6 @@ export async function apply(
     readUserDeclarations,
     onChanged,
     capabilities: () => ({ ...capabilityFlags }),
-    collectDiagnostics: () =>
-      collectDiagnostics({
-        version: pluginVersion(),
-        userRoot: catalog.userRoot,
-        dataRoot: catalog.dataRoot,
-        overview: () => catalog.overview(),
-        toggles: () => surfaceToggles.currentToggles()
-      }),
     presets: () => presetsHandle,
     registerPresets: handle => {
       presetsHandle = handle

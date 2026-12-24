@@ -75,13 +75,21 @@ export class McpService {
     for (const entry of payload.entries) {
       const auth = entry.config?.auth as { enabled?: boolean } | undefined
       if (entry.canReauthorize === undefined) {
+        const oauthConfigured = auth?.enabled === true
+        const oauthChallenged =
+          entry.authorizationPending === true ||
+          entry.authorizationUrl !== undefined ||
+          entry.connection?.reason === 'authorization-pending' ||
+          (entry.state === 'needs-credentials' && entry.code !== 'missing-credential') ||
+          hasAuthChallengeReason(entry.reason ?? entry.connection?.error, entry.causes)
         entry.canReauthorize =
           oauthAvailable &&
           (entry.kind === 'plugin' || entry.hostManaged === true) &&
           entry.transport === 'streamable-http' &&
           auth?.enabled !== false &&
           !declaresAuthHeader(entry.config) &&
-          !['disabled', 'foreign', 'orphaned'].includes(entry.state)
+          !['disabled', 'foreign', 'orphaned'].includes(entry.state) &&
+          (oauthConfigured || oauthChallenged)
       }
       const mismatch = proxyMismatchFor(entry.endpoint, { code: entry.code, reason: entry.reason, causes: entry.causes }, process.env)
       if (mismatch !== undefined) entry.proxyMismatch = mismatch
@@ -344,4 +352,11 @@ function applyToolLoading(target: McpServerOverride, patch: McpPolicyPatch['tool
     return
   }
   if (patch !== null) target.toolLoading = patch
+}
+
+const AUTH_CHALLENGE_PATTERN = /\b401\b|unauthorized|invalid[_ -]?token|authorization|oauth|auth required|requires auth/i
+
+function hasAuthChallengeReason(reason: string | undefined, causes: readonly string[] | undefined): boolean {
+  const text = [reason, ...(causes ?? [])].filter((line): line is string => typeof line === 'string' && line !== '').join('\n')
+  return text !== '' && AUTH_CHALLENGE_PATTERN.test(text)
 }

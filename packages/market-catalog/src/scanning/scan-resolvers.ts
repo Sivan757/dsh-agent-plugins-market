@@ -27,7 +27,7 @@ import type { DiscoveredSuite, ProjectHooks, SuiteComponents, SuiteDimension, Su
 import { componentDeclarations, hasSuiteManifest, readManifest, readMarketplaces, syntheticManifestName, type MarketplaceEntry } from './manifests.js'
 import { countSurfaces, discoverMcp, discoverSkills, listMdFiles } from './surfaces.js'
 import { discoverMarkdownResources, isUnknownArray } from './component-files.js'
-import type { SuiteMarkdownResource } from '../../../market-contracts/src/model/types.js'
+import type { SuiteMarkdownResource, SuiteStyleFile } from '../../../market-contracts/src/model/types.js'
 import { discoverSuiteHooks, discoverSuiteLsp, discoverSuiteStyles, discoverSystemPrompt } from './suite-components.js'
 import { parseLspServers } from './lsp-spec.js'
 import { normalizeHookDocuments } from './project-hooks.js'
@@ -503,7 +503,7 @@ export async function readSuite(
           ),
           agents: await discoverMarkdownResources(root, 'agents', manifest.components?.agents, manifest.path, errors)
         }
-  const styles = portable ? [] : await discoverSuiteStyles(root, manifest, errors)
+  const styles = namespaceOpen ? await discoverNamespaceStyles(root, notes) : portable ? [] : await discoverSuiteStyles(root, manifest, errors)
   const systemPrompt = portable ? undefined : await discoverSystemPrompt(root, manifest, errors)
   const surfaces = await countSurfaces(root, skills, mcp, lsp)
   surfaces.commands = resources.commands.length
@@ -576,7 +576,7 @@ async function syntheticManifest(root: string): Promise<SuiteManifest | undefine
 // ---------------------------------------------------------------------------
 
 /** Root component locations other dialects read; under v1 their presence is reported, never read. */
-const ROOT_COMPONENT_DIRS = ['commands', 'agents', 'hooks'] as const
+const ROOT_COMPONENT_DIRS = ['commands', 'agents', 'output-styles', 'hooks'] as const
 /** `.mcp.json` is an alternative MCP path the portable format forbids; `mcp.json` itself is the fixed location. */
 const ROOT_COMPONENT_FILES = ['hooks.json', 'lsp.json', '.lsp.json', '.mcp.json'] as const
 
@@ -611,6 +611,16 @@ async function discoverNamespaceMarkdown(root: string, notes: string[]): Promise
   const agents = await discoverMarkdownResources(namespaceRoot, 'agents', undefined, join(namespaceRoot, 'plugin.json'), errors)
   notes.push(...errors.map(error => `${EXTENSION_NAMESPACE}: ${error}`))
   return { commands, agents }
+}
+
+/** Output styles from `<namespace>/output-styles/`. */
+async function discoverNamespaceStyles(root: string, notes: string[]): Promise<SuiteStyleFile[]> {
+  const namespaceRoot = join(root, NAMESPACE_DIR)
+  if (!(await isDirectory(namespaceRoot))) return []
+  const errors: string[] = []
+  const styles = await discoverSuiteStyles(namespaceRoot, { layout: 'agent-plugin-v1', id: '', name: '', path: join(namespaceRoot, 'plugin.json') }, errors)
+  notes.push(...errors.map(error => `${EXTENSION_NAMESPACE}: ${error}`))
+  return styles
 }
 
 /** Hooks from `<namespace>/hooks/hooks.json`, normalized through the command-hook bridge. */

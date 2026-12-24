@@ -12,39 +12,57 @@ export interface McpToolSnapshot {
 }
 
 /** The host tools service subset this plugin reads. */
+interface ToolRegistryEntry {
+  name: string
+  description?: unknown
+  parameters?: unknown
+}
+
 interface ToolRegistryService {
-  schemas(scope?: string): ReadonlyArray<{ name: string; description: string; parameters?: unknown }>
+  getAll?(scope?: object): ReadonlyArray<ToolRegistryEntry>
+  schemas?(scope?: string): ReadonlyArray<ToolRegistryEntry>
 }
 
 /**
  * The MCP tools the host currently publishes to the model.
  *
- * Read through the tools service's own listing API rather than its internal
- * layer structure. `schemas()` deep-clones each tool's parameter schema, so a
- * failure inside it degrades to an empty observation instead of taking the
- * status surface down.
+ * Reads the published `ToolsService.getAll()` listing API first and falls back
+ * to `schemas()` when an older host double only exposes the legacy method; a
+ * failing read degrades to an empty observation instead of taking the status
+ * surface down.
  * @param tools - the host tools service, when it is mounted.
  * @returns one entry per `mcp__`-namespaced tool.
  */
 export function inspectToolRegistry(tools: unknown): McpToolSnapshot[] {
   const service = tools as ToolRegistryService | undefined
   if (service === undefined || typeof service !== 'object' || service === null) return []
-  if (typeof service.schemas !== 'function') return []
-  try {
-    const output: McpToolSnapshot[] = []
-    for (const schema of service.schemas()) {
-      if (!schema.name.startsWith('mcp__')) continue
-      const description = typeof schema.description === 'string' ? schema.description : undefined
-      output.push({
-        name: schema.name,
-        ...(description === undefined ? {} : { description }),
-        ...(schema.parameters === undefined ? {} : { parameters: schema.parameters })
-      })
+  let entries: ReadonlyArray<ToolRegistryEntry> | undefined
+  if (typeof service.getAll === 'function') {
+    try {
+      entries = service.getAll()
+    } catch {
+      entries = undefined
     }
-    return output
-  } catch {
-    return []
   }
+  if (entries === undefined && typeof service.schemas === 'function') {
+    try {
+      entries = service.schemas()
+    } catch {
+      entries = undefined
+    }
+  }
+  if (entries === undefined) return []
+  const output: McpToolSnapshot[] = []
+  for (const schema of entries) {
+    if (typeof schema?.name !== 'string' || !schema.name.startsWith('mcp__')) continue
+    const description = typeof schema.description === 'string' ? schema.description : undefined
+    output.push({
+      name: schema.name,
+      ...(description === undefined ? {} : { description }),
+      ...(schema.parameters === undefined ? {} : { parameters: schema.parameters })
+    })
+  }
+  return output
 }
 
 /** Read the tools service off the plugin context, when the host mounts one. */

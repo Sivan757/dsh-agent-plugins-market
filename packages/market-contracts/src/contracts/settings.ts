@@ -16,8 +16,7 @@ export const MARKET_COMPONENT_IDS = {
   agentRoles: 'market-agent-roles',
   translation: 'market-translation',
   assistant: 'market-assistant',
-  autoUpdate: 'market-auto-update',
-  feedback: 'market-feedback'
+  autoUpdate: 'market-auto-update'
 } as const
 
 /** Settings namespace registered by the background source-update component. */
@@ -30,7 +29,6 @@ export interface MarketCapabilities {
   translation: boolean
   assistant: boolean
   autoUpdate: boolean
-  feedback: boolean
 }
 
 /** Default component enablement matching the default bundle patch. */
@@ -39,8 +37,7 @@ export const DEFAULT_MARKET_CAPABILITIES: MarketCapabilities = {
   agentRoles: true,
   translation: true,
   assistant: true,
-  autoUpdate: false,
-  feedback: false
+  autoUpdate: false
 }
 
 /** The persisted download-region setting: `auto` follows the interface language. */

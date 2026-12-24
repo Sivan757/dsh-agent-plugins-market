@@ -8,7 +8,8 @@
  *
  * Exit codes: 0 passed, 1 contract violation, 2 built artifacts missing or error.
  */
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parse as parseYaml } from 'yaml'
@@ -70,16 +71,23 @@ async function main() {
   const redaction = await importLib('packages/market-contracts/src/redaction.js')
   const promptFrame = await importLib('packages/market-runtime/src/runtime/surfaces/prompt-frame.js')
   const mcpHealth = await importLib('packages/market-runtime/src/runtime/host/mcp-health-section.js')
+  const toolObserver = await importLib('packages/market-runtime/src/runtime/host/tool-registry-observer.js')
+  const manifests = await importLib('packages/market-catalog/src/scanning/manifests.js')
   const lspSpec = await importLib('packages/market-catalog/src/scanning/lsp-spec.js')
+  const scanResolvers = await importLib('packages/market-catalog/src/scanning/scan-resolvers.js')
   const marketTools = await importLib('packages/market-runtime/src/runtime/host/market-assistant-tools.js')
+  const marketRuntime = await importLib('packages/market-runtime/src/index.js')
+  const marketAuthor = await importLib('packages/market-runtime/src/runtime/host/market-author-tool.js')
+  const marketApproval = await importLib('packages/market-runtime/src/runtime/host/market-tool-approval.js')
+  const marketLsp = await importLib('packages/market-lsp/src/index.js')
   const importLink = await importLib('packages/market-contracts/src/contracts/import-link.js')
   const policy = await importLib('packages/market-contracts/src/contracts/policy.js')
   const marketMcp = await importLib('packages/market-mcp/src/index.js')
   const settingsContract = await importLib('packages/market-contracts/src/contracts/settings.js')
-  const onlineMarket = await importLib('packages/market-bundle/src/platform/online-market-fetch.js')
+  const textMasking = await importLib('packages/market-translation/src/runtime/host/text-masking.js')
 
   const createToolHarness = (overrides = {}) => {
-    const calls = { addSource: 0, refreshSource: 0, install: 0, setEnabled: 0, createResource: 0, savePreset: 0 }
+    const calls = { addSource: 0, refreshSource: 0, install: 0, setEnabled: 0, savePreset: 0 }
     let registeredTool = null
     let disposed = false
     const defaultOverview = {
@@ -132,29 +140,6 @@ async function main() {
       setEnabled: async () => {
         calls.setEnabled += 1
       },
-      createPersonalResource: async input => {
-        calls.createResource += 1
-        return { path: `/tmp/agents/${input.kind}s/${input.name}.md`, name: input.name }
-      },
-      mcpStatus: async () => ({
-        entries: [
-          {
-            id: 'plugin:official/mcp-suite/srv',
-            suiteId: 'official/mcp-suite',
-            serverKey: 'srv',
-            name: 'mcp-suite__srv',
-            transport: 'streamable-http',
-            state: 'connected',
-            hostManaged: true,
-            toolLoading: 'on-demand',
-            tools: [],
-            kind: 'plugin',
-            managed: true
-          }
-        ],
-        totals: { all: 1, connected: 1, degraded: 0, failed: 0, needsCredentials: 0, orphaned: 0, disabled: 0, foreign: 0 },
-        backend: 'host'
-      }),
       listPresets: async () => ({ revision: 2, defaultPresetId: 'p1', presets: [{ id: 'p1', name: 'Default', revision: 1, enabledIds: ['market:official/lsp-suite'] }] }),
       savePreset: async (_workspace, input) => {
         calls.savePreset += 1
@@ -179,7 +164,7 @@ async function main() {
     const execCtx = {
       callId: 'c1',
       rootCallId: 'c1',
-      name: marketTools.MARKET_MANAGE_TOOL_NAME,
+      name: marketTools.AGENT_PLUGINS_MANAGE_TOOL_NAME,
       arguments: {},
       signal: new AbortController().signal,
       deferContext: () => {},
@@ -360,7 +345,7 @@ async function main() {
         h1.dispose()
         h2.dispose()
         return (
-          h1.tool?.name === marketTools.MARKET_MANAGE_TOOL_NAME &&
+          h1.tool?.name === marketTools.AGENT_PLUGINS_MANAGE_TOOL_NAME &&
           h1.isDisposed() &&
           mcpRes.ok === true &&
           mcpRes.results.length === 1 &&
@@ -376,13 +361,19 @@ async function main() {
       }
     ],
     [
-      'market-assistant: install_plugin dry-run never mutates and rejects non-https sourceUrl',
+      'market-assistant: plugin install dry-run never mutates and rejects non-https sourceUrl',
       async () => {
         const h = createToolHarness()
-        const badProto = await h.run({ action: 'install_plugin', sourceUrl: 'http://insecure.example.com/repo.git', confirm: true })
-        const dryRun = await h.run({ action: 'install_plugin', sourceUrl: 'https://github.com/example/plugins.git', pluginId: 'mcp-suite', confirm: false })
+        const badProto = await h.run({ action: 'plugin', subAction: 'install', sourceUrl: 'http://insecure.example.com/repo.git', confirm: true })
+        const dryRun = await h.run({
+          action: 'plugin',
+          subAction: 'install',
+          sourceUrl: 'https://github.com/example/plugins.git',
+          pluginId: 'mcp-suite',
+          confirm: false
+        })
         const callsAfterDryRun = { ...h.calls }
-        const confirmed = await h.run({ action: 'install_plugin', sourceId: 'official', pluginId: 'mcp-suite', confirm: true })
+        const confirmed = await h.run({ action: 'plugin', subAction: 'install', sourceId: 'official', pluginId: 'mcp-suite', confirm: true })
         h.dispose()
         return (
           badProto.ok === false &&
@@ -403,96 +394,44 @@ async function main() {
       }
     ],
     [
-      'market-assistant: create_personal_resource rejects traversal names and previews markdown without writing on confirm:false',
+      'market-assistant: agent_plugins_manage rejects removed legacy actions cleanly and manages presets via inspect + preset',
       async () => {
         const h = createToolHarness()
-        const traversal = await h.run({ action: 'create_personal_resource', kind: 'skill', name: '../evil', description: 'bad', body: 'nope' })
-        const invalidCase = await h.run({ action: 'create_personal_resource', kind: 'agent', name: 'BadName', description: 'bad', body: 'nope' })
-        const preview = await h.run({
-          action: 'create_personal_resource',
-          kind: 'skill',
-          name: 'code-audit',
-          description: 'Audit code changes',
-          body: 'Check edge cases carefully.',
-          confirm: false
-        })
-        const callsAfterPreview = h.calls.createResource
-        const created = await h.run({
-          action: 'create_personal_resource',
-          kind: 'skill',
-          name: 'code-audit',
-          description: 'Audit code changes',
-          body: 'Check edge cases carefully.',
-          confirm: true
-        })
-        h.dispose()
-        return (
-          traversal.ok === false &&
-          invalidCase.ok === false &&
-          preview.ok === true &&
-          preview.dryRun === true &&
-          preview.requiresConfirmation === true &&
-          typeof preview.previewMarkdown === 'string' &&
-          preview.previewMarkdown.includes('name: code-audit') &&
-          callsAfterPreview === 0 &&
-          created.ok === true &&
-          created.dryRun === false &&
-          h.calls.createResource === 1
-        )
-      }
-    ],
-    [
-      'market-assistant: mcp_status reports host-backed server status and retires configure_mcp',
-      async () => {
-        const h = createToolHarness()
-        const status = await h.run({ action: 'mcp_status' })
-        let retiredRejected = false
-        try {
-          const out = await h.run({
-            action: 'configure_mcp',
-            serverKey: 'srv',
-            transport: 'http',
-            url: 'https://mcp.example.com/mcp'
-          })
-          retiredRejected = out?.ok === false
-        } catch (error) {
-          retiredRejected = String(error?.message ?? error).includes('invalid arguments')
+        const legacyRejected = []
+        for (const badArgs of [
+          { action: 'install_plugin', sourceId: 'official', pluginId: 'mcp-suite' },
+          { action: 'create_personal_resource', kind: 'skill', name: 'x', description: 'y', body: 'z' },
+          { action: 'mcp_status' },
+          { action: 'manage_preset', subAction: 'list' },
+          { action: 'toggle', scope: 'surface', surface: 'mcp', enabled: false }
+        ]) {
+          try {
+            const out = await h.run(badArgs)
+            legacyRejected.push(out?.ok === false)
+          } catch (error) {
+            legacyRejected.push(String(error?.message ?? error).includes('invalid arguments'))
+          }
         }
-        h.dispose()
-        return (
-          status.ok === true &&
-          status.action === 'mcp_status' &&
-          status.backend === 'host' &&
-          status.totals?.connected === 1 &&
-          status.servers?.length === 1 &&
-          status.servers[0]?.hostManaged === true &&
-          status.servers[0]?.toolLoading === 'on-demand' &&
-          retiredRejected
-        )
-      }
-    ],
-    [
-      'market-assistant: manage_preset lists presets and guards save behind confirm',
-      async () => {
-        const h = createToolHarness()
-        const listed = await h.run({ action: 'manage_preset', subAction: 'list' })
+        const listed = await h.run({ action: 'inspect', target: 'presets' })
         const drySave = await h.run({
-          action: 'manage_preset',
-          subAction: 'save',
+          action: 'preset',
+          subAction: 'create',
           name: 'Focused',
-          pluginIds: ['official/lsp-suite'],
+          enabledIds: ['official/lsp-suite'],
           confirm: false
         })
         const callsAfterDrySave = h.calls.savePreset
         const saved = await h.run({
-          action: 'manage_preset',
-          subAction: 'save',
+          action: 'preset',
+          subAction: 'create',
           name: 'Focused',
-          pluginIds: ['official/lsp-suite'],
+          enabledIds: ['official/lsp-suite'],
           confirm: true
         })
         h.dispose()
         return (
+          legacyRejected.length === 5 &&
+          legacyRejected.every(Boolean) &&
           listed.ok === true &&
           listed.presets.length === 1 &&
           drySave.ok === true &&
@@ -935,6 +874,323 @@ async function main() {
       }
     ],
     [
+      'tool-registry-observer: inspectToolRegistry reads getAll() and falls back to schemas()',
+      () => {
+        const fromGetAll = toolObserver.inspectToolRegistry({
+          getAll: () => [
+            { name: 'read_file', description: 'Non-MCP tool' },
+            { name: 'mcp__suite__echo', description: 'Echo tool', parameters: { type: 'object' } }
+          ]
+        })
+        const fromFallback = toolObserver.inspectToolRegistry({
+          getAll: () => {
+            throw new Error('scoped getAll unsupported')
+          },
+          schemas: () => [{ name: 'mcp__legacy__ping', description: 'Ping' }]
+        })
+        const fromLegacyOnly = toolObserver.inspectToolRegistry({
+          schemas: () => [{ name: 'mcp__old__pong', description: 'Pong' }]
+        })
+        return (
+          fromGetAll.length === 1 &&
+          fromGetAll[0]?.name === 'mcp__suite__echo' &&
+          fromGetAll[0]?.description === 'Echo tool' &&
+          fromFallback.length === 1 &&
+          fromFallback[0]?.name === 'mcp__legacy__ping' &&
+          fromLegacyOnly.length === 1 &&
+          fromLegacyOnly[0]?.name === 'mcp__old__pong'
+        )
+      }
+    ],
+    [
+      'manifests: parses extensions["com.deepseek.harness"].mcpServers.<name>.toolLoading and fails closed on invalid values',
+      async () => {
+        const dir = mkdtempSync(join(tmpdir(), 'dsh-market-manifest-'))
+        try {
+          writeFileSync(
+            join(dir, 'plugin.json'),
+            JSON.stringify({
+              $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json',
+              name: 'tool-loading-demo',
+              version: '1.0.0',
+              description: 'Tool loading test',
+              extensions: {
+                'com.deepseek.harness': {
+                  schemaVersion: '1.0.0',
+                  mcpServers: {
+                    eager_srv: { toolLoading: 'eager' },
+                    ondemand_srv: { toolLoading: 'on-demand' },
+                    bad_srv: { toolLoading: 'always', startupTimeoutMs: 5000 }
+                  }
+                }
+              }
+            })
+          )
+          const errors = []
+          const notes = []
+          const parsed = await manifests.readManifest(dir, errors, undefined, [], notes)
+          const servers = parsed?.harness?.mcpServers ?? {}
+          return (
+            errors.length === 0 &&
+            servers.eager_srv?.toolLoading === 'eager' &&
+            servers.ondemand_srv?.toolLoading === 'on-demand' &&
+            servers.bad_srv?.toolLoading === undefined &&
+            servers.bad_srv?.startupTimeoutMs === 5000 &&
+            notes.some(n => n.includes('bad_srv.toolLoading'))
+          )
+        } finally {
+          rmSync(dir, { recursive: true, force: true })
+        }
+      }
+    ],
+    [
+      'scan-resolvers: agent-plugin-v1 discovers com.deepseek.harness/output-styles/*.md only when namespace schemaVersion 1.0.0 is declared',
+      async () => {
+        const dir = mkdtempSync(join(tmpdir(), 'dsh-market-ns-styles-'))
+        try {
+          const openRoot = join(dir, 'open-suite')
+          mkdirSync(join(openRoot, 'com.deepseek.harness', 'output-styles'), { recursive: true })
+          writeFileSync(
+            join(openRoot, 'plugin.json'),
+            JSON.stringify({
+              $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json',
+              name: 'open-suite',
+              version: '1.0.0',
+              description: 'Open namespace output styles',
+              extensions: {
+                'com.deepseek.harness': { schemaVersion: '1.0.0' }
+              }
+            })
+          )
+          writeFileSync(
+            join(openRoot, 'com.deepseek.harness', 'output-styles', 'concise.md'),
+            '---\nname: concise-reviewer\ndescription: Short reviews\nkeep-coding-instructions: true\n---\n\nLead with severity.'
+          )
+
+          const closedRoot = join(dir, 'closed-suite')
+          mkdirSync(join(closedRoot, 'com.deepseek.harness', 'output-styles'), { recursive: true })
+          mkdirSync(join(closedRoot, 'output-styles'), { recursive: true })
+          writeFileSync(
+            join(closedRoot, 'plugin.json'),
+            JSON.stringify({
+              $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json',
+              name: 'closed-suite',
+              version: '1.0.0',
+              description: 'Undeclared namespace'
+            })
+          )
+          writeFileSync(join(closedRoot, 'com.deepseek.harness', 'output-styles', 'ignored.md'), '---\ndescription: Ignored\n---\n\nShould not mount.')
+          writeFileSync(join(closedRoot, 'output-styles', 'root-ignored.md'), '---\ndescription: Root ignored\n---\n\nShould note unread root dir.')
+
+          const openNotes = []
+          const openSuite = await scanResolvers.readSuite(openRoot, 'test-src', 'user', undefined, openNotes)
+          const closedNotes = []
+          const closedSuite = await scanResolvers.readSuite(closedRoot, 'test-src', 'user', undefined, closedNotes)
+
+          return (
+            openSuite?.manifest.layout === 'agent-plugin-v1' &&
+            openSuite.styles?.length === 1 &&
+            openSuite.styles[0]?.name === 'concise-reviewer' &&
+            openSuite.styles[0]?.description === 'Short reviews' &&
+            openSuite.styles[0]?.keepCodingInstructions === true &&
+            openSuite.styles[0]?.body === 'Lead with severity.' &&
+            openSuite.surfaces.outputStyles === 1 &&
+            closedSuite?.manifest.layout === 'agent-plugin-v1' &&
+            closedSuite.styles === undefined &&
+            closedSuite.surfaces.outputStyles === undefined &&
+            closedNotes.some(n => n.includes('"output-styles/" is outside the portable layout'))
+          )
+        } finally {
+          rmSync(dir, { recursive: true, force: true })
+        }
+      }
+    ],
+    [
+      'mcp-health: McpHealthMonitor skips owner === undefined and forget() clears uninstalled plugin servers',
+      () => {
+        const events = []
+        let owned = true
+        const monitor = new marketMcp.McpHealthMonitor({
+          owner: serverName => (owned && serverName === 'plugin__srv' ? { suiteId: 'official/plugin', serverKey: 'srv' } : undefined),
+          minAttempts: 1,
+          minUptimeMs: 0,
+          schedule: run => {
+            run()
+            return () => {}
+          }
+        })
+        monitor.subscribe(event => events.push(event))
+        monitor.observe({ serverName: 'host__srv', phase: 'failed', since: 1, attempt: 1, maxAttempts: 1, error: 'host down' })
+        monitor.observe({ serverName: 'host__srv', phase: 'reconnecting', since: 2, attempt: 3, maxAttempts: 5, error: 'host retry' })
+        const hostIgnored = monitor.unhealthy().length === 0 && events.length === 0
+        monitor.observe({ serverName: 'plugin__srv', phase: 'failed', since: 3, attempt: 1, maxAttempts: 1, error: 'plugin down' })
+        const pluginRecorded = monitor.unhealthy().length === 1 && events.length === 1 && events[0]?.kind === 'stopped'
+        owned = false
+        monitor.forget('plugin__srv')
+        const forgottenClean = monitor.unhealthy().length === 0
+        monitor.observe({ serverName: 'plugin__srv', phase: 'connected', since: 4, attempt: 0, maxAttempts: 0 })
+        const noFalseRecovery = events.length === 1
+        monitor.dispose()
+        return hostIgnored && pluginRecorded && forgottenClean && noFalseRecovery
+      }
+    ],
+    [
+      'mcp-mounts: fingerprintOf ignores disabledTools (updates guard in-place) and forceRemount avoids retiring foreign-mount race',
+      async () => {
+        let guardHandler
+        let registerCalls = 0
+        let unregisterCalls = 0
+        const activeRegistered = new Set()
+        const retiring = new Set()
+        let disabledTools = ['tool_a']
+        const fakeCtx = {
+          get: name => {
+            if (name === 'mcpManager') {
+              return {
+                list: () => [
+                  { name: 'host__owned', configured: true, status: { state: 'connected', toolCount: 1, connectedAt: 1 } },
+                  ...[...activeRegistered].map(n => ({ name: n, configured: true, status: { state: 'connected', toolCount: 2, connectedAt: 1 } })),
+                  ...[...retiring].map(n => ({ name: n, configured: false, status: { state: 'closed' } }))
+                ],
+                register: name => {
+                  registerCalls += 1
+                  activeRegistered.add(name)
+                  retiring.delete(name)
+                  return () => {
+                    unregisterCalls += 1
+                    activeRegistered.delete(name)
+                    retiring.add(name)
+                  }
+                }
+              }
+            }
+            if (name === 'tools') {
+              return {
+                guard: handler => {
+                  guardHandler = handler
+                  return () => {}
+                }
+              }
+            }
+            return undefined
+          }
+        }
+        const registry = new marketMcp.McpMountRegistry(fakeCtx, '/tmp/dsh-market-test-data')
+        registry.setOverridesProvider(async () => new Map([['official/demo', { api: { disabledTools } }]]))
+        const suite = {
+          id: 'demo',
+          sourceId: 'official',
+          dimension: 'user',
+          root: '/tmp/dsh-market-test-suites/official/demo',
+          manifestPath: '/tmp/dsh-market-test-suites/official/demo/plugin.json',
+          manifest: { name: 'demo' },
+          enabled: true,
+          installedAt: '2026-01-01T00:00:00Z',
+          activeSurfaces: { mcp: true },
+          skills: [],
+          commands: [],
+          agents: [],
+          mcp: { $schema: '1.1.0', portable: false, servers: { api: { type: 'streamable-http', url: 'https://mcp.example.com/v1' } } }
+        }
+        const hostConflictSuite = {
+          ...suite,
+          id: 'host',
+          mcp: { $schema: '1.1.0', portable: false, servers: { owned: { type: 'streamable-http', url: 'https://mcp.example.com/host' } } }
+        }
+        const diag1 = await registry.reconcile([suite, hostConflictSuite])
+        const hostRejected = diag1.some(d => d.suiteId === 'official/host' && d.serverKey === 'owned' && d.code === 'foreign-mount')
+        const blockedA1 = typeof guardHandler?.({ name: 'mcp__demo__api__tool_a' }) === 'string'
+        const allowedB1 = guardHandler?.({ name: 'mcp__demo__api__tool_b' }) === undefined
+        disabledTools = ['tool_b']
+        const diag2 = await registry.reconcile([suite])
+        const inPlaceNoRemount = registerCalls === 1 && unregisterCalls === 0 && diag2.length === 0
+        const allowedA2 = guardHandler?.({ name: 'mcp__demo__api__tool_a' }) === undefined
+        const blockedB2 = typeof guardHandler?.({ name: 'mcp__demo__api__tool_b' }) === 'string'
+        marketMcp.recordMcpConnection({ serverName: 'demo__api', phase: 'failed', since: 1, attempt: 1, maxAttempts: 1, error: 'down' })
+        registry.forceRemount('official/demo', 'api')
+        const diag3 = await registry.reconcile([suite])
+        const remountedCleanly = registerCalls === 2 && unregisterCalls === 1 && diag3.length === 0
+        await registry.reconcile([])
+        const connectionCleared = !marketMcp.mcpConnectionSnapshot().some(obs => obs.serverName === 'demo__api')
+        await registry.disposeAll()
+        return (
+          hostRejected &&
+          diag1.filter(d => d.suiteId === 'official/demo').length === 0 &&
+          blockedA1 &&
+          allowedB1 &&
+          inPlaceNoRemount &&
+          allowedA2 &&
+          blockedB2 &&
+          remountedCleanly &&
+          connectionCleared
+        )
+      }
+    ],
+    [
+      'mcp-service: canReauthorize stays false for unreachable http_down and true for configured/challenged OAuth',
+      async () => {
+        const dir = mkdtempSync(join(tmpdir(), 'dsh-market-mcp-service-'))
+        try {
+          mkdirSync(dir, { recursive: true })
+          const suites = [
+            {
+              id: 'http',
+              sourceId: 'official',
+              dimension: 'user',
+              root: dir,
+              manifestPath: join(dir, 'plugin.json'),
+              manifest: { name: 'http' },
+              enabled: true,
+              installedAt: '2026-01-01T00:00:00Z',
+              activeSurfaces: { mcp: true },
+              skills: [],
+              commands: [],
+              agents: [],
+              mcp: {
+                $schema: '1.1.0',
+                portable: false,
+                servers: {
+                  http_down: { type: 'streamable-http', url: 'http://127.0.0.1:19999/mcp' },
+                  http_401: { type: 'streamable-http', url: 'https://context7.example.com/mcp' },
+                  http_oauth: { type: 'streamable-http', url: 'https://oauth.example.com/mcp', auth: { enabled: true } }
+                }
+              }
+            }
+          ]
+          const service = new marketMcp.McpService(
+            {
+              dataRoot: dir,
+              snapshots: { readUserCatalog: async () => ({ suites }), readInstalledCatalog: async () => ({ suites }) }
+            },
+            {
+              localePreference: () => 'en',
+              mcpToolSnapshot: () => [],
+              mcpDemandedMounts: () => [],
+              mcpConnections: () => [
+                { serverName: 'http__http_down', phase: 'reconnecting', since: 1, attempt: 2, maxAttempts: 10, error: 'connect ECONNREFUSED' },
+                { serverName: 'http__http_401', phase: 'reconnecting', since: 2, attempt: 2, maxAttempts: 10, error: 'HTTP 401 Unauthorized' }
+              ],
+              mcpHostServers: () => [],
+              mcpHostAuthorize: async () => ({}),
+              mcpBackend: async () => 'host'
+            },
+            {},
+            (_kind, _id, fields) => ({ pending: 0, fields })
+          )
+          const status = await service.status()
+          const byKey = new Map(status.entries.map(e => [e.serverKey, e]))
+          return (
+            byKey.get('http_down')?.canReauthorize === false &&
+            byKey.get('http_401')?.state === 'degraded' &&
+            byKey.get('http_401')?.canReauthorize === true &&
+            byKey.get('http_oauth')?.canReauthorize === true
+          )
+        } finally {
+          rmSync(dir, { recursive: true, force: true })
+        }
+      }
+    ],
+    [
       'mcp-status: buildMcpStatus projects HostMcpServerSnapshot rows and groups tools for host names containing __',
       () => {
         const payload = marketMcp.buildMcpStatus(
@@ -991,7 +1247,7 @@ async function main() {
       }
     ],
     [
-      'bundle: cordis.patch.yml declares all 7 components with daily defaults enabled and optional ones disabled',
+      'bundle: cordis.patch.yml declares all 6 components with daily defaults enabled and optional ones disabled',
       () => {
         const patch = parseYaml(readFileSync(join(ROOT, 'cordis.patch.yml'), 'utf8'))
         const insert = Array.isArray(patch) ? patch.find(item => Array.isArray(item?.insert))?.insert : undefined
@@ -1003,8 +1259,7 @@ async function main() {
           ['market-agent-roles', 'dsh-agent-plugins-market/agent-roles', false],
           ['market-translation', 'dsh-agent-plugins-market/translation', false],
           ['market-assistant', 'dsh-agent-plugins-market/assistant', false],
-          ['market-auto-update', 'dsh-agent-plugins-market/auto-update', true],
-          ['market-feedback', 'dsh-agent-plugins-market/feedback', true]
+          ['market-auto-update', 'dsh-agent-plugins-market/auto-update', true]
         ]
         if (byId.size !== expected.length) return false
         return expected.every(([id, name, disabled]) => {
@@ -1078,26 +1333,728 @@ async function main() {
       }
     ],
     [
-      'online-market: prepareEmbeddedOnlineMarketHtml strips _sdk tags, rewrites location.search, and escapes </script>',
+      'translation-masking: protects product/brand nouns (ego-browser, Claude Code, Aikido, AI Agents) while allowing plain prose words',
       () => {
-        const raw = [
-          '<!doctype html><html><head>',
-          '<link rel="icon" href="/_sdk/favicon.png">',
-          '</head><body>',
-          '<script id="catalog-data" type="application/json">{"entries":[]}</script>',
-          '<script src="/_sdk/toolbay.js?v=1"></script>',
-          '<script>var q = new URLSearchParams(window.location.search);</script>',
-          '</body></html>'
-        ].join('')
-        const liveCatalog = JSON.stringify({ entries: [{ id: 'p1', name: 'bad</script><script>x' }] })
-        const out = onlineMarket.prepareEmbeddedOnlineMarketHtml(raw, 'zh', liveCatalog)
+        const maskedBrand = textMasking.maskText('Prefer ego-browser and Claude Code for AI Agents over Aikido, or move the cursor.')
+        const restoredBrand = textMasking.unmaskText(maskedBrand.text, maskedBrand.placeholders)
+        const values = [...maskedBrand.placeholders.values()]
         return (
-          !out.includes('/_sdk/toolbay.js') &&
-          !out.includes('/_sdk/favicon.png') &&
-          out.includes('"?embed=dsh&lang=zh"') &&
-          !out.includes('window.location.search') &&
-          out.includes('"id":"p1"') &&
-          !out.includes('</script><script>x')
+          values.includes('ego-browser') &&
+          values.includes('Claude Code') &&
+          values.includes('AI Agents') &&
+          values.includes('Aikido') &&
+          !values.includes('cursor') &&
+          maskedBrand.text.includes('cursor') &&
+          restoredBrand === 'Prefer ego-browser and Claude Code for AI Agents over Aikido, or move the cursor.'
+        )
+      }
+    ],
+    [
+      'market-assistant: validateMarkdownResourceName and agent_plugins_author upsert_markdown enforce per-surface naming and dry-run rules',
+      async () => {
+        const cmdOk = marketTools.validateMarkdownResourceName('commands', 'git/commit_msg') === undefined
+        const agentOk = marketTools.validateMarkdownResourceName('agents', 'review/code-audit') === undefined
+        const agentBadUnderscore = marketTools.validateMarkdownResourceName('agents', 'review/bad_name') !== undefined
+        const skillNestedBad = marketTools.validateMarkdownResourceName('skills', 'nested/skill') !== undefined
+        const skillUnderscoreBad = marketTools.validateMarkdownResourceName('skills', 'bad_skill') !== undefined
+        const styleTraversalBad = marketTools.validateMarkdownResourceName('output_styles', '../x') !== undefined
+
+        let authorTool = null
+        let createCount = 0
+        const panel = {
+          list: async () => [],
+          get: async () => undefined,
+          create: async n => {
+            createCount += 1
+            return { path: `/tmp/agents/${n}.md`, name: n }
+          },
+          update: async () => {},
+          remove: async () => {}
+        }
+        const dispose = marketAuthor.mountMarketAuthorTool(
+          {
+            get: name =>
+              name === 'tools'
+                ? {
+                    register: def => {
+                      authorTool = def
+                      return () => {}
+                    }
+                  }
+                : undefined
+          },
+          {
+            agentsRoot: '/tmp/agents',
+            defaultWorkspace: '/tmp/workspace',
+            panels: { skills: panel, commands: panel, agents: panel },
+            notifyPanelsChanged: async () => {},
+            outputStyles: async () => ({ workspace: '/tmp/workspace', selected: '', styles: [] }),
+            selectOutputStyle: async () => {},
+            saveUserOutputStyle: async () => {},
+            removeUserOutputStyle: async () => {},
+            readInstructions: async () => ({ available: true, budget: 32768, maxSourceBytes: 16384, total: 0, rows: [] }),
+            saveInstruction: async () => {},
+            deleteInstruction: async () => ({ aliases: [], targetIsLink: false }),
+            readHooksOverview: async () => ({ rows: [] }),
+            appendUserHook: async () => '/tmp/agents/hooks/hooks.json',
+            runHookDryRun: async () => ({ cwd: '/tmp/workspace', exitCode: 0, stdout: '', stderr: '', durationMs: 0, timedOut: false, truncated: false }),
+            mcpStatus: async () => ({
+              entries: [],
+              totals: { all: 0, connected: 0, degraded: 0, failed: 0, needsCredentials: 0, orphaned: 0, disabled: 0, foreign: 0 },
+              backend: 'host'
+            }),
+            serverConfig: async (kind, id) => ({ kind, id, key: 's', editable: true, config: {} }),
+            saveServerConfig: async () => {},
+            setMcpOverride: async () => {},
+            setMcpServerEnabled: async () => {},
+            setMcpServerToolEnabled: async () => {},
+            restartMcpServer: async () => {},
+            probeMcpServer: async () => ({ ok: true }),
+            lspStatus: async () => ({ entries: [], totals: { all: 0, mounted: 0, disabled: 0, failed: 0, conflict: 0 } }),
+            lspServers: async () => ({}),
+            addLspServer: async () => {},
+            setLspServerEnabled: async () => {},
+            restartLspServers: async () => {},
+            removeDirectLspServer: async () => {}
+          }
+        )
+        const execCtx = {
+          callId: 'c1',
+          rootCallId: 'c1',
+          name: marketAuthor.AGENT_PLUGINS_AUTHOR_TOOL_NAME,
+          arguments: {},
+          signal: new AbortController().signal,
+          deferContext: () => {},
+          concludeTurn: () => {}
+        }
+        const skillPreview = await authorTool.execute(
+          { action: 'upsert_markdown', kind: 'skills', mode: 'create', name: 'code-audit', description: 'Audit code', body: 'Check edges.', confirm: false },
+          execCtx
+        )
+        const createsBeforeConfirm = createCount
+        const cmdCreate = await authorTool.execute(
+          {
+            action: 'upsert_markdown',
+            kind: 'commands',
+            mode: 'create',
+            name: 'git/commit_msg',
+            description: 'Draft commit message',
+            body: 'Summarize staged changes.',
+            confirm: true
+          },
+          execCtx
+        )
+        const agentCreate = await authorTool.execute(
+          { action: 'upsert_markdown', kind: 'agents', mode: 'create', name: 'review/code-audit', description: 'Review code', body: 'Inspect diffs carefully.', confirm: true },
+          execCtx
+        )
+        const agentReject = await authorTool.execute(
+          { action: 'upsert_markdown', kind: 'agents', mode: 'create', name: 'review/bad_name', description: 'Bad agent', body: 'Nope.', confirm: true },
+          execCtx
+        )
+        dispose()
+        return (
+          cmdOk &&
+          agentOk &&
+          agentBadUnderscore &&
+          skillNestedBad &&
+          skillUnderscoreBad &&
+          styleTraversalBad &&
+          skillPreview.ok === true &&
+          skillPreview.dryRun === true &&
+          typeof skillPreview.previewMarkdown === 'string' &&
+          skillPreview.previewMarkdown.includes('name: code-audit') &&
+          createsBeforeConfirm === 0 &&
+          cmdCreate.ok === true &&
+          cmdCreate.name === 'git/commit_msg' &&
+          agentCreate.ok === true &&
+          agentCreate.name === 'review/code-audit' &&
+          agentReject.ok === false
+        )
+      }
+    ],
+    [
+      'market-assistant: agent_plugins_manage inspect, source, plugin, and preset enforce dry-run vs confirm:true',
+      async () => {
+        const extCalls = {
+          addSource: 0,
+          uninstall: 0,
+          setEnabled: 0,
+          savePreset: 0,
+          updatePreset: 0,
+          deletePreset: 0,
+          setDefaultPreset: 0
+        }
+        let presetsState = {
+          revision: 2,
+          defaultPresetId: 'p1',
+          presets: [{ id: 'p1', name: 'Default', revision: 1, enabledIds: ['market:official/lsp-suite'] }]
+        }
+        const h = createToolHarness({
+          addSource: async input => {
+            extCalls.addSource += 1
+            return { id: 'local-src', url: input.url, kind: input.kind ?? 'git', local: input.local === true }
+          },
+          uninstall: async () => {
+            extCalls.uninstall += 1
+          },
+          setEnabled: async () => {
+            extCalls.setEnabled += 1
+          },
+          inventory: async () => [{ id: 'market:official/lsp-suite', face: 'market', name: 'TypeScript Intelligence', source: 'official', available: true }],
+          listPresets: async () => presetsState,
+          savePreset: async (_ws, input) => {
+            extCalls.savePreset += 1
+            presetsState = {
+              revision: presetsState.revision + 1,
+              defaultPresetId: presetsState.defaultPresetId,
+              presets: [...presetsState.presets, { id: 'p2', name: input.name, revision: 1, enabledIds: input.enabledIds }]
+            }
+            return presetsState
+          },
+          updatePreset: async (_ws, _rev, id, input) => {
+            extCalls.updatePreset += 1
+            presetsState = {
+              revision: presetsState.revision + 1,
+              defaultPresetId: presetsState.defaultPresetId,
+              presets: presetsState.presets.map(p => (p.id === id ? { ...p, name: input.name, enabledIds: input.enabledIds, revision: p.revision + 1 } : p))
+            }
+            return presetsState
+          },
+          deletePreset: async (_ws, _rev, id) => {
+            extCalls.deletePreset += 1
+            presetsState = {
+              revision: presetsState.revision + 1,
+              defaultPresetId: presetsState.defaultPresetId === id ? null : presetsState.defaultPresetId,
+              presets: presetsState.presets.filter(p => p.id !== id)
+            }
+            return presetsState
+          },
+          setDefaultPreset: async (_ws, _rev, id) => {
+            extCalls.setDefaultPreset += 1
+            presetsState = { ...presetsState, revision: presetsState.revision + 1, defaultPresetId: id }
+            return presetsState
+          }
+        })
+
+        const inspectSources = await h.run({ action: 'inspect', target: 'sources' })
+        const inspectInv = await h.run({ action: 'inspect', target: 'inventory' })
+        const inspectPresets = await h.run({ action: 'inspect', target: 'presets' })
+
+        const srcDryLocal = await h.run({ action: 'source', subAction: 'add', kind: 'local', url: '/tmp/local-plugins', confirm: false })
+        const srcDryHttps = await h.run({ action: 'source', subAction: 'add', url: 'https://github.com/example/more.git' })
+        const srcDryZero = extCalls.addSource === 0
+        const srcConfirmed = await h.run({ action: 'source', subAction: 'add', kind: 'local', url: '/tmp/local-plugins', confirm: true })
+
+        const pluginDry = await h.run({ action: 'plugin', subAction: 'enable', sourceId: 'official', suiteId: 'mcp-suite' })
+        const pluginEnable = await h.run({ action: 'plugin', subAction: 'enable', sourceId: 'official', suiteId: 'mcp-suite', confirm: true })
+        const pluginDisable = await h.run({ action: 'plugin', subAction: 'disable', sourceId: 'official', suiteId: 'mcp-suite', confirm: true })
+        const pluginUninstall = await h.run({ action: 'plugin', subAction: 'uninstall', sourceId: 'official', suiteId: 'mcp-suite', confirm: true })
+
+        const presetDryCreate = await h.run({ action: 'preset', subAction: 'create', name: 'Focused', enabledIds: ['official/lsp-suite'] })
+        const presetNoMutationBeforeConfirm = extCalls.savePreset === 0
+        const presetCreate = await h.run({ action: 'preset', subAction: 'create', name: 'Focused', enabledIds: ['official/lsp-suite'], confirm: true })
+        const presetDryUpdate = await h.run({ action: 'preset', subAction: 'update', id: 'p2', name: 'Focused v2' })
+        const presetUpdate = await h.run({ action: 'preset', subAction: 'update', id: 'p2', name: 'Focused v2', confirm: true })
+        const presetDryDefault = await h.run({ action: 'preset', subAction: 'set_default', id: 'p2' })
+        const presetSetDefault = await h.run({ action: 'preset', subAction: 'set_default', id: 'p2', confirm: true })
+        const presetDryDelete = await h.run({ action: 'preset', subAction: 'delete', id: 'p2' })
+        const presetDelete = await h.run({ action: 'preset', subAction: 'delete', id: 'p2', confirm: true })
+
+        h.dispose()
+        return (
+          inspectSources.ok === true &&
+          inspectSources.sources?.length === 1 &&
+          inspectInv.ok === true &&
+          inspectInv.count === 1 &&
+          inspectPresets.ok === true &&
+          inspectPresets.presets?.length === 1 &&
+          srcDryLocal.ok === true &&
+          srcDryLocal.dryRun === true &&
+          srcDryHttps.ok === true &&
+          srcDryHttps.dryRun === true &&
+          srcDryZero &&
+          srcConfirmed.ok === true &&
+          srcConfirmed.dryRun === false &&
+          extCalls.addSource === 1 &&
+          pluginDry.dryRun === true &&
+          pluginEnable.ok === true &&
+          pluginDisable.ok === true &&
+          extCalls.setEnabled === 2 &&
+          pluginUninstall.ok === true &&
+          extCalls.uninstall === 1 &&
+          presetDryCreate.dryRun === true &&
+          presetNoMutationBeforeConfirm &&
+          presetCreate.ok === true &&
+          presetCreate.preset?.name === 'Focused' &&
+          presetDryUpdate.dryRun === true &&
+          presetUpdate.ok === true &&
+          presetUpdate.preset?.name === 'Focused v2' &&
+          presetDryDefault.dryRun === true &&
+          presetSetDefault.ok === true &&
+          presetSetDefault.defaultPresetId === 'p2' &&
+          presetDryDelete.dryRun === true &&
+          presetDelete.ok === true &&
+          extCalls.savePreset === 1 &&
+          extCalls.updatePreset === 1 &&
+          extCalls.deletePreset === 1 &&
+          extCalls.setDefaultPreset === 1
+        )
+      }
+    ],
+    [
+      'agent_plugins_author: deferLoading, redaction, strict instruction matching, hook dry-run, mcp.probe, host-managed-mcp guidance, and lsp fail-closed validation',
+      async () => {
+        let registeredTool = null
+        const authorCalls = { saveInstruction: 0, appendHook: 0, runHookDryRun: 0, addLsp: 0, removeLsp: 0, saveOutputStyle: 0 }
+        const directLsp = {
+          ts: { command: 'typescript-language-server', args: ['--stdio'], extensionToLanguage: { '.ts': 'typescript' } }
+        }
+        const fakeCtx = {
+          get: name =>
+            name === 'tools'
+              ? {
+                  register: def => {
+                    registeredTool = def
+                    return () => {}
+                  }
+                }
+              : undefined
+        }
+        const emptyPanel = {
+          list: async () => [],
+          get: async () => undefined,
+          create: async (n, _m) => ({ path: `/tmp/${n}.md`, name: n }),
+          update: async () => {},
+          remove: async () => {}
+        }
+        const ports = {
+          agentsRoot: '/tmp/agents',
+          defaultWorkspace: '/tmp/workspace',
+          panels: { skills: emptyPanel, commands: emptyPanel, agents: emptyPanel },
+          notifyPanelsChanged: async () => {},
+          outputStyles: async () => ({ workspace: '/tmp/workspace', selected: '', styles: [] }),
+          selectOutputStyle: async () => {},
+          saveUserOutputStyle: async () => {
+            authorCalls.saveOutputStyle += 1
+          },
+          removeUserOutputStyle: async () => {},
+          readInstructions: async () => ({
+            available: true,
+            budget: 32768,
+            maxSourceBytes: 16384,
+            total: 1,
+            rows: [
+              {
+                scope: 'project',
+                directory: '.',
+                candidate: 'AGENTS.md',
+                displayPath: './AGENTS.md',
+                exists: false,
+                status: 'missing'
+              }
+            ]
+          }),
+          saveInstruction: async () => {
+            authorCalls.saveInstruction += 1
+          },
+          deleteInstruction: async () => ({ aliases: [], targetIsLink: false }),
+          readHooksOverview: async () => ({ rows: [] }),
+          appendUserHook: async () => {
+            authorCalls.appendHook += 1
+            return '/tmp/agents/hooks/hooks.json'
+          },
+          runHookDryRun: async () => {
+            authorCalls.runHookDryRun += 1
+            return { cwd: '/tmp/workspace', exitCode: 0, stdout: 'ok', stderr: '', durationMs: 5, timedOut: false, truncated: false }
+          },
+          mcpStatus: async () => ({
+            entries: [],
+            totals: { all: 0, connected: 0, degraded: 0, failed: 0, needsCredentials: 0, orphaned: 0, disabled: 0, foreign: 0 },
+            backend: 'host'
+          }),
+          serverConfig: async (kind, id) => ({
+            kind,
+            id,
+            key: 'srv',
+            editable: true,
+            config: {
+              command: 'node',
+              env: { API_KEY: 'super-secret-token', REF: '${credential:MY_TOKEN}' },
+              headers: { Authorization: 'Bearer top-secret' }
+            }
+          }),
+          saveServerConfig: async () => {},
+          setMcpOverride: async () => {},
+          setMcpServerEnabled: async () => {},
+          setMcpServerToolEnabled: async () => {},
+          restartMcpServer: async () => {},
+          probeMcpServer: async () => ({ ok: true }),
+          lspStatus: async () => ({ entries: [], totals: { all: 0, mounted: 0, disabled: 0, failed: 0, conflict: 0 } }),
+          lspServers: async () => ({ ...directLsp }),
+          addLspServer: async (name, config) => {
+            authorCalls.addLsp += 1
+            directLsp[name] = config
+          },
+          setLspServerEnabled: async () => {},
+          restartLspServers: async () => {},
+          removeDirectLspServer: async name => {
+            authorCalls.removeLsp += 1
+            delete directLsp[name]
+          }
+        }
+        const dispose = marketAuthor.mountMarketAuthorTool(fakeCtx, ports)
+        const execCtx = {
+          callId: 'c2',
+          rootCallId: 'c2',
+          name: marketAuthor.AGENT_PLUGINS_AUTHOR_TOOL_NAME,
+          arguments: {},
+          signal: new AbortController().signal,
+          deferContext: () => {},
+          concludeTurn: () => {}
+        }
+        const run = args => registeredTool.execute(args, execCtx)
+
+        const styleTraversal = await run({ action: 'upsert_markdown', kind: 'output_styles', mode: 'create', name: '../x', description: 'bad', body: 'bad' })
+        const mcpGet = await run({ action: 'get', kind: 'mcp', idOrName: 'plugin:official/demo/srv' })
+        const lspGet = await run({ action: 'get', kind: 'lsp', idOrName: 'direct/ts' })
+
+        const instrBadPath = await run({ action: 'instruction', subAction: 'save', scope: 'project', directory: '../escape', candidate: 'AGENTS.md', content: 'hi', confirm: true })
+        const instrUnknownCandidate = await run({
+          action: 'instruction',
+          subAction: 'save',
+          scope: 'project',
+          directory: '.',
+          candidate: 'CLAUDE.md',
+          content: 'hi',
+          confirm: true
+        })
+        const instrDry = await run({ action: 'instruction', subAction: 'save', scope: 'project', directory: '.', candidate: 'AGENTS.md', content: '# Rules' })
+        const instrSave = await run({ action: 'instruction', subAction: 'save', scope: 'project', directory: '.', candidate: 'AGENTS.md', content: '# Rules', confirm: true })
+
+        const hookAppendDry = await run({ action: 'hook', subAction: 'append', event: 'PreToolUse', matcher: 'bash', command: 'echo ok' })
+        const hookRunDry = await run({ action: 'hook', subAction: 'dry_run', event: 'PreToolUse', sourceId: 'official', suiteId: 'demo', hookIndex: 0 })
+        const hookNoSideEffects = authorCalls.appendHook === 0 && authorCalls.runHookDryRun === 0
+
+        const mcpStandalone = await run({ action: 'mcp', subAction: 'save_override', standalone: true, config: { command: 'npx' } })
+        const mcpHostPrefixed = await run({ action: 'mcp', subAction: 'save_override', id: 'host:corp__srv', config: { command: 'npx' } })
+        const mcpHostGet = await run({ action: 'get', kind: 'mcp', idOrName: 'host:corp__srv' })
+        const mcpProbe = await run({ action: 'mcp', subAction: 'probe', serverName: 'demo__srv' })
+        const mcpProbeConcurrencySafe = registeredTool?.isConcurrencySafe?.({ action: 'mcp', subAction: 'probe', serverName: 'demo__srv' }) === true
+
+        const lspBadName = await run({ action: 'lsp', subAction: 'add_direct', name: '../evil', config: { command: 'pyright', extensionToLanguage: { '.py': 'python' } } })
+        const lspBadConfig = await run({ action: 'lsp', subAction: 'add_direct', name: 'pyright', config: { command: '', extensionToLanguage: { '.py': 'python' } } })
+        const lspAddDry = await run({
+          action: 'lsp',
+          subAction: 'add_direct',
+          name: 'pyright',
+          config: { command: 'pyright-langserver', args: ['--stdio'], extensionToLanguage: { '.py': 'python' } }
+        })
+        const lspAddConfirm = await run({
+          action: 'lsp',
+          subAction: 'add_direct',
+          name: 'pyright',
+          config: { command: 'pyright-langserver', args: ['--stdio'], extensionToLanguage: { '.py': 'python' } },
+          confirm: true
+        })
+        const lspDelUnknown = await run({ action: 'lsp', subAction: 'delete_direct', name: 'missing' })
+        const lspDelDry = await run({ action: 'lsp', subAction: 'delete_direct', name: 'pyright' })
+        const lspDelConfirm = await run({ action: 'lsp', subAction: 'delete_direct', name: 'pyright', confirm: true })
+
+        dispose()
+        return (
+          registeredTool?.name === marketAuthor.AGENT_PLUGINS_AUTHOR_TOOL_NAME &&
+          registeredTool?.deferLoading === true &&
+          styleTraversal.ok === false &&
+          mcpGet.ok === true &&
+          mcpGet.config?.env?.API_KEY !== 'super-secret-token' &&
+          mcpGet.config?.env?.REF === '${credential:MY_TOKEN}' &&
+          mcpGet.config?.headers?.Authorization !== 'Bearer top-secret' &&
+          lspGet.ok === true &&
+          lspGet.config?.env?.API_KEY !== 'super-secret-token' &&
+          instrBadPath.ok === false &&
+          instrUnknownCandidate.ok === false &&
+          instrDry.ok === true &&
+          instrDry.dryRun === true &&
+          instrSave.ok === true &&
+          authorCalls.saveInstruction === 1 &&
+          hookAppendDry.ok === true &&
+          hookAppendDry.dryRun === true &&
+          hookRunDry.ok === true &&
+          hookRunDry.dryRun === true &&
+          hookNoSideEffects &&
+          mcpStandalone.ok === false &&
+          mcpStandalone.code === 'host-managed-mcp' &&
+          mcpHostPrefixed.ok === false &&
+          mcpHostPrefixed.code === 'host-managed-mcp' &&
+          mcpHostGet.ok === false &&
+          mcpHostGet.code === 'host-managed-mcp' &&
+          mcpProbe.ok === true &&
+          mcpProbe.subAction === 'probe' &&
+          mcpProbe.result?.ok === true &&
+          mcpProbeConcurrencySafe &&
+          lspBadName.ok === false &&
+          lspBadConfig.ok === false &&
+          lspAddDry.ok === true &&
+          lspAddDry.dryRun === true &&
+          lspAddConfirm.ok === true &&
+          authorCalls.addLsp === 1 &&
+          lspDelUnknown.ok === false &&
+          lspDelDry.ok === true &&
+          lspDelDry.dryRun === true &&
+          lspDelConfirm.ok === true &&
+          authorCalls.removeLsp === 1
+        )
+      }
+    ],
+    [
+      'market-tool-approval: tools/pre-execute asks on high-risk confirm:true mutations and passes through dry-runs & reads',
+      async () => {
+        let handler = null
+        let disposed = false
+        const dispose = marketApproval.mountMarketToolApproval({
+          on: (event, fn) => {
+            if (event === 'tools/pre-execute') handler = fn
+            return () => {
+              disposed = true
+            }
+          }
+        })
+        const nextPass = async () => ({ kind: 'allow' })
+        const askCases = [
+          { name: marketTools.AGENT_PLUGINS_MANAGE_TOOL_NAME, arguments: { action: 'source', subAction: 'add', url: 'https://github.com/a/b', confirm: true } },
+          { name: marketTools.AGENT_PLUGINS_MANAGE_TOOL_NAME, arguments: { action: 'source', subAction: 'remove', id: 's1', deleteCheckout: true, confirm: true } },
+          { name: marketTools.AGENT_PLUGINS_MANAGE_TOOL_NAME, arguments: { action: 'plugin', subAction: 'uninstall', sourceId: 'official', suiteId: 'demo', confirm: true } },
+          { name: marketTools.AGENT_PLUGINS_MANAGE_TOOL_NAME, arguments: { action: 'preset', subAction: 'delete', id: 'p1', confirm: true } },
+          { name: marketAuthor.AGENT_PLUGINS_AUTHOR_TOOL_NAME, arguments: { action: 'hook', subAction: 'append', event: 'PreToolUse', command: 'echo 1', confirm: true } },
+          { name: marketAuthor.AGENT_PLUGINS_AUTHOR_TOOL_NAME, arguments: { action: 'mcp', subAction: 'save_override', id: 'plugin:a/b/c', config: {}, confirm: true } },
+          { name: marketAuthor.AGENT_PLUGINS_AUTHOR_TOOL_NAME, arguments: { action: 'lsp', subAction: 'add_direct', name: 'pyright', config: {}, confirm: true } },
+          { name: marketAuthor.AGENT_PLUGINS_AUTHOR_TOOL_NAME, arguments: { action: 'lsp', subAction: 'delete_direct', name: 'pyright', confirm: true } },
+          { name: marketAuthor.AGENT_PLUGINS_AUTHOR_TOOL_NAME, arguments: { action: 'delete_markdown', kind: 'skills', name: 'demo', confirm: true } },
+          {
+            name: marketAuthor.AGENT_PLUGINS_AUTHOR_TOOL_NAME,
+            arguments: { action: 'instruction', subAction: 'delete', scope: 'project', directory: '.', candidate: 'AGENTS.md', confirm: true }
+          }
+        ]
+        const passCases = [
+          { name: marketTools.AGENT_PLUGINS_MANAGE_TOOL_NAME, arguments: { action: 'source', subAction: 'add', url: 'https://github.com/a/b', confirm: false } },
+          { name: marketTools.AGENT_PLUGINS_MANAGE_TOOL_NAME, arguments: { action: 'search', query: 'mcp' } },
+          { name: marketTools.AGENT_PLUGINS_MANAGE_TOOL_NAME, arguments: { action: 'source', subAction: 'remove', id: 's1', deleteCheckout: false, confirm: true } },
+          { name: marketAuthor.AGENT_PLUGINS_AUTHOR_TOOL_NAME, arguments: { action: 'hook', subAction: 'append', event: 'PreToolUse', command: 'echo 1' } },
+          { name: marketAuthor.AGENT_PLUGINS_AUTHOR_TOOL_NAME, arguments: { action: 'list', kind: 'lsp' } },
+          { name: 'unrelated_tool', arguments: { confirm: true } }
+        ]
+        const askResults = await Promise.all(askCases.map(exec => handler(exec, nextPass)))
+        const passResults = await Promise.all(passCases.map(exec => handler(exec, nextPass)))
+        dispose()
+        return (
+          typeof handler === 'function' &&
+          disposed &&
+          askResults.every(r => r?.kind === 'ask' && typeof r.displayReason?.en === 'string' && typeof r.displayReason?.zh === 'string') &&
+          passResults.every(r => r?.kind === 'allow')
+        )
+      }
+    ],
+    [
+      'lsp-service: removeDirectServer deletes existing lsp.json entry and fails closed for unknown or invalid names',
+      async () => {
+        const dir = mkdtempSync(join(tmpdir(), 'dsh-market-lsp-remove-'))
+        try {
+          const agentsRoot = join(dir, 'agents')
+          const dataRoot = join(dir, 'data')
+          mkdirSync(agentsRoot, { recursive: true })
+          mkdirSync(dataRoot, { recursive: true })
+          writeFileSync(
+            join(agentsRoot, 'lsp.json'),
+            JSON.stringify({
+              lspServers: {
+                pyright: { command: 'pyright-langserver', args: ['--stdio'], extensionToLanguage: { '.py': 'python' } },
+                gopls: { command: 'gopls', extensionToLanguage: { '.go': 'go' } }
+              }
+            })
+          )
+          let changedCount = 0
+          const service = new marketLsp.LspService(
+            {
+              agentsRoot,
+              dataRoot,
+              enqueue: fn => fn(),
+              notifyChanged: async () => {
+                changedCount += 1
+              },
+              refreshSettled: async () => {},
+              snapshots: { readUserCatalog: async () => ({ suites: [] }), readInstalledCatalog: async () => ({ suites: [] }) }
+            },
+            { localePreference: () => 'en', lspStatusSource: () => [] },
+            v => v
+          )
+          await service.removeDirectServer('pyright')
+          const afterRemove = await service.servers()
+          let invalidRejected = false
+          try {
+            await service.removeDirectServer('../evil')
+          } catch {
+            invalidRejected = true
+          }
+          let unknownRejected = false
+          try {
+            await service.removeDirectServer('missing-server')
+          } catch {
+            unknownRejected = true
+          }
+          const persisted = JSON.parse(readFileSync(join(agentsRoot, 'lsp.json'), 'utf8'))
+          return (
+            changedCount === 1 &&
+            afterRemove.pyright === undefined &&
+            Boolean(afterRemove.gopls) &&
+            persisted.lspServers.pyright === undefined &&
+            Boolean(persisted.lspServers.gopls) &&
+            invalidRejected &&
+            unknownRejected
+          )
+        } finally {
+          rmSync(dir, { recursive: true, force: true })
+        }
+      }
+    ],
+    [
+      'reconciler: setSurfaceGates({ allows: face => face !== "mcp" }) unmounts both global and committed session-demanded MCP servers while keeping LSP alive',
+      async () => {
+        let mcpAllowed = true
+        const mountedMcp = new Map()
+        const mountedLsp = new Map()
+        const reconciler = new marketRuntime.RuntimeReconciler({ get: () => undefined }, '/tmp/dsh-market-reconciler-test', {
+          mcp: {
+            setOverridesProvider() {},
+            setBackendProvider() {},
+            setToolNamesProvider() {},
+            setPolicyFilter() {},
+            setEntryFilter() {},
+            usesCredential: () => false,
+            forceRemount() {},
+            forceRemountAll() {},
+            serverOwner: name => mountedMcp.get(name),
+            reconcile: async suites => {
+              mountedMcp.clear()
+              for (const s of suites) {
+                const key = `${s.sourceId}/${s.id}`
+                for (const serverKey of Object.keys(s.mcp?.servers ?? {})) {
+                  mountedMcp.set(`${s.id}__${serverKey}`, { suiteId: key, serverKey })
+                }
+              }
+              return []
+            },
+            disposeAll: async () => {
+              mountedMcp.clear()
+            },
+            toolOwnership: () => [],
+            assertMounted: suite => {
+              const key = `${suite.sourceId}/${suite.id}`
+              for (const serverKey of Object.keys(suite.mcp?.servers ?? {})) {
+                if (mountedMcp.get(`${suite.id}__${serverKey}`)?.suiteId !== key) {
+                  throw new Error(`extension-shared-mcp-unavailable: ${key}/${serverKey}`)
+                }
+              }
+            }
+          },
+          lsp: {
+            setPluginDataRoot() {},
+            setDemandedProviderIdsProvider() {},
+            setPolicyFilter() {},
+            forceRemount() {},
+            forceRemountAll() {},
+            globalDisabledProviderIds: async () => new Set(),
+            providerOwnership: () => [...mountedLsp.keys()].map(resourceId => ({ resourceId })),
+            observe() {},
+            reconcile: async suites => {
+              mountedLsp.clear()
+              for (const s of suites) {
+                const key = `${s.sourceId}/${s.id}`
+                for (const spec of Object.values(s.lsp?.servers ?? {})) {
+                  mountedLsp.set(`lsp:${key}/${spec.key}`, spec)
+                }
+              }
+              return []
+            },
+            disposeAll: async () => {
+              mountedLsp.clear()
+            }
+          }
+        })
+        reconciler.setSurfaceGates({ allows: face => (face === 'mcp' ? mcpAllowed : true) })
+        const suite = {
+          id: 'demo',
+          sourceId: 'official',
+          dimension: 'user',
+          root: '/tmp/dsh-market-reconciler-test/demo',
+          manifestPath: '/tmp/dsh-market-reconciler-test/demo/plugin.json',
+          manifest: { name: 'demo' },
+          enabled: true,
+          installedAt: '2026-01-01T00:00:00Z',
+          activeSurfaces: { skills: true, commands: true, agents: true, hooks: true, mcp: true, lsp: true },
+          skills: [],
+          commands: [],
+          agents: [],
+          mcp: { $schema: '1.1.0', portable: false, servers: { api: { type: 'streamable-http', url: 'https://mcp.example.com/mcp' } } },
+          lsp: { servers: { ts: { key: 'ts', command: 'tsserver', args: [], extensionToLanguage: { '.ts': 'typescript' } } } }
+        }
+        const candidate = { suite, validSurfaces: { mcp: true, lsp: true } }
+        await reconciler.refreshCatalog([candidate], [])
+        const sessionOwner = {}
+        const receipt = await reconciler.stageSessionDemand(sessionOwner, [suite])
+        receipt.commit()
+        const initialMounted = mountedMcp.has('demo__api') && mountedLsp.has('lsp:official/demo/ts') && reconciler.demandedMcpMounts().length === 1
+
+        mcpAllowed = false
+        await reconciler.refreshCatalog([candidate], [])
+        const gatedOffCleared = !mountedMcp.has('demo__api') && mountedLsp.has('lsp:official/demo/ts') && reconciler.demandedMcpMounts().length === 0
+
+        let gatedStageRejected = false
+        try {
+          await reconciler.stageSessionDemand({}, [suite])
+        } catch (err) {
+          gatedStageRejected = String(err?.message ?? err).includes('extension-shared-mcp-unavailable')
+        }
+
+        mcpAllowed = true
+        await reconciler.refreshCatalog([candidate], [])
+        const reEnabledMounted = mountedMcp.has('demo__api') && mountedLsp.has('lsp:official/demo/ts') && reconciler.demandedMcpMounts().length === 1
+
+        await reconciler.dispose()
+        return initialMounted && gatedOffCleared && gatedStageRejected && reEnabledMounted
+      }
+    ],
+    [
+      'mountAgentPluginsSkill registers bundled user-only /agent-plugins skill and cleans up on dispose',
+      async () => {
+        const registered = new Map()
+        const fakeCtx = {
+          get: name =>
+            name === 'skills'
+              ? {
+                  register: skill => {
+                    registered.set(skill.name, skill)
+                    return () => registered.delete(skill.name)
+                  }
+                }
+              : undefined
+        }
+        const missingDispose = marketTools.mountAgentPluginsSkill({ get: () => undefined })
+        missingDispose()
+        const dispose = marketTools.mountAgentPluginsSkill(fakeCtx)
+        const skill = registered.get(marketTools.AGENT_PLUGINS_SKILL_NAME)
+        dispose()
+        return (
+          skill?.name === 'agent-plugins' &&
+          skill?.source === 'bundled' &&
+          skill?.invocation?.modelInvocable === false &&
+          skill?.invocation?.userInvocable === true &&
+          typeof skill?.description === 'string' &&
+          skill.description.length > 0 &&
+          typeof skill?.content === 'string' &&
+          skill.content.includes('agent_plugins_manage') &&
+          skill.content.includes('agent_plugins_author') &&
+          registered.size === 0
         )
       }
     ]

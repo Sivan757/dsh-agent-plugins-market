@@ -21,6 +21,10 @@ import { applyLspOverrides, lspConfig, saveLspOverride, validateServerLsp } from
 import type { CatalogContext } from '../../../market-catalog/src/index.js'
 import type { CatalogPorts, Localization, LocalizeFields, LspServerTable } from '../../../market-contracts/src/ports/ports.js'
 
+function assertDirectServerName(name: string): void {
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(name)) throw new Error('invalid LSP server name')
+}
+
 export class LspService {
   constructor(
     private readonly context: CatalogContext,
@@ -83,7 +87,7 @@ export class LspService {
   /** Create one direct LSP declaration without replacing other user servers. */
   async addServer(name: string, config: unknown): Promise<void> {
     return this.context.enqueue(async () => {
-      if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(name)) throw new Error('invalid LSP server name')
+      assertDirectServerName(name)
       const direct = await loadLspServers(this.context.agentsRoot)
       if (direct.errors.length > 0) throw new Error(direct.errors.join('; '))
       if (Object.hasOwn(direct.servers, name)) throw new Error('LSP server already exists')
@@ -91,6 +95,23 @@ export class LspService {
       await saveLspServers(this.context.agentsRoot, {
         lspServers: { ...Object.fromEntries(Object.entries(direct.servers).map(([key, value]) => [key, lspConfig(value)])), [name]: lspConfig(spec) }
       })
+      await this.context.notifyChanged()
+    })
+  }
+
+  /** Remove one direct LSP declaration without replacing other user servers. */
+  async removeDirectServer(name: string): Promise<void> {
+    return this.context.enqueue(async () => {
+      assertDirectServerName(name)
+      const direct = await loadLspServers(this.context.agentsRoot)
+      if (direct.errors.length > 0) throw new Error(direct.errors.join('; '))
+      if (!Object.hasOwn(direct.servers, name)) throw new Error(`LSP server "${name}" not found`)
+      const lspServers = Object.fromEntries(
+        Object.entries(direct.servers)
+          .filter(([key]) => key !== name)
+          .map(([key, value]) => [key, lspConfig(value)])
+      )
+      await saveLspServers(this.context.agentsRoot, { lspServers })
       await this.context.notifyChanged()
     })
   }

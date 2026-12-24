@@ -93,6 +93,7 @@ export class McpMountRegistry {
   private readonly passes = new SerialPassQueue()
   private readonly retries: RetryScheduler
   private readonly forcedRemounts = new Set<string>()
+  private readonly retiring = new Set<string>()
   private lastEnabled: Suite[] = []
 
   private guardDisposer: (() => void) | undefined
@@ -252,6 +253,7 @@ export class McpMountRegistry {
     for (const [key, entry] of wanted) {
       const live = this.live.get(key)
       if (live !== undefined && !this.forcedRemounts.has(key) && live.configFingerprint === fingerprintOf(entry.request)) {
+        live.toolPolicy = toolPolicyOf(entry.request.config)
         this.retries.settle(key)
         continue
       }
@@ -342,6 +344,7 @@ export class McpMountRegistry {
     })
     this.retries.clear()
     this.credentialRefs.clear()
+    this.retiring.clear()
     this.toolsChangeDisposer?.()
     this.toolsChangeDisposer = undefined
     this.guardDisposer?.()
@@ -368,9 +371,21 @@ export class McpMountRegistry {
       }
     }
 
+    const manager = optionalService(this.ctx, 'mcpManager') as HostManagerLike | undefined
+    const managerRows = manager?.list?.() ?? []
+    const hostConfigured = managerRows.some(row => row.name === config.serverName && row.configured !== false)
+    if (this.retiring.has(config.serverName)) {
+      const inManager = managerRows.some(row => row.name === config.serverName)
+      const inTools = this.toolNamesProvider().some(name => name.startsWith(`mcp__${config.serverName}__`))
+      if (hostConfigured || (!inManager && !inTools)) {
+        this.retiring.delete(config.serverName)
+      }
+    }
+
     const prefix = `mcp__${config.serverName}__`
     const ownedTools = new Set(this.toolOwnership().map(row => row.name))
-    const foreignTools = this.toolNamesProvider().filter(name => name.startsWith(prefix) && !ownedTools.has(name))
+    const retiringSelf = this.retiring.has(config.serverName) && !hostConfigured
+    const foreignTools = retiringSelf ? [] : this.toolNamesProvider().filter(name => name.startsWith(prefix) && !ownedTools.has(name))
     if (foreignTools.length > 0) {
       return {
         reason: `serverName "${config.serverName}" is already mounted by another MCP client (matching tools: ${foreignTools.slice(0, 3).join(', ')}${foreignTools.length > 3 ? `, +${foreignTools.length - 3} more` : ''}) — skipped to avoid a duplicate mount`,
@@ -395,18 +410,15 @@ export class McpMountRegistry {
     }
 
     const oauth = buildHostOAuthConfig(resolvedConfig)
-    const toolPolicy: ToolFilterPolicy = {
-      ...(resolvedConfig.enabledTools === undefined ? {} : { enabledTools: resolvedConfig.enabledTools }),
-      ...(resolvedConfig.disabledTools === undefined ? {} : { disabledTools: resolvedConfig.disabledTools })
-    }
+    const toolPolicy = toolPolicyOf(resolvedConfig)
     const toolLoading = resolvedConfig.toolLoading ?? 'on-demand'
-    const manager = optionalService(this.ctx, 'mcpManager') as HostManagerLike | undefined
     const isGlobalScope = scopeOf(this.ctx) === undefined
 
     // Global mounts without literal `${...}` substrings register straight into `ctx.mcpManager`
     // so the host Connectors page and plugin fleet share one unified server registry.
     if (isGlobalScope && typeof manager?.register === 'function' && !hasNonCredentialTemplate(resolvedConfig)) {
-      const managerConflict = manager.list?.().some(row => row.name === resolvedConfig.serverName) === true
+      const latestRows = manager.list?.() ?? []
+      const managerConflict = latestRows.some(row => row.name === resolvedConfig.serverName && (row.configured !== false || !this.retiring.has(resolvedConfig.serverName)))
       if (managerConflict) {
         return {
           reason: `serverName "${resolvedConfig.serverName}" is already configured in the host MCP manager — skipped to avoid a duplicate mount`,
@@ -439,6 +451,7 @@ export class McpMountRegistry {
       this.names.set(resolvedConfig.serverName, mountKey(request.suiteId, request.serverKey))
       try {
         const unregister = manager.register(resolvedConfig.serverName, entry)
+        this.retiring.delete(resolvedConfig.serverName)
         this.live.set(mountKey(request.suiteId, request.serverKey), {
           suiteId: request.suiteId,
           serverKey: request.serverKey,
@@ -446,7 +459,12 @@ export class McpMountRegistry {
           configFingerprint: fingerprintOf(request),
           toolPolicy,
           disposer: () => {
-            unregister()
+            this.retiring.add(resolvedConfig.serverName)
+            try {
+              unregister()
+            } finally {
+              forgetMcpConnection(resolvedConfig.serverName)
+            }
           }
         })
         this.names.set(resolvedConfig.serverName, `${request.suiteId}\u0000${request.serverKey}`)
@@ -553,13 +571,33 @@ export class McpMountRegistry {
       await live.disposer()
       this.live.delete(key)
       this.names.delete(live.serverName)
+      forgetMcpConnection(live.serverName)
       this.syncToolFilters()
+      await this.waitForRetiredMount(live.serverName)
       return undefined
     } catch (error) {
       const reason = `unmount failed: ${redactErrorMessage(messageOf(error))}`
       this.ctx.logger?.warn(`[dsh-agent-plugins-market] ${reason} (${live.suiteId}/${live.serverKey})`)
       return reason
     }
+  }
+
+  private isStillRetiring(serverName: string): boolean {
+    const manager = optionalService(this.ctx, 'mcpManager') as HostManagerLike | undefined
+    const inManager = manager?.list?.().some(row => row.name === serverName && row.configured !== true) === true
+    if (inManager) return true
+    const prefix = `mcp__${serverName}__`
+    return this.toolNamesProvider().some(name => name.startsWith(prefix))
+  }
+
+  private async waitForRetiredMount(serverName: string): Promise<void> {
+    if (!this.retiring.has(serverName)) return
+    const deadline = Date.now() + RETIRE_SETTLE_BUDGET_MS
+    while (this.isStillRetiring(serverName)) {
+      if (Date.now() >= deadline) return
+      await new Promise(resolve => setTimeout(resolve, RETIRE_POLL_INTERVAL_MS))
+    }
+    this.retiring.delete(serverName)
   }
 
   /**
@@ -719,6 +757,19 @@ function mountKey(suiteId: string, serverKey: string): string {
   return `${suiteId}\u0000${serverKey}`
 }
 
+const RETIRE_SETTLE_BUDGET_MS = 500
+const RETIRE_POLL_INTERVAL_MS = 10
+
+function toolPolicyOf(config: Config): ToolFilterPolicy {
+  return {
+    ...(config.enabledTools === undefined ? {} : { enabledTools: [...config.enabledTools] }),
+    ...(config.disabledTools === undefined ? {} : { disabledTools: [...config.disabledTools] })
+  }
+}
+
 function fingerprintOf(request: McpMountRequest): string {
-  return createHash('sha256').update(JSON.stringify(request.config)).digest('hex')
+  const connectionConfig = { ...request.config }
+  delete connectionConfig.enabledTools
+  delete connectionConfig.disabledTools
+  return createHash('sha256').update(JSON.stringify(connectionConfig)).digest('hex')
 }

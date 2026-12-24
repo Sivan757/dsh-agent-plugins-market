@@ -4,7 +4,7 @@
  *
  * Separating the core catalog/runtime lifecycle from optional capabilities
  * lets each feature row (`presets`, `agent-roles`, `translation`, `assistant`,
- * `auto-update`, `feedback`) start, stop, and hot-reload independently inside
+ * `auto-update`) start, stop, and hot-reload independently inside
  * DSH Plugin Manager without leaving stale hooks or broken UI controls behind.
  *
  * @module market-bundle/core-service
@@ -27,7 +27,6 @@ import type {
   projectAgentRoles
 } from '../../market-runtime/src/index.js'
 import type { Catalog } from './application/catalog.js'
-import type { DiagnosticSnapshot } from './platform/diagnostics.js'
 import type { SuiteRouteSessionResolver } from './routes.js'
 import type { PromptLayerPorts } from './session-extension.js'
 
@@ -44,6 +43,7 @@ export interface MarketPresetsHandle {
       }
     | undefined
   session(): SuiteRouteSessionResolver | undefined
+  selectSession?(sessionId: string, revision: number | undefined, id: string | null): Promise<void>
 }
 
 /** Translation chain attached by `market-translation` while its Cordis fiber is active. */
@@ -73,7 +73,6 @@ export interface MarketCoreService {
   readUserDeclarations(): Promise<ExtensionSuiteCandidate[]>
   onChanged(): Promise<void>
   capabilities(): MarketCapabilities
-  collectDiagnostics(): Promise<DiagnosticSnapshot | undefined>
   presets(): MarketPresetsHandle | undefined
   /** Claim session-scoped contributor ownership while `market-presets` is active. */
   registerPresets(handle: MarketPresetsHandle): () => void

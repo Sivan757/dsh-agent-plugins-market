@@ -13,6 +13,3 @@
     - id: market-auto-update
       name: 'dsh-agent-plugins-market/auto-update'
       disabled: true
-    - id: market-feedback
-      name: 'dsh-agent-plugins-market/feedback'
-      disabled: true
