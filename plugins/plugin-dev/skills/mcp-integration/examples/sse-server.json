@@ -1,15 +1,17 @@
 {
-  "_comment": "Example SSE MCP server configuration for hosted cloud services",
-  "github": {
-    "type": "sse",
-    "url": "https://mcp.github.com/sse"
-  },
-  "custom-service": {
-    "type": "sse",
-    "url": "https://mcp.example.com/sse",
-    "headers": {
-      "X-API-Version": "v1",
-      "X-Client-ID": "${CLIENT_ID}"
+  "_comment": "Legacy SSE ('type': 'sse') fails closed with 'unsupported-transport' in DSH 0.3. Migrate remote servers to 'streamable-http' as shown below.",
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "github": {
+      "type": "streamable-http",
+      "url": "https://api.githubcopilot.com/mcp/"
+    },
+    "custom-service": {
+      "type": "streamable-http",
+      "url": "https://mcp.example.com/mcp",
+      "headers": {
+        "X-API-Version": "v1"
+      }
     }
   }
 }

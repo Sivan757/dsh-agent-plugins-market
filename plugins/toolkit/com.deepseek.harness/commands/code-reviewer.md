@@ -1,55 +1,35 @@
 ---
-description: "Code review the current changes using specialized review agents"
-argument-hint: "[review-aspects]"
+description: "Strictly read-only code review of current changes using the canonical code-reviewer agent"
+argument-hint: "[focus-or-files]"
 ---
 
 # Code Review
 
-Review the current changes using specialized review agents, each focusing on a different aspect of code quality. This plugin ships two of them: `code-reviewer` (guidelines, bugs, general quality) and `code-simplifier` (clarity and refinement after review).
+Review the current changes using the canonical `code-reviewer` agent role. **This command is strictly read-only**: it reports high-confidence findings without modifying code. (To refactor or apply cleanups after reviewing, run `/simplify`.)
 
-**Review aspects (optional):** "$ARGUMENTS"
+**Review focus (optional):** "$ARGUMENTS"
 
 ## Review Workflow
 
 1. **Determine review scope**
-   - Check `git status` and `git diff --name-only` to identify changed files
-   - Parse arguments to see if the user requested specific review aspects
-   - Default: run all applicable reviews
-   - In a pull-request context, read the PR's diff too: `gh pr diff`
+   - Check `git status --short` and `git diff --name-only` (plus `git diff --cached --name-only` if staged) to identify changed files
+   - If the user passed a focus or file list in `$ARGUMENTS`, scope the review accordingly
+   - In a pull-request context, inspect the PR diff too: `gh pr diff`
+   - If there are no changes to review, say so and stop
 
-2. **Available review aspects**
+2. **Delegate to `code-reviewer` via `subagent_role`**
 
-   - **code** - General code review for project guidelines (default)
-   - **errors** - Check error handling for silent failures, inadequate catch blocks, unjustified fallbacks
-   - **tests** - Review test coverage quality and completeness for the changed behavior
-   - **simplify** - Simplify code for clarity and maintainability after the review passes
-   - **all** - Run all applicable reviews (default)
+   Invoke the single canonical `code-reviewer` agent using `subagent_role`:
 
-3. **Determine applicable reviews**
+   ```
+   subagent_role(agent: "code-reviewer", prompt: "Review these changes strictly read-only (never modify files). Focus: <$ARGUMENTS or default diff>. Changed files: <list>. Diff:\n<diff or instructions to inspect git diff>", run_in_background: false)
+   ```
 
-   Based on the changes:
-   - **Always applicable**: the `code-reviewer` agent (guidelines, bugs, quality)
-   - **If error handling changed**: review silent failures — error swallowing, broad catches, fallbacks without user awareness
-   - **If behavior changed without tests**: review coverage gaps for the changed behavior
-   - **After the review passes and the user asks**: the `code-simplifier` agent polishes and refines
+   Do NOT spawn `code-simplifier` or make edits inside `/code-reviewer`. If refactoring is warranted after reviewing, direct the user to run `/simplify`.
 
-4. **Launch review agents**
+3. **Present the Code Review Summary**
 
-   Delegate each applicable aspect with `subagent_run`, giving every agent the full diff plus the file paths to focus on. Launch independent agents in one message so they run in parallel; results come back together.
-
-   Each agent reviews only — findings come back as a list with file, line, the problem, a confidence score, and a concrete fix suggestion.
-
-5. **Aggregate results**
-
-   After the agents complete, summarize:
-   - **Critical issues** (must fix before merge)
-   - **Important issues** (should fix)
-   - **Suggestions** (nice to have)
-   - **Positive observations** (what's good)
-
-6. **Provide action plan**
-
-   Organize the findings:
+   Filter out pre-existing untouched issues, linter/typechecker noise, and low-confidence nitpicks, then present:
 
    ```markdown
    # Code Review Summary
@@ -60,47 +40,16 @@ Review the current changes using specialized review agents, each focusing on a d
    ## Important Issues (X found)
    - Issue description [file:line] (confidence: N)
 
-   ## Suggestions (X found)
-   - Suggestion [file:line]
-
    ## Strengths
-   - What's well done in these changes
+   - What is well done in these changes
 
-   ## Recommended Action
+   ## Recommended Next Step
    1. Fix critical issues first
    2. Address important issues
-   3. Consider suggestions
-   4. Re-run /code-reviewer after fixes
+   3. Run `/simplify` if cleanup/refactoring is needed, then re-run `/code-reviewer`
    ```
-
-## Filtering
-
-Drop findings that are:
-- Pre-existing issues the diff did not touch
-- Things a linter, typechecker, or compiler would catch (they run in CI)
-- Pedantic nitpicks a senior engineer would not raise
-- General quality complaints (test coverage, documentation) unless the project's AGENTS.md requires them
-- Intentional changes directly related to the broader change
 
 ## Usage Examples
 
-**Full review (default):**
-```
-/code-reviewer
-```
-
-**Specific aspects:**
-```
-/code-reviewer errors
-# Reviews only error handling
-
-/code-reviewer errors tests
-# Reviews error handling and test coverage
-```
-
-## Tips
-
-- **Run early**: before creating the PR, not after
-- **Focus on changes**: agents analyze `git diff` by default
-- **Address critical first**: fix high-priority issues before lower priority
-- **Re-run after fixes**: verify issues are resolved
+- `/code-reviewer` — Review all current uncommitted changes
+- `/code-reviewer src/auth/` — Focus review on a specific directory or concern

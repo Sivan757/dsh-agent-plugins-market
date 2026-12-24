@@ -4,7 +4,7 @@
  */
 import { discoverSuitesInSource } from '../lib/packages/market-catalog/src/scanning/suite-scanner.js'
 
-const checkout = process.argv[2] ?? '/Users/sivan/workspace/dsh-agent-plugins'
+const checkout = process.argv[2] ?? '.'
 const suites = await discoverSuitesInSource(checkout, 'dsh-agent-plugins', 'user')
 for (const suite of suites) {
   console.log(

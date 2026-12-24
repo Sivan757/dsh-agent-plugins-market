@@ -402,6 +402,8 @@ function commandPrepareAggregate(args) {
   const value = prepareAggregate(store, run)
   printRun({
     workdir: run,
+    input_path: store.path(run, 'aggregate-input.json'),
+    output_contract: value.output_contract,
     sections: value.output_contract.required_sections,
     facets: value.facets.length,
     facet_summary: value.facet_summary,

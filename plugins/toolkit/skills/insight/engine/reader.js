@@ -9,11 +9,13 @@
 // on-disk project directory name, which is a lossy encoding of the path.
 //
 // Session logs are read in place. Nothing here writes below the sessions root.
-import { existsSync, readdirSync, statSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { delimiter, dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Worker } from 'node:worker_threads'
+import * as zlib from 'node:zlib'
 
 /** Hard bound on the sessions one selection may carry. */
 export const MAX_SESSIONS = 2000
@@ -51,11 +53,23 @@ const HOST_PACKAGES = [
   '@deepseek-ai/dsh-session-query',
 ]
 
+/** Default session log format version when host packages are unavailable (e.g. Electron app.asar). */
+const FALLBACK_FORMAT_VERSION = 4
+
 /** Candidate directories that may hold the host's installed packages. */
 function moduleSearchRoots(home) {
   const roots = []
+  const seen = new Set()
+  const addRoot = (dir) => {
+    if (!dir) return
+    const resolved = resolve(dir)
+    if (!seen.has(resolved)) {
+      seen.add(resolved)
+      roots.push(resolved)
+    }
+  }
   const add = (value) => {
-    if (value && !roots.includes(value)) roots.push(join(value, 'node_modules'))
+    if (value) addRoot(join(value, 'node_modules'))
   }
   add(join(home, 'profiles'))
   add(home)
@@ -64,30 +78,43 @@ function moduleSearchRoots(home) {
   if (existsSync(profiles)) {
     for (const entry of readdirSync(profiles)) add(join(profiles, entry))
   }
+  add(process.cwd())
+  if (process.env.NODE_PATH) {
+    for (const entry of process.env.NODE_PATH.split(delimiter)) {
+      const trimmed = entry.trim()
+      if (trimmed) addRoot(trimmed)
+    }
+  }
   return roots.filter(existsSync)
 }
 
-/** Resolve one installed host package to its module entry file. */
+/** Resolve one installed host package to its module entry file, or null when absent. */
 function resolveHostPackage(roots, name) {
   for (const root of roots) {
     const directory = join(root, ...name.split('/'))
     const manifest = join(directory, 'package.json')
     if (!existsSync(manifest)) continue
     const entry = join(directory, 'lib', 'index.js')
-    if (!existsSync(entry))
-      throw new Error(
-        `host package ${name} has no lib/index.js at ${directory}; reinstall it or remove it from ${root}`,
-      )
+    if (!existsSync(entry)) continue
     return entry
   }
-  throw new Error(
-    `host package ${name} is not installed; looked for it under:\n  ${roots.join('\n  ')}`,
-  )
+  return null
+}
+
+/** Expand leading ~ and trim DSH_HOME cleanly. */
+export function expandDshHome(raw = process.env.DSH_HOME) {
+  const trimmed = typeof raw === 'string' ? raw.trim() : ''
+  if (!trimmed) return join(homedir(), '.dsh')
+  if (trimmed === '~') return homedir()
+  if (trimmed.startsWith('~/') || trimmed.startsWith('~\\')) {
+    return join(homedir(), trimmed.slice(2))
+  }
+  return resolve(trimmed)
 }
 
 /** Return the resolved DSH home directory, failing loudly when it is absent. */
 export function dshHome() {
-  const home = resolve(process.env.DSH_HOME || join(homedir(), '.dsh'))
+  const home = resolve(expandDshHome(process.env.DSH_HOME))
   if (!existsSync(home))
     throw new Error(
       `DSH_HOME does not exist: ${home}; set DSH_HOME to the harness home directory`,
@@ -95,35 +122,33 @@ export function dshHome() {
   return home
 }
 
-/** Import the host libraries this reader drives. */
-async function loadHost() {
-  const roots = moduleSearchRoots(dshHome())
-  const [cordis, jsonl, query] = HOST_PACKAGES.map((name) =>
-    resolveHostPackage(roots, name),
-  )
-  const [{ Context }, persistence, queryModule] = await Promise.all([
-    import(pathToFileURL(cordis).href),
-    import(pathToFileURL(jsonl).href),
-    import(pathToFileURL(query).href),
-  ])
-  return {
-    Context,
-    JsonlSessionPersistence: persistence.JsonlSessionPersistence ?? persistence.default,
-    readColdSessionLog: queryModule.readColdSessionLog,
-    formatVersion: await currentFormatVersion(roots),
+/** Optionally import the host libraries when present on disk; returns null on packaged installs. */
+async function tryLoadHost(home) {
+  const roots = moduleSearchRoots(home)
+  if (roots.length === 0) return null
+  const resolved = HOST_PACKAGES.map((name) => resolveHostPackage(roots, name))
+  if (resolved.some((entry) => entry === null)) return null
+  const sessionEntry = resolveHostPackage(roots, '@deepseek-ai/dsh-session')
+  if (sessionEntry === null) return null
+  try {
+    const [cordis, jsonl, query] = resolved
+    const [{ Context }, persistence, queryModule, sessionModule] = await Promise.all([
+      import(pathToFileURL(cordis).href),
+      import(pathToFileURL(jsonl).href),
+      import(pathToFileURL(query).href),
+      import(pathToFileURL(sessionEntry).href),
+    ])
+    const version = sessionModule.SESSION_FORMAT_VERSION
+    if (!Number.isSafeInteger(version) || version < 0) return null
+    return {
+      Context,
+      JsonlSessionPersistence: persistence.JsonlSessionPersistence ?? persistence.default,
+      readColdSessionLog: queryModule.readColdSessionLog,
+      formatVersion: version,
+    }
+  } catch {
+    return null
   }
-}
-
-/** Read the session log format version the installed Session package reads. */
-async function currentFormatVersion(roots) {
-  const session = resolveHostPackage(roots, '@deepseek-ai/dsh-session')
-  const module = await import(pathToFileURL(session).href)
-  const version = module.SESSION_FORMAT_VERSION
-  if (!Number.isSafeInteger(version) || version < 0)
-    throw new Error(
-      'the installed @deepseek-ai/dsh-session does not export a usable SESSION_FORMAT_VERSION',
-    )
-  return version
 }
 
 /** Read the format version named by one canonical log filename. */
@@ -270,6 +295,7 @@ export function discoverSessionLogs(sessionsRoot, limits) {
         workspace_dir: project,
         path: join(directory, selected.name),
         version: selected.version,
+        compression,
       })
     }
   }
@@ -296,23 +322,201 @@ export function discoverSessionLogs(sessionsRoot, limits) {
  * @param {{now: number, days: number, project?: string, concurrency?: number}} options
  * @returns {Promise<{snapshots: object[], selection: object}>}
  */
+const ZSTD_MAGIC = 0xfd2fb528
+
+/** Locate complete Zstandard frames so torn crash-tail frames never abort reading. */
+function scanZstdFrames(buffer, maxFrames = Number.POSITIVE_INFINITY) {
+  const frames = []
+  let offset = 0
+  while (offset < buffer.length) {
+    const start = offset
+    if (buffer.length - offset < 4) return { frames, tornStart: start }
+    if (buffer.readUInt32LE(offset) !== ZSTD_MAGIC) {
+      throw new Error(`invalid zstd frame magic at byte ${offset}`)
+    }
+    offset += 4
+    if (offset >= buffer.length) return { frames, tornStart: start }
+    const descriptor = buffer.readUInt8(offset++)
+    if ((descriptor & 0x18) !== 0) {
+      throw new Error(`invalid zstd frame descriptor at byte ${offset - 1}`)
+    }
+    const contentSizeFlag = descriptor >>> 6
+    const singleSegment = (descriptor & 0x20) !== 0
+    const checksum = (descriptor & 0x04) !== 0
+    const dictFlag = descriptor & 0x03
+    const dictBytes = dictFlag === 3 ? 4 : dictFlag
+    const contentSizeBytes =
+      contentSizeFlag === 0 ? (singleSegment ? 1 : 0) : 1 << contentSizeFlag
+    const headerTail = (singleSegment ? 0 : 1) + dictBytes + contentSizeBytes
+    if (buffer.length - offset < headerTail) return { frames, tornStart: start }
+    offset += headerTail
+    for (;;) {
+      if (buffer.length - offset < 3) return { frames, tornStart: start }
+      const blockHeader = buffer.readUIntLE(offset, 3)
+      offset += 3
+      const lastBlock = (blockHeader & 1) !== 0
+      const blockType = (blockHeader >>> 1) & 3
+      const blockSize = blockHeader >>> 3
+      if (blockType === 3) throw new Error(`invalid zstd block type at byte ${offset - 3}`)
+      const payloadBytes = blockType === 1 ? 1 : blockSize
+      if (buffer.length - offset < payloadBytes) return { frames, tornStart: start }
+      offset += payloadBytes
+      if (lastBlock) break
+    }
+    if (checksum) {
+      if (buffer.length - offset < 4) return { frames, tornStart: start }
+      offset += 4
+    }
+    frames.push({ start, end: offset })
+    if (frames.length >= maxFrames) return { frames }
+  }
+  return { frames }
+}
+
+/** Decompress a .zstd buffer using node:zlib when available, falling back to `zstd -dc`. */
+function decompressZstd(buffer, filePath, maxFrames = Number.POSITIVE_INFINITY) {
+  if (typeof zlib.zstdDecompressSync === 'function') {
+    if (maxFrames < Number.POSITIVE_INFINITY) {
+      const { frames } = scanZstdFrames(buffer, maxFrames)
+      if (frames.length === 0) return Buffer.alloc(0)
+      return Buffer.concat(
+        frames.map((frame) => zlib.zstdDecompressSync(buffer.subarray(frame.start, frame.end))),
+      )
+    }
+    try {
+      return zlib.zstdDecompressSync(buffer)
+    } catch {
+      const { frames } = scanZstdFrames(buffer)
+      if (frames.length === 0) throw new Error('empty or corrupt zstd session log')
+      return Buffer.concat(
+        frames.map((frame) => zlib.zstdDecompressSync(buffer.subarray(frame.start, frame.end))),
+      )
+    }
+  }
+  return execFileSync('zstd', ['-dc', filePath], { maxBuffer: 128 * 1024 * 1024 })
+}
+
+/** Read only the first JSONL header line from a plaintext or zstd session log. */
+function readFirstJsonlLine(entry) {
+  if (entry.compression === 'zstd') {
+    const raw = readFileSync(entry.path)
+    const decoded = decompressZstd(raw, entry.path, 1).toString('utf8')
+    const nl = decoded.indexOf('\n')
+    return nl === -1 ? (decoded.trim() || null) : decoded.slice(0, nl)
+  }
+  const fd = openSync(entry.path, 'r')
+  try {
+    const chunks = []
+    const buf = Buffer.alloc(8192)
+    for (;;) {
+      const bytesRead = readSync(fd, buf, 0, buf.length, null)
+      if (bytesRead === 0) break
+      const slice = buf.subarray(0, bytesRead)
+      const nl = slice.indexOf(10)
+      if (nl !== -1) {
+        chunks.push(slice.subarray(0, nl))
+        return Buffer.concat(chunks).toString('utf8')
+      }
+      chunks.push(Buffer.from(slice))
+    }
+    const text = Buffer.concat(chunks).toString('utf8').trim()
+    return text || null
+  } finally {
+    closeSync(fd)
+  }
+}
+
+/** Pure-Node fallback: parse only the header line for window/project filtering. */
+function readHeaderFallback(entry) {
+  try {
+    const line = readFirstJsonlLine(entry)
+    if (!line) return null
+    const parsed = JSON.parse(line)
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null
+    if (parsed.type !== 'session' || typeof parsed.id !== 'string') return null
+    return parsed
+  } catch {
+    return null
+  }
+}
+
+/** Pure-Node fallback: read full session header and events directly from disk. */
+function readColdSessionFallback(entry) {
+  const raw = readFileSync(entry.path)
+  const text =
+    entry.compression === 'zstd'
+      ? decompressZstd(raw, entry.path).toString('utf8')
+      : raw.toString('utf8')
+  const lines = text.split(/\r?\n/)
+  const hasTrailingNewline = text.endsWith('\n')
+  if (!hasTrailingNewline && lines.length > 0) {
+    // Discard an incomplete trailing record (crash torn tail), matching host scanner.
+    lines.pop()
+  }
+  let header = null
+  const events = []
+  let inheritedEventCount = 0
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim()
+    if (!line) continue
+    if (header === null) {
+      const parsed = JSON.parse(line)
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || parsed.type !== 'session') {
+        throw new Error('corrupt session log: first line is not a session header')
+      }
+      header = parsed
+      continue
+    }
+    try {
+      const event = JSON.parse(line)
+      if (event && typeof event === 'object' && !Array.isArray(event)) {
+        if (event.type === 'session/end-seed' && event.data?.inherited === true && Number.isInteger(event.seq)) {
+          inheritedEventCount = event.seq
+        }
+        events.push(event)
+      }
+    } catch {
+      if (i === lines.length - 1) break
+      throw new Error(`corrupt session log: unparsable event at line ${i + 1}`)
+    }
+  }
+  if (header === null) throw new Error('empty or header-less session log')
+  return {
+    header,
+    inheritedEventCount,
+    events,
+  }
+}
+
 export async function collectSnapshots(options) {
   const home = dshHome()
   const sessionsRoot = join(home, 'sessions')
   if (info(sessionsRoot) === null)
     throw new Error(`no session logs at ${sessionsRoot}`)
-  const host = await loadHost()
-  const context = new host.Context()
-  const persistence = new host.JsonlSessionPersistence(context, { root: sessionsRoot })
-  const discovered = discoverSessionLogs(sessionsRoot, { formatVersion: host.formatVersion })
-  // The stored headers carry the recorded `cwd`, `createdAt` and `id`. Read the
-  // whole listing once, up front, so every filter below is decided by the same
-  // authoritative records the harness itself persists.
-  const headers = await sessionHeaders(persistence)
+  const host = await tryLoadHost(home)
+  const formatVersion = host ? host.formatVersion : FALLBACK_FORMAT_VERSION
+  const discovered = discoverSessionLogs(sessionsRoot, { formatVersion })
+  const compressions = new Set(discovered.entries.map((entry) => entry.compression))
+  const uniformCompression = compressions.size <= 1 ? ([...compressions][0] ?? 'zstd') : null
+  let persistence = null
+  let headers = new Map()
+  if (host && uniformCompression !== null) {
+    try {
+      const context = new host.Context()
+      persistence = new host.JsonlSessionPersistence(context, {
+        root: sessionsRoot,
+        compression: uniformCompression,
+      })
+      headers = await sessionHeaders(persistence)
+    } catch {
+      persistence = null
+      headers = new Map()
+    }
+  }
   const cutoff = options.now - options.days * 86400000
   const selection = {
     sessions_root: sessionsRoot,
-    format_version: host.formatVersion,
+    format_version: formatVersion,
     cutoff,
     until: options.now,
     discovered: discovered.coverage.logs_selected,
@@ -340,7 +544,10 @@ export async function collectSnapshots(options) {
       selection.skipped_unreadable_sessions.push({ session_id: entry.id, reason: 'log disappeared during the scan' })
       continue
     }
-    const header = headers.get(entry.id) ?? (await readHeader(persistence, entry.id))
+    const header =
+      headers.get(entry.id) ??
+      (persistence ? await readHeader(persistence, entry.id) : null) ??
+      readHeaderFallback(entry)
     if (header === null || header === undefined) {
       selection.skipped_unreadable++
       selection.skipped_unreadable_sessions.push({ session_id: entry.id, reason: 'session header is unreadable' })
@@ -376,7 +583,15 @@ export async function collectSnapshots(options) {
     }
     let cold
     try {
-      cold = await host.readColdSessionLog(persistence, candidate.entry.id)
+      if (host && persistence) {
+        try {
+          cold = await host.readColdSessionLog(persistence, candidate.entry.id)
+        } catch {
+          cold = readColdSessionFallback(candidate.entry)
+        }
+      } else {
+        cold = readColdSessionFallback(candidate.entry)
+      }
     } catch (error) {
       selection.skipped_unreadable++
       selection.skipped_unreadable_sessions.push({

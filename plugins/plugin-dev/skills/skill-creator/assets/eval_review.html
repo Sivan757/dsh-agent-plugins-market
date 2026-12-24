@@ -128,7 +128,24 @@
 
     function exportEvalSet() {
       const valid = evalItems.filter(i => i.query.trim() !== '');
-      const data = valid.map(i => ({ query: i.query.trim(), should_trigger: i.should_trigger }));
+      const usedIds = new Set(
+        valid
+          .map(i => i.id)
+          .filter(id => id !== undefined && id !== null && id !== '')
+      );
+      let nextId = 1;
+      const allocateId = () => {
+        while (usedIds.has(nextId) || usedIds.has(String(nextId))) {
+          nextId += 1;
+        }
+        usedIds.add(nextId);
+        return nextId++;
+      };
+      const data = valid.map(i => ({
+        id: (i.id !== undefined && i.id !== null && i.id !== '') ? i.id : allocateId(),
+        query: i.query.trim(),
+        should_trigger: Boolean(i.should_trigger)
+      }));
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');

@@ -1,217 +1,37 @@
 # AGENTS.md Templates
 
-## Key Principles
+These templates match `/init` output so newly initialized files score Grade A under `/agents-md-audit`.
 
-- **Concise**: Dense, human-readable content; one line per concept when possible
-- **Actionable**: Commands should be copy-paste ready
-- **Project-specific**: Document patterns unique to this project, not generic advice
-- **Current**: All info should reflect actual codebase state
+## Core Principles
 
----
-
-## Recommended Sections
-
-Use only the sections relevant to the project. Not all sections are needed.
-
-### Commands
-
-Document the essential commands for working with the project.
-
-```markdown
-## Commands
-
-| Command | Description |
-|---------|-------------|
-| `<install command>` | Install dependencies |
-| `<dev command>` | Start development server |
-| `<build command>` | Production build |
-| `<test command>` | Run tests |
-| `<lint command>` | Lint/format code |
-```
-
-### Architecture
-
-Describe the project structure so the agent understands where things live.
-
-```markdown
-## Architecture
-
-```
-<root>/
-  <dir>/    # <purpose>
-  <dir>/    # <purpose>
-  <dir>/    # <purpose>
-```
-```
-
-### Key Files
-
-List important files that the agent should know about.
-
-```markdown
-## Key Files
-
-- `<path>` - <purpose>
-- `<path>` - <purpose>
-```
-
-### Code Style
-
-Document project-specific coding conventions.
-
-```markdown
-## Code Style
-
-- <convention>
-- <convention>
-- <preference over alternative>
-```
-
-### Environment
-
-Document required environment variables and setup.
-
-```markdown
-## Environment
-
-Required:
-- `<VAR_NAME>` - <purpose>
-- `<VAR_NAME>` - <purpose>
-
-Setup:
-- <setup step>
-```
-
-### Testing
-
-Document testing approach and commands.
-
-```markdown
-## Testing
-
-- `<test command>` - <what it tests>
-- <testing convention or pattern>
-```
-
-### Gotchas
-
-Document non-obvious patterns, quirks, and warnings.
-
-```markdown
-## Gotchas
-
-- <non-obvious thing that causes issues>
-- <ordering dependency or prerequisite>
-- <common mistake to avoid>
-```
-
-### Workflow
-
-Document development workflow patterns.
-
-```markdown
-## Workflow
-
-- <when to do X>
-- <preferred approach for Y>
-```
+- **Concise**: Every line must prevent a concrete mistake; stay well below DSH's 65,536-byte total chain cap.
+- **Actionable**: Copy-pasteable commands and exact paths.
+- **Non-obvious**: Skip generic advice and standard language/manifest defaults.
+- **Focused**: Use DSH **Output Styles** for response tone instead of bloating `AGENTS.md`.
 
 ---
 
-## Template: Project Root (Minimal)
+## Template: Project Root (Minimal — `/init` Standard)
 
 ```markdown
 # <Project Name>
 
-<One-line description>
+<One-line project summary.>
 
 ## Commands
 
-| Command | Description |
-|---------|-------------|
-| `<command>` | <description> |
+- `<build/check command>` — <when to run>
+- `<targeted test command>` — <how to run a single test or suite>
 
 ## Architecture
 
-```
-<structure>
-```
+- `<dir>/` — <purpose / boundary>
+- `<entry-point>` — <role>
 
-## Gotchas
+## Conventions & Gotchas
 
-- <gotcha>
-```
-
----
-
-## Template: Project Root (Comprehensive)
-
-```markdown
-# <Project Name>
-
-<One-line description>
-
-## Commands
-
-| Command | Description |
-|---------|-------------|
-| `<command>` | <description> |
-
-## Architecture
-
-```
-<structure with descriptions>
-```
-
-## Key Files
-
-- `<path>` - <purpose>
-
-## Code Style
-
-- <convention>
-
-## Environment
-
-- `<VAR>` - <purpose>
-
-## Testing
-
-- `<command>` - <scope>
-
-## Gotchas
-
-- <gotcha>
-```
-
----
-
-## Template: Package/Module
-
-For packages within a monorepo or distinct modules.
-
-```markdown
-# <Package Name>
-
-<Purpose of this package>
-
-## Usage
-
-```
-<import/usage example>
-```
-
-## Key Exports
-
-- `<export>` - <purpose>
-
-## Dependencies
-
-- `<dependency>` - <why needed>
-
-## Notes
-
-- <important note>
+- <non-obvious code style rule or invariant>
+- <required env var or setup quirk>
 ```
 
 ---
@@ -221,33 +41,50 @@ For packages within a monorepo or distinct modules.
 ```markdown
 # <Monorepo Name>
 
-<Description>
+<One-line description.>
 
-## Packages
+## Packages & Boundaries
 
-| Package | Description | Path |
-|---------|-------------|------|
-| `<name>` | <purpose> | `<path>` |
+| Package | Purpose | Path |
+|---------|---------|------|
+| `<name>` | <role> | `<path>` |
 
 ## Commands
 
-| Command | Description |
-|---------|-------------|
-| `<command>` | <description> |
+- `<workspace build/lint/test command>` — <scope>
 
-## Cross-Package Patterns
+## Cross-Package Invariants
 
-- <shared pattern>
-- <generation/sync pattern>
+- <dependency rule or shared helper to reuse>
+- <generation/sync step if applicable>
 ```
 
 ---
 
-## Update Principles
+## Template: Subdirectory / Package (`<subdir>/AGENTS.md`)
 
-When updating any AGENTS.md:
+```markdown
+# <Package Name>
 
-1. **Be specific**: Use actual file paths, real commands from this project
-2. **Be current**: Verify info against the actual codebase
-3. **Be brief**: One line per concept when possible
-4. **Be useful**: Would this help a new agent session understand the project?
+<Module purpose and public boundary.>
+
+## Commands
+
+- `<module-specific test/build command>`
+
+## Patterns & Gotchas
+
+- <module-specific constraint or testing pattern>
+```
+
+---
+
+## Template: Personal Overrides (`AGENTS.local.md`, gitignored)
+
+```markdown
+# Local Overrides
+
+- Role / familiarity: <brief context>
+- Local setup: <sandbox URLs, non-sensitive test accounts, local paths>
+- Workflow notes: <personal repo-specific quirks>
+```

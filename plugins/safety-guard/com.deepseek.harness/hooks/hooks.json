@@ -1,0 +1,26 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${PLUGIN_ROOT}/com.deepseek.harness/hooks/scripts/guard-bash.mjs\"",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "write|edit|apply_patch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${PLUGIN_ROOT}/com.deepseek.harness/hooks/scripts/guard-secrets.mjs\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

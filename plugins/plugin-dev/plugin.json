@@ -1,11 +1,24 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "plugin-dev",
-  "version": "0.1.1",
-  "description": "Plugin development toolkit ported and adapted for DeepSeek Harness: skills for agent, command, hook, MCP and settings development, plugin structure guidance, the skill-creator with its evaluation tooling, and plugin eval suites with graders and a no-plugin baseline.",
+  "version": "0.2.0",
+  "description": "Plugin development toolkit for DeepSeek Harness 0.3: Agent Plugins v1 and com.deepseek.harness authoring guides (skills, commands, subagent roles, 10-event command hooks, streamable-http/stdio MCP, LSP, output styles, and settings), plus skill-creator, plugin-evals, and validation tooling.",
   "author": { "name": "dsh-agent-plugins contributors" },
-  "license": "MIT",
-  "keywords": ["dsh", "plugin-dev", "skill", "command", "agent", "hook", "mcp", "evals", "creator"],
+  "license": "Apache-2.0",
+  "keywords": [
+    "dsh",
+    "plugin-dev",
+    "agent-plugins",
+    "com.deepseek.harness",
+    "skill-creator",
+    "plugin-evals",
+    "commands",
+    "agents",
+    "hooks",
+    "mcp",
+    "lsp",
+    "settings"
+  ],
   "extensions": {
     "com.deepseek.harness": {
       "schemaVersion": "1.0.0"

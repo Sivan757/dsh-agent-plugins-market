@@ -17,10 +17,10 @@ const sum = (rows, key) =>
 const median = (values) => percentile(values, 0.5)
 const DECLARED_TOOL_KEY_RE = /^  (?:"([^"]+)"|([A-Za-z_]\w*))\??: /gm
 function mcpServerName(raw) {
-  if (!/^mcp|mcp__/i.test(raw)) return null
-  const name = raw.includes('__')
-    ? raw.split('__')[1]
-    : raw.slice(3).replace(/^_+/, '').split('_')[0] || raw
+  if (typeof raw !== 'string' || !/^mcp__/i.test(raw)) return null
+  const rest = raw.slice(5)
+  const sep = rest.indexOf('__')
+  const name = (sep >= 0 ? rest.slice(0, sep) : rest).trim()
   const clean = sanitize(name, 'redacted', 100)
   return clean && clean !== '[code omitted]' ? clean : null
 }
@@ -540,6 +540,188 @@ export function parseSnapshot(snapshot, opts, coverage) {
         ...(facts ? { tool_facts: facts } : {}),
       })
   }
+  function recordToolCall(rawName, rawArgs, callId) {
+    const raw = String(rawName || 'unknown')
+    const name = sanitize(raw, 'redacted', 100)
+    let args = rawArgs ?? ''
+    try {
+      if (typeof args === 'string') args = JSON.parse(args)
+    } catch {
+      /* plain command */
+    }
+    const argumentText = typeof args === 'string' ? args : canonical(args),
+      transport = new Set([
+        'sandbox_permissions',
+        'justification',
+        'prefix_rule',
+        'yield_time_ms',
+        'max_output_tokens',
+      ])
+    const fp = hash(
+        name +
+          '\0' +
+          canonical(
+            object(args)
+              ? Object.fromEntries(
+                  Object.entries(args).filter(([k]) => !transport.has(k)),
+                )
+              : args,
+          ),
+      ),
+      approval = args?.sandbox_permissions || 'default'
+    count(s.fingerprints, fp)
+    s.tool_calls++
+    count(s.tool_counts, name)
+    if (name && name !== '[code omitted]') s.called_tool_names.add(name)
+    for (const m of argumentText.matchAll(regex('FILE_EXTENSION_RE', true)))
+      if (rules.COMMON_FILE_EXTENSIONS.includes(m[1].toLowerCase()))
+        count(s.file_extensions, m[1].toLowerCase())
+    if (['request_user_input', 'ask_user_question'].includes(name))
+      s.clarification_requests++
+    if (
+      [
+        'spawn_agent',
+        'create_agent',
+        'subagent',
+        'subagent_role',
+        'subagent_fork',
+        'workflow',
+      ].includes(name) ||
+      name.startsWith('spawn_teammate')
+    )
+      s.subagents++
+    if (/web.*(run|search|query)/i.test(name)) s.web_searches++
+    const mcpServer = mcpServerName(raw)
+    if (mcpServer) {
+      s.mcp_calls++
+      count(s.mcp_server_counts, mcpServer)
+    }
+    if (name === 'skill') {
+      s.skill_calls++
+      const skillArg =
+        typeof args?.name === 'string'
+          ? args.name
+          : typeof args?.skill === 'string'
+            ? args.skill
+            : null
+      count(
+        s.skill_counts,
+        skillArg ? sanitize(skillArg, 'redacted', 100) : 'skill',
+      )
+    }
+    const polling = [
+        'wait',
+        'wait_agent',
+        'wait_threads',
+        'write_stdin',
+      ].includes(name),
+      prior = s.last_failed_calls.get(fp)
+    if (polling && s.fingerprints.get(fp) > 1) s.polling_retries++
+    else if (prior)
+      s[
+        prior.epoch < s.epoch || prior.approval !== approval
+          ? 'state_change_retries'
+          : 'unchanged_retries'
+      ]++
+    const patch = ['edit', 'write', 'apply_patch'].includes(name)
+    const call = {
+      tool: name,
+      fingerprint: fp,
+      approval,
+      polling,
+      patch,
+      content_dump: test('CONTENT_DUMP_COMMAND_RE', argumentText),
+      diagnostic: test('DIAGNOSTIC_COMMAND_RE', argumentText),
+      verification: test('VERIFICATION_COMMAND_RE', argumentText),
+      state_change:
+        patch ||
+        ['request_user_input', 'ask_user_question'].includes(name) ||
+        test('STATE_CHANGE_COMMAND_RE', argumentText),
+      git_commit: /(?:^|[\s;|&"'`])git\s+commit(?:\s|$)/.test(argumentText),
+    }
+    if (callId) s.calls.set(callId, call)
+    return call
+  }
+  function recordToolResult(id, value, errorObj, explicitError, seq) {
+    const call = s.calls.get(id) || { tool: 'unknown' }
+    const txt = outputText(value),
+      permission =
+        test('DSH_SANDBOX_DENIED_RE', txt) ||
+        test('DSH_USER_REJECTED_RE', txt) ||
+        errorObj?.code === 'FS_SANDBOX_DENIED'
+    const hasErrorObj = errorObj && Object.keys(errorObj).length > 0
+    const isErr = Boolean(
+      explicitError || hasErrorObj || permission || value?.isError === true,
+    )
+    const a = analyzeTool(
+      {
+        message: value,
+        isError: isErr,
+        ...(hasErrorObj ? { error: errorObj } : {}),
+      },
+      call,
+    )
+    if (permission && a.structured_failure) a.cause = 'permission_boundary'
+    if (a.structured_failure) {
+      s.tool_failures++
+      count(s.failure_tools, call.tool)
+      if (call.patch) s.failed_patches++
+      if (call.fingerprint)
+        s.last_failed_calls.set(call.fingerprint, {
+          epoch: s.epoch,
+          approval: call.approval,
+        })
+    }
+    if (a.text_error_signal) s.text_error_signals++
+    if (a.diagnostic_nonzero) s.diagnostic_nonzero++
+    if (a.cause) count(s.failure_causes, a.cause)
+    if (call.verification) {
+      if (a.outcome === 'success' && !a.text_error_signal) {
+        s.verification_successes++
+        count(s.verification_kinds, call.tool)
+      } else if (a.structured_failure || a.text_error_signal)
+        s.verification_failures++
+    }
+    if (a.outcome === 'success' && call.patch) s.patches++
+    if (a.outcome === 'success' && call.state_change) s.epoch++
+    s.tool_run_seconds += a.wall_seconds
+    if (call.polling) s.wait_seconds += a.wall_seconds
+    if (a.outcome === 'success' && call.git_commit) s.git_commits++
+    if (
+      a.cause === 'permission_boundary' &&
+      a.structured_failure &&
+      !s.rejected.has(id)
+    )
+      s.permission_blocks++
+    if (
+      call.verification ||
+      call.state_change ||
+      a.outcome === 'failure' ||
+      call.git_commit
+    ) {
+      const facts = {
+        tool: call.tool,
+        outcome: a.outcome,
+        exit_code: a.exit_code,
+        cause: a.cause,
+        verification: !!call.verification,
+        state_change: !!call.state_change,
+        git_commit: !!call.git_commit,
+      }
+      const lines = call.content_dump
+        ? []
+        : txt
+            .split(/\r?\n/)
+            .filter((l) => test('TOOL_EVIDENCE_LINE_RE', l))
+            .slice(0, 3)
+      message(
+        'tool',
+        `Tool ${call.tool}; outcome ${a.outcome}; exit ${a.exit_code}; cause ${a.cause || 'none'}; ${lines.join('; ')}`,
+        seq,
+        facts,
+      )
+    }
+  }
   if (Array.isArray(h.tools))
     recordOfferedTools(s, declaredToolsFromList(h.tools))
   for (const r of snapshot.events) {
@@ -575,6 +757,7 @@ export function parseSnapshot(snapshot, opts, coverage) {
     if (
       [
         'user/message',
+        'developer/message',
         'assistant/message',
         'system/message',
         'tool/result',
@@ -634,7 +817,7 @@ export function parseSnapshot(snapshot, opts, coverage) {
       for (const m of s.topic
         ? sanitize(raw, 'local', 5000).matchAll(regex('SKILL_MENTION_RE', true))
         : [])
-        count(s.skill_mentions, m[1].toLowerCase())
+        count(s.skill_mentions, (m[1] || m[2]).toLowerCase())
       if (s.user_messages > 1 && test('USER_ACCEPTANCE_RE', raw))
         s.accepted_evidence++
       if (at !== null) {
@@ -691,117 +874,22 @@ export function parseSnapshot(snapshot, opts, coverage) {
       if (String(d.name).toLowerCase() === 'insight')
         s.meta_analysis = true
     } else if (type === 'tool/call') {
-      const raw = String(d.name || 'unknown'),
-        name = raw.toLowerCase().startsWith('mcp__zotero__')
-          ? 'mcp__zotero'
-          : sanitize(raw, 'redacted', 100)
-      let args = d.arguments ?? d.input ?? ''
-      try {
-        if (typeof args === 'string') args = JSON.parse(args)
-      } catch {
-        /* plain command */
-      }
-      const argumentText = typeof args === 'string' ? args : canonical(args),
-        transport = new Set([
-          'sandbox_permissions',
-          'justification',
-          'prefix_rule',
-          'yield_time_ms',
-          'max_output_tokens',
-        ])
-      const fp = hash(
-          name +
-            '\0' +
-            canonical(
-              object(args)
-                ? Object.fromEntries(
-                    Object.entries(args).filter(([k]) => !transport.has(k)),
-                  )
-                : args,
-            ),
-        ),
-        approval = args?.sandbox_permissions || 'default'
-      count(s.fingerprints, fp)
-      s.tool_calls++
-      count(s.tool_counts, name)
-      s.called_tool_names.add(sanitize(raw, 'redacted', 100))
-      for (const m of argumentText.matchAll(regex('FILE_EXTENSION_RE', true)))
-        if (rules.COMMON_FILE_EXTENSIONS.includes(m[1].toLowerCase()))
-          count(s.file_extensions, m[1].toLowerCase())
-      if (name === 'request_user_input') s.clarification_requests++
-      if (
-        ['spawn_agent', 'create_agent', 'subagent', 'workflow'].includes(name)
-      )
-        s.subagents++
-      if (/web.*(run|search|query)/i.test(name)) s.web_searches++
-      const mcpServer = mcpServerName(raw)
-      if (mcpServer) {
-        s.mcp_calls++
-        count(s.mcp_server_counts, mcpServer)
-      }
-      if (name === 'skill') {
-        s.skill_calls++
-        const skillArg =
-          typeof args?.name === 'string'
-            ? args.name
-            : typeof args?.skill === 'string'
-              ? args.skill
-              : null
-        count(
-          s.skill_counts,
-          skillArg ? sanitize(skillArg, 'redacted', 100) : 'skill',
-        )
-      }
-      const polling = [
-          'wait',
-          'wait_agent',
-          'wait_threads',
-          'write_stdin',
-        ].includes(name),
-        prior = s.last_failed_calls.get(fp)
-      if (polling && s.fingerprints.get(fp) > 1) s.polling_retries++
-      else if (prior)
-        s[
-          prior.epoch < s.epoch || prior.approval !== approval
-            ? 'state_change_retries'
-            : 'unchanged_retries'
-        ]++
-      const call = {
-        tool: name,
-        fingerprint: fp,
-        approval,
-        polling,
-        content_dump: test('CONTENT_DUMP_COMMAND_RE', argumentText),
-        diagnostic: test('DIAGNOSTIC_COMMAND_RE', argumentText),
-        verification: test('VERIFICATION_COMMAND_RE', argumentText),
-        state_change:
-          ['apply_patch', 'request_user_input'].includes(name) ||
-          test('STATE_CHANGE_COMMAND_RE', argumentText),
-        git_commit: /(?:^|[\s;|&])git\s+commit(?:\s|$)/.test(argumentText),
-      }
-      s.calls.set(String(d.callId || ''), call)
+      recordToolCall(d.name, d.arguments ?? d.input ?? '', String(d.callId || ''))
     } else if (type === 'tool/ptc-dispatch-start') {
-      const raw = String(d.name || 'unknown'),
-        name = sanitize(raw, 'redacted', 100)
-      if (name && name !== '[code omitted]') s.called_tool_names.add(name)
-      let args = d.arguments ?? d.input ?? ''
-      try {
-        if (typeof args === 'string') args = JSON.parse(args)
-      } catch {
-        /* plain command */
+      const id = d.subCallId ? `ptc:${d.subCallId}` : ''
+      recordToolCall(d.name, d.arguments ?? d.input ?? '', id)
+    } else if (type === 'tool/ptc-dispatch') {
+      const id = d.subCallId ? `ptc:${d.subCallId}` : ''
+      if (!id || !s.calls.has(id)) {
+        recordToolCall(d.name, d.arguments ?? d.input ?? '', id)
       }
-      const mcpServer = mcpServerName(raw)
-      if (mcpServer) count(s.ptc_mcp_server_counts, mcpServer)
-      if (name === 'skill') {
-        const skillArg =
-          typeof args?.name === 'string'
-            ? args.name
-            : typeof args?.skill === 'string'
-              ? args.skill
-              : null
-        if (skillArg)
-          count(s.ptc_skill_counts, sanitize(skillArg, 'redacted', 100))
-      }
+      recordToolResult(
+        id,
+        { content: d.content ?? [] },
+        d.error,
+        d.isError === true,
+        seq,
+      )
     } else if (type === 'tool/result') {
       const id = String(
           d.callId ||
@@ -810,81 +898,8 @@ export function parseSnapshot(snapshot, opts, coverage) {
             d.message?.content?.find((b) => b?.toolCallId)?.toolCallId ||
             '',
         ),
-        call = s.calls.get(id) || { tool: 'unknown' },
         value = d.message || d
-      const txt = outputText(value),
-        permission =
-          test('DSH_SANDBOX_DENIED_RE', txt) ||
-          test('DSH_USER_REJECTED_RE', txt) ||
-          d.error?.code === 'FS_SANDBOX_DENIED'
-      const a = analyzeTool(
-        {
-          message: value,
-          ...(d.error && Object.keys(d.error).length
-            ? { isError: true, error: d.error }
-            : {}),
-          ...(permission ? { isError: true } : {}),
-        },
-        call,
-      )
-      if (permission && a.structured_failure) a.cause = 'permission_boundary'
-      if (a.structured_failure) {
-        s.tool_failures++
-        count(s.failure_tools, call.tool)
-        if (call.fingerprint)
-          s.last_failed_calls.set(call.fingerprint, {
-            epoch: s.epoch,
-            approval: call.approval,
-          })
-      }
-      if (a.text_error_signal) s.text_error_signals++
-      if (a.diagnostic_nonzero) s.diagnostic_nonzero++
-      if (a.cause) count(s.failure_causes, a.cause)
-      if (call.verification) {
-        if (a.outcome === 'success' && !a.text_error_signal) {
-          s.verification_successes++
-          count(s.verification_kinds, call.tool)
-        } else if (a.structured_failure || a.text_error_signal)
-          s.verification_failures++
-      }
-      if (a.outcome === 'success' && call.state_change) s.epoch++
-      s.tool_run_seconds += a.wall_seconds
-      if (call.polling) s.wait_seconds += a.wall_seconds
-      if (a.outcome === 'success' && call.git_commit) s.git_commits++
-      if (
-        a.cause === 'permission_boundary' &&
-        a.structured_failure &&
-        !s.rejected.has(id)
-      )
-        s.permission_blocks++
-      if (
-        call.verification ||
-        call.state_change ||
-        a.outcome === 'failure' ||
-        call.git_commit
-      ) {
-        const facts = {
-          tool: call.tool,
-          outcome: a.outcome,
-          exit_code: a.exit_code,
-          cause: a.cause,
-          verification: !!call.verification,
-          state_change: !!call.state_change,
-          git_commit: !!call.git_commit,
-        }
-        const lines = call.content_dump
-          ? []
-          : txt
-              .split(/\r?\n/)
-              .filter((l) => test('TOOL_EVIDENCE_LINE_RE', l))
-              .slice(0, 3)
-        message(
-          'tool',
-          `Tool ${call.tool}; outcome ${a.outcome}; exit ${a.exit_code}; cause ${a.cause || 'none'}; ${lines.join('; ')}`,
-          seq,
-          facts,
-        )
-      }
+      recordToolResult(id, value, d.error, value?.isError === true, seq)
     } else if (type === 'approval/asked') s.approvals.set(String(d.id), d)
     else if (
       type === 'approval/decided' &&
@@ -1116,12 +1131,16 @@ export function buildReport(snapshots, input = {}) {
       ? { ...bounds.coverage.generation_diagnostics }
       : null
   const coverage = {
-    files_scanned: snapshots.length,
+    files_scanned: bounds ? bounds.considered ?? snapshots.length : snapshots.length,
     sessions_analyzed: 0,
-    skipped_outside_window: 0,
-    skipped_project: 0,
+    skipped_outside_window: bounds?.skipped_outside_window ?? 0,
+    skipped_project: bounds?.skipped_project ?? 0,
+    skipped_no_log: bounds?.coverage?.skipped_no_log ?? 0,
+    skipped_encoding_mismatch: bounds?.coverage?.skipped_encoding_mismatch ?? 0,
+    skipped_newer_generation: bounds?.coverage?.skipped_newer_generation ?? 0,
+    skipped_flat_artifact: bounds?.coverage?.skipped_flat_artifact ?? 0,
     missing_metadata: 0,
-    unreadable_files: 0,
+    unreadable_files: bounds?.skipped_unreadable ?? 0,
     malformed_lines: 0,
     partial_sessions: 0,
     unknown_record_types: Object.create(null),
@@ -1698,14 +1717,12 @@ function buildCapabilityHealth(sessions, totals) {
       row.declared_tools = Math.max(row.declared_tools, decl.tools)
       row.declaration_chars = Math.max(row.declaration_chars, decl.chars)
     }
-    for (const map of [s.mcp_server_counts, s.ptc_mcp_server_counts]) {
-      for (const [server, n] of map) {
-        const clean = sanitize(server, 'redacted', 100)
-        if (!clean || clean === '[code omitted]') continue
-        const row = ensureMcp(clean)
-        row.calls += n
-        if (n > 0) row.sessions.add(s.rawId)
-      }
+    for (const [server, n] of s.mcp_server_counts) {
+      const clean = sanitize(server, 'redacted', 100)
+      if (!clean || clean === '[code omitted]') continue
+      const row = ensureMcp(clean)
+      row.calls += n
+      if (n > 0) row.sessions.add(s.rawId)
     }
   }
   const mcpServers = [...mcpMap.values()]
@@ -1747,13 +1764,11 @@ function buildCapabilityHealth(sessions, totals) {
   const skillSessions = new Map()
   for (const s of sessions) {
     const usedInSession = new Set()
-    for (const map of [s.skill_counts, s.ptc_skill_counts]) {
-      for (const [skill, n] of map) {
-        const clean = sanitize(skill, 'redacted', 100)
-        if (!clean || clean === '[code omitted]') continue
-        count(skillCounts, clean, n)
-        usedInSession.add(clean)
-      }
+    for (const [skill, n] of s.skill_counts) {
+      const clean = sanitize(skill, 'redacted', 100)
+      if (!clean || clean === '[code omitted]') continue
+      count(skillCounts, clean, n)
+      usedInSession.add(clean)
     }
     for (const skill of usedInSession) {
       if (!skillSessions.has(skill)) skillSessions.set(skill, new Set())

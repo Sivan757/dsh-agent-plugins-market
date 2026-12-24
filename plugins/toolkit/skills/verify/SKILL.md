@@ -22,17 +22,26 @@ a window. Go there.
 
 ## Find the change
 
-Establish the full range first — a branch may be many commits:
+Establish the full scope of local and committed changes first:
 
 ```bash
-git log --oneline @{u}..              # count commits
-git diff @{u}.. --stat                # full range, not HEAD~1
+git status --short                    # check staged, unstaged, and untracked changes
 ```
 
-In a pull-request context, read the PR's diff too.
+- **If uncommitted local changes exist** (`git status --short` is non-empty): inspect both `git diff` (unstaged) and `git diff --cached` (staged), plus any new untracked files.
+- **If an upstream branch is configured** (`git rev-parse --abbrev-ref --symbolic-full-name @{u}` succeeds): inspect the full branch range:
+  ```bash
+  git log --oneline @{u}..
+  git diff @{u}.. --stat
+  ```
+- **If no upstream (`@{u}`) is configured**: compare against the base branch (e.g. `origin/main`, `main`, or `master`):
+  ```bash
+  git log --oneline main..HEAD          # or origin/main..HEAD
+  git diff main...HEAD --stat
+  ```
+- **In a pull-request context**: read the PR diff too (`gh pr diff`).
 
-State the commit count in your report. Large diff truncating? Redirect:
-`git diff @{u}.. > /tmp/d` then read it. No diff at all → say so, stop.
+State the scope (uncommitted files and/or commit count) in your report. If a large diff truncates, redirect `git diff ... > /tmp/d` then read it (clean up `/tmp/d` when done). No changes at all → say so and stop.
 
 **The diff is ground truth. The PR description is a claim about it.**
 Read both. If they disagree, that's a finding.
@@ -72,8 +81,8 @@ Check for existing knowledge before cold-starting:
   next. Stale verifier (fails on mechanics unrelated to the change) →
   ask the user whether to patch it; don't FAIL the change for
   verifier rot.
-- **Neither** — cold start from README/package.json/Makefile. Timebox
-  it; stuck → BLOCKED with exactly where you stopped.
+- **No matching verifier** — cold start from `README.md`, `package.json`, or `Makefile`. Timebox
+  it; stuck → **BLOCKED** with exactly where you stopped.
 
 ## Drive it
 

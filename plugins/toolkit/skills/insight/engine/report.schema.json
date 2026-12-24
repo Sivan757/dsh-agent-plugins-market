@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/dsh-agent-plugins/dsh-agent-plugins/blob/main/plugins/toolkit/skills/insight/engine/report.schema.json",
+  "$id": "https://github.com/Sivan757/dsh-agent-plugins-market/blob/main/plugins/toolkit/skills/insight/engine/report.schema.json",
   "title": "dsh-agent-plugins-insight report schema v1",
   "type": "object",
   "additionalProperties": true,

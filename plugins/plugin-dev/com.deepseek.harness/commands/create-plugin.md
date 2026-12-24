@@ -1,20 +1,18 @@
 ---
-description: Guided end-to-end plugin creation workflow with component design, implementation, and validation
+description: Guided end-to-end plugin creation workflow with component design, implementation, and validation for DeepSeek Harness
 argument-hint: Optional plugin description
 ---
 
-# Plugin Creation Workflow
+# Plugin Creation Workflow (DSH 0.3)
 
-Guide the user through creating a complete, high-quality DeepSeek Harness plugin from initial concept to tested implementation. Follow a systematic approach: understand requirements, design components, clarify details, implement following best practices, validate, and test.
+Guide the user through creating a complete DeepSeek Harness plugin in **8 phases**: discover requirements, plan components, clarify details, scaffold structure, implement components, validate, test, and document.
 
 ## Core Principles
 
-- **Ask clarifying questions**: Identify all ambiguities about plugin purpose, triggering, scope, and components. Ask specific, concrete questions rather than making assumptions. Wait for user answers before proceeding with implementation.
-- **Load relevant skills**: Use the `skill` tool to load plugin-dev skills when needed (plugin-structure, hook-development, agent-development, etc.)
-- **Use specialized agents**: Leverage agent-creator, plugin-validator, and skill-reviewer agents for AI-assisted development
-- **Follow best practices**: Apply patterns from plugin-dev's own implementation
-- **Progressive disclosure**: Create lean skills with references/examples
-- **Use todo_write**: Track all progress throughout all phases
+- **Clarify before building**: Ask concrete questions via `ask_user_question` when requirements are ambiguous.
+- **Load plugin-dev skills on demand**: Use the `skill` tool to load `plugin-structure`, `skill-creator`, `command-development`, `agent-development`, `hook-development`, `mcp-integration`, `plugin-settings`, and `plugin-evals`.
+- **Use specialized agents**: Dispatch `agent-creator`, `plugin-validator`, and `skill-reviewer` via `subagent_role`.
+- **Use DSH 0.3 contracts**: Agent Plugins v1 root (`plugin.json`, `skills/`, `mcp.json`) + `com.deepseek.harness/` namespace (`commands/`, `agents/`, `hooks/hooks.json`, `lsp.json`, `output-styles/`), lowercase DSH tools (`read`, `write`, `edit`, `apply_patch`, `bash`, `glob`, `grep`, `skill`), `${PLUGIN_ROOT}` and `${PLUGIN_DATA}`.
 
 **Initial request:** $ARGUMENTS
 
@@ -22,414 +20,73 @@ Guide the user through creating a complete, high-quality DeepSeek Harness plugin
 
 ## Phase 1: Discovery
 
-**Goal**: Understand what plugin needs to be built and what problem it solves
-
-**Actions**:
-
-1. Create todo list with all 7 phases
-2. If plugin purpose is clear from arguments:
-   - Summarize understanding
-   - Identify plugin type (integration, workflow, analysis, toolkit, etc.)
-3. If plugin purpose is unclear, ask user:
-   - What problem does this plugin solve?
-   - Who will use it and when?
-   - What should it do?
-   - Any similar plugins to reference?
-4. Summarize understanding and confirm with user before proceeding
-
-**Output**: Clear statement of plugin purpose and target users
-
----
+1. Track all 8 phases in a checklist.
+2. Summarize the plugin goal from `$ARGUMENTS`, or ask what problem it solves, who uses it, and what existing workflows or APIs it integrates with.
+3. Confirm the summary with the user before planning components.
 
 ## Phase 2: Component Planning
 
-**Goal**: Determine what plugin components are needed
+Load `plugin-structure` with `skill`, then map requirements to components:
 
-**MUST load plugin-structure skill** using the `skill` tool before this phase.
+- **Skills** (`skills/<name>/SKILL.md`): Domain knowledge, procedures, and scripts.
+- **Commands** (`com.deepseek.harness/commands/*.md`): User-invoked `/command` shortcuts (`arguments:`, `argument-hint`, `` !`cmd` ``).
+- **Agents** (`com.deepseek.harness/agents/*.md`): Autonomous subagent roles for `subagent_role`.
+- **Hooks** (`com.deepseek.harness/hooks/hooks.json`): Deterministic command hooks on DSH's 10 events.
+- **MCP** (`mcp.json` + `extensions["com.deepseek.harness"].mcpServers`): `stdio` or `streamable-http` servers (`on-demand` `load_tools`).
+- **LSP / Output Styles** (`com.deepseek.harness/{lsp.json,output-styles/*.md}`): Language servers or response personas.
+- **Settings**: Plugin-local `.agents/<plugin>.local.md` or `${PLUGIN_DATA}` state.
 
-**Actions**:
-
-1. Load plugin-structure skill to understand component types
-2. Analyze plugin requirements and determine needed components:
-   - **Skills**: Specialized knowledge OR user-initiated actions (deploy, configure, analyze)
-   - **Commands**: User-invoked slash entries with argument hints (deploy, configure, analyze)
-   - **Agents**: Autonomous tasks? (validation, generation, analysis)
-   - **Hooks**: Event-driven automation? (validation, notifications)
-   - **MCP**: External service integration? (databases, APIs)
-   - **Settings**: User configuration? (.local.md files)
-
-   > **Note:** Commands live in `com.deepseek.harness/commands/*.md`; user-invocable skills sit in `skills/<name>/SKILL.md`. Choose by shape — an argument-hint prompt shortcut is a command, knowledge plus a procedure is a skill.
-
-3. For each component type needed, identify:
-   - How many of each type
-   - What each one does
-   - Rough triggering/usage patterns
-4. Present component plan to user as table:
-   ```
-   | Component Type | Count | Purpose |
-   |----------------|-------|---------|
-   | Skills         | 5     | Hook patterns, MCP usage, deploy, configure, validate |
-   | Agents         | 1     | Autonomous validation |
-   | Hooks          | 0     | Not needed |
-   | MCP            | 1     | Database integration |
-   ```
-5. Get user confirmation or adjustments
-
-**Output**: Confirmed list of components to create
-
----
+Present a component table and get user confirmation.
 
 ## Phase 3: Detailed Design & Clarifying Questions
 
-**Goal**: Specify each component in detail and resolve all ambiguities
-
-**CRITICAL**: This is one of the most important phases. DO NOT SKIP.
-
-**Actions**:
-
-1. For each component in the plan, identify underspecified aspects:
-   - **Skills**: What triggers them? What knowledge do they provide? How detailed? For user-invoked skills: what arguments, what tools, interactive or automated?
-   - **Agents**: When to trigger (proactive/reactive)? What tools? Output format?
-   - **Hooks**: Which events? Prompt or command based? Validation criteria?
-   - **MCP**: What server type? Authentication? Which tools?
-   - **Settings**: What fields? Required vs optional? Defaults?
-
-2. **Present all questions to user in organized sections** (one section per component type)
-
-3. **Wait for answers before proceeding to implementation**
-
-4. If user says "whatever you think is best", provide specific recommendations and get explicit confirmation
-
-**Example questions for a skill**:
-
-- What specific user queries should trigger this skill?
-- Should it include utility scripts? What functionality?
-- How detailed should the core SKILL.md be vs references/?
-- Any real-world examples to include?
-
-**Example questions for an agent**:
-
-- Should this agent trigger proactively after certain actions, or only when explicitly requested?
-- What tools does it need (Read, Write, Bash, etc.)?
-- What should the output format be?
-- Any specific quality standards to enforce?
-
-**Output**: Detailed specification for each component
-
----
+Resolve ambiguities for each planned component (triggers, arguments, tool permissions, hook events/matchers, MCP auth/`${credential:REF}`, settings schema) and wait for user confirmation before scaffolding.
 
 ## Phase 4: Plugin Structure Creation
 
-**Goal**: Create plugin directory structure and manifest
-
-**Actions**:
-
-1. Determine plugin name (kebab-case, descriptive)
-2. Choose plugin location:
-   - Ask user: "Where should I create the plugin?"
-   - Offer options: current directory, ../new-plugin-name, custom path
-3. Create directory structure using bash:
-   ```bash
-   mkdir -p plugin-name/skills/<skill-name>   # one dir per skill, each with a SKILL.md
-   mkdir -p plugin-name/agents                # if needed
-   mkdir -p plugin-name/hooks                 # if needed
-   ```
-4. Create plugin.json manifest using Write tool:
+1. Confirm target directory and kebab-case plugin name.
+2. Create only needed directories (`skills/<name>/`, `com.deepseek.harness/{commands,agents,hooks,output-styles}/`).
+3. Write root `plugin.json`:
    ```json
    {
      "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
      "name": "plugin-name",
      "version": "0.1.0",
-     "description": "[brief description]",
-     "author": {
-       "name": "[author from user or default]"
-     },
-     "license": "MIT",
+     "description": "<brief description>",
+     "author": { "name": "<author>" },
+     "license": "Apache-2.0",
      "extensions": {
        "com.deepseek.harness": { "schemaVersion": "1.0.0" }
      }
    }
    ```
-5. Create README.md template
-6. Create .gitignore if needed (for .agents/\*.local.md, etc.)
-7. Initialize git repo if creating new directory
-
-**Output**: Plugin directory structure created and ready for components
-
----
+4. Add `README.md` and `.gitignore` (ignore `.agents/*.local.md`, `evals/results/`, `.DS_Store`).
 
 ## Phase 5: Component Implementation
 
-**Goal**: Create each component following best practices
+Load the corresponding `plugin-dev` skill before writing each component type:
 
-**LOAD RELEVANT SKILLS** before implementing each component type:
-
-- Skills: Load skill-creator skill
-- Commands: Load command-development skill
-- Agents: Load agent-development skill
-- Hooks: Load hook-development skill
-- MCP: Load mcp-integration skill
-- Settings: Load plugin-settings skill
-
-**Actions for each component**:
-
-### For Skills:
-
-1. Load skill-creator skill using the `skill` tool
-2. For each skill:
-   - Ask user for concrete usage examples (or use from Phase 3)
-   - Plan resources (scripts/, references/, examples/)
-   - Create skill directory: `skills/<skill-name>/`
-   - Write `SKILL.md` with:
-     - Third-person description with specific trigger phrases
-     - Lean body (1,500-2,000 words) in imperative form
-     - References to supporting files
-   - For user-invoked skills (slash commands): include `description` and `argument-hint` frontmatter; write instructions for the agent (not TO user)
-   - Create reference files for detailed content
-   - Create example files for working code
-   - Create utility scripts if needed
-3. Use skill-reviewer agent to validate each skill
-
-### For Commands:
-
-1. Load command-development skill using the `skill` tool
-2. For each command:
-   - Write command markdown with frontmatter
-   - Include clear description and argument-hint
-   - Specify allowed-tools (minimal necessary)
-   - Write instructions for the agent (not TO user)
-   - Provide usage examples and tips
-   - Reference relevant skills if applicable
-
-### For Agents:
-
-1. Load agent-development skill using the `skill` tool
-2. For each agent, use agent-creator agent:
-   - Provide description of what agent should do
-   - Agent-creator generates: identifier, whenToUse with examples, systemPrompt
-   - Create agent markdown file with frontmatter and system prompt
-   - Add appropriate model, color, and tools
-   - Validate with validate-agent.sh script
-
-### For Hooks:
-
-1. Load hook-development skill using the `skill` tool
-2. For each hook:
-   - Create com.deepseek.harness/hooks/hooks.json with hook configuration
-   - Prefer prompt-based hooks for complex logic
-   - Use ${PLUGIN_ROOT} for portability
-   - Create hook scripts if needed (in examples/ not scripts/)
-   - Test with validate-hook-schema.sh and test-hook.sh utilities
-
-### For MCP:
-
-1. Load mcp-integration skill using the `skill` tool
-2. Create mcp.json configuration with:
-   - Server type (stdio for local, SSE for hosted)
-   - Command and args (with ${PLUGIN_ROOT})
-   - extensionToLanguage mapping if LSP
-   - Environment variables as needed
-3. Document required env vars in README
-4. Provide setup instructions
-
-### For Settings:
-
-1. Load plugin-settings skill using the `skill` tool
-2. Create settings template in README
-3. Create example .agents/plugin-name.local.md file (as documentation)
-4. Implement settings reading in hooks/commands as needed
-5. Add to .gitignore: `.agents/*.local.md`
-
-**Progress tracking**: Update todos as each component is completed
-
-**Output**: All plugin components implemented
-
----
+- **Skills** (`skill-creator`): Write `SKILL.md` <= 260 lines (hard cap 300), third-person `description`, imperative body, details in `references/`/`scripts/`. Review with `skill-reviewer`.
+- **Commands** (`command-development`): Write `com.deepseek.harness/commands/*.md` for the agent; quote `argument-hint` starting with `[` and use `${PLUGIN_ROOT}` / `${PLUGIN_DATA}`.
+- **Agents** (`agent-development`): Generate `com.deepseek.harness/agents/*.md` via `agent-creator` (`inherit` or exact `provider`+`model`, self-contained prompt) and run `validate-agent.sh`.
+- **Hooks** (`hook-development`): Write command hooks (`type: "command"` only) in `com.deepseek.harness/hooks/hooks.json` with lowercase tool matchers (`bash`, `write|edit|apply_patch`). Validate with `validate-hook-schema.sh` and `test-hook.sh`.
+- **MCP / LSP** (`mcp-integration`): Configure `stdio` or `streamable-http` in `mcp.json` (never `sse` or `ws`), per-server policy in `plugin.json`, secrets via `${credential:REF}` in overrides/connectors, and LSP servers in `com.deepseek.harness/lsp.json`.
+- **Settings** (`plugin-settings`): Document `.agents/<plugin>.local.md` and parse safely with `awk` + `|| true`.
 
 ## Phase 6: Validation & Quality Check
 
-**Goal**: Ensure plugin meets quality standards and works correctly
-
-**Actions**:
-
-1. **Run plugin-validator agent**:
-   - Use plugin-validator agent to comprehensively validate plugin
-   - Check: manifest, structure, naming, components, security
-   - Review validation report
-
-2. **Fix critical issues**:
-   - Address any critical errors from validation
-   - Fix any warnings that indicate real problems
-
-3. **Review with skill-reviewer** (if plugin has skills):
-   - For each skill, use skill-reviewer agent
-   - Check description quality, progressive disclosure, writing style
-   - Apply recommendations
-
-4. **Test agent triggering** (if plugin has agents):
-   - For each agent, verify <example> blocks are clear
-   - Check triggering conditions are specific
-   - Run validate-agent.sh on agent files
-
-5. **Test hook configuration** (if plugin has hooks):
-   - Run validate-hook-schema.sh on com.deepseek.harness/hooks/hooks.json
-   - Test hook scripts with test-hook.sh
-   - Verify ${PLUGIN_ROOT} usage
-
-6. **Present findings**:
-   - Summary of validation results
-   - Any remaining issues
-   - Overall quality assessment
-
-7. **Ask user**: "Validation complete. Issues found: [count critical], [count warnings]. Would you like me to fix them now, or proceed to testing?"
-
-**Output**: Plugin validated and ready for testing
-
----
+1. Dispatch `plugin-validator` via `subagent_role` against the new plugin root.
+2. Run `quick_validate.py`, `validate-agent.sh`, `validate-hook-schema.sh`, `hook-linter.sh`, and `bash -n` on all scripts.
+3. Fix all critical issues and report remaining warnings to the user.
 
 ## Phase 7: Testing & Verification
 
-**Goal**: Test that plugin works correctly in DeepSeek Harness
-
-**Actions**:
-
-1. **Installation instructions**:
-   - Show user how to test locally: add the plugin directory as a local source on the market page, refresh, and install
-   - Or point the market source at the plugin directory while iterating
-
-2. **Verification checklist** for user to perform:
-   - [ ] Skills load when triggered (ask questions with trigger phrases)
-   - [ ] User-invoked skills appear in `/help` and execute correctly
-   - [ ] Agents trigger on appropriate scenarios
-   - [ ] Hooks activate on events (if applicable)
-   - [ ] MCP servers connect (if applicable)
-   - [ ] Settings files work (if applicable)
-
-3. **Testing recommendations**:
-   - For skills: Ask questions using trigger phrases from descriptions
-   - For user-invoked skills: Run `/plugin-name:skill-name` with various arguments
-   - For agents: Create scenarios matching agent examples
-   - For hooks: Use `dsh --debug` to see hook execution
-   - For MCP: Use `/mcp` to verify servers and tools
-
-4. **Ask user**: "I've prepared the plugin for testing. Would you like me to guide you through testing each component, or do you want to test it yourself?"
-
-5. **If user wants guidance**, walk through testing each component with specific test cases
-
-**Output**: Plugin tested and verified working
-
----
+1. Add the plugin directory as a local source in DSH (`agent_plugins_manage` or **Plugins -> Sources**), refresh, and install/enable it.
+2. Verify each component: trigger skills and check logs with `skill-creator/scripts/run_eval.py`, test `/command` invocations, dry-run hooks in the Hooks tab, and probe MCP/LSP servers in the MCP/LSP panels.
+3. Optionally create an `evals/` suite using `plugin-evals` (`extension_preset: none` baseline vs plugin arm).
 
 ## Phase 8: Documentation & Next Steps
 
-**Goal**: Ensure plugin is well-documented and ready for distribution
-
-**Actions**:
-
-1. **Verify README completeness**:
-   - Check README has: overview, features, installation, prerequisites, usage
-   - For MCP plugins: Document required environment variables
-   - For hook plugins: Explain hook activation
-   - For settings: Provide configuration templates
-
-2. **Add marketplace entry** (if publishing):
-   - Show user how to add to marketplace.json
-   - Help draft marketplace description
-   - Suggest category and tags
-
-3. **Create summary**:
-   - Mark all todos complete
-   - List what was created:
-     - Plugin name and purpose
-     - Components created (X skills, Y agents, etc.)
-     - Key files and their purposes
-     - Total file count and structure
-   - Next steps:
-     - Testing recommendations
-     - Publishing to marketplace (if desired)
-     - Iteration based on usage
-
-4. **Suggest improvements** (optional):
-   - Additional components that could enhance plugin
-   - Integration opportunities
-   - Testing strategies
-
-**Output**: Complete, documented plugin ready for use or publication
-
----
-
-## Important Notes
-
-### Throughout All Phases
-
-- **Use todo_write** to track progress at every phase
-- **Load skills with the `skill` tool** when working on specific component types
-- **Use specialized agents** (agent-creator, plugin-validator, skill-reviewer)
-- **Ask for user confirmation** at key decision points
-- **Follow plugin-dev's own patterns** as reference examples
-- **Apply best practices**:
-  - Third-person descriptions for skills
-  - Imperative form in skill bodies
-  - Skill instructions written for the agent (not TO user)
-  - Strong trigger phrases
-  - ${PLUGIN_ROOT} for portability
-  - Progressive disclosure
-  - Security-first (HTTPS, no hardcoded credentials)
-
-### Key Decision Points (Wait for User)
-
-1. After Phase 1: Confirm plugin purpose
-2. After Phase 2: Approve component plan
-3. After Phase 3: Proceed to implementation
-4. After Phase 6: Fix issues or proceed
-5. After Phase 7: Continue to documentation
-
-### Skills to Load by Phase
-
-- **Phase 2**: plugin-structure
-- **Phase 5**: skill-creator, agent-development, hook-development, mcp-integration, plugin-settings, command-development (as needed)
-- **Phase 6**: (agents will use skills automatically)
-
-### Quality Standards
-
-Every component must meet these standards:
-
-- ✅ Follows plugin-dev's proven patterns
-- ✅ Uses correct naming conventions
-- ✅ Has strong trigger conditions (skills/agents)
-- ✅ Includes working examples
-- ✅ Properly documented
-- ✅ Validated with utilities
-- ✅ Tested in DeepSeek Harness
-
----
-
-## Example Workflow
-
-### User Request
-
-"Create a plugin for managing database migrations"
-
-### Phase 1: Discovery
-
-- Understand: Migration management, database schema versioning
-- Confirm: User wants to create, run, rollback migrations
-
-### Phase 2: Component Planning
-
-- Skills: 4 (migration best practices, create-migration, run-migrations, rollback)
-- Agents: 1 (migration-validator)
-- MCP: 1 (database connection)
-
-### Phase 3: Clarifying Questions
-
-- Which databases? (PostgreSQL, MySQL, etc.)
-- Migration file format? (SQL, code-based?)
-- Should agent validate before applying?
-- What MCP tools needed? (query, execute, schema)
-
-### Phase 4-8: Implementation, Validation, Testing, Documentation
-
----
-
-**Begin with Phase 1: Discovery**
+1. Verify `README.md` documents features, installation, required `${credential:REF}` / env configuration, and `.local.md` settings templates.
+2. If publishing to a collection: either place the plugin under a rooted collection's `plugins/` directory or register it in `.claude-plugin/marketplace.json` / `marketplace.json`.
+3. Present a concise summary of created files, validation results, and next steps.

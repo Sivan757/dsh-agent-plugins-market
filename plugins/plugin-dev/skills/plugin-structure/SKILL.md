@@ -1,473 +1,102 @@
 ---
 name: plugin-structure
-description: This skill should be used when the user asks to "create a plugin", "scaffold a plugin", "understand plugin structure", "organize plugin components", "set up plugin.json", "use ${PLUGIN_ROOT}", "add commands/agents/skills/hooks", "configure auto-discovery", or needs guidance on plugin directory layout, manifest configuration, component organization, file naming conventions, or DeepSeek Harness plugin architecture best practices.
+description: This skill should be used when the user asks to "create a plugin", "scaffold a plugin", "understand plugin structure", "organize plugin components", "set up plugin.json", "use ${PLUGIN_ROOT}", "use ${PLUGIN_DATA}", "configure com.deepseek.harness", or needs guidance on Agent Plugins v1 layout and DeepSeek Harness plugin architecture.
 ---
 
 # Plugin Structure for DeepSeek Harness
 
-## Overview
+DeepSeek Harness (DSH 0.3) loads portable **Agent Plugins v1** suites (`plugin.json`, `skills/`, `mcp.json`) and unlocks DSH-native components through the `com.deepseek.harness` extension namespace.
 
-DeepSeek Harness plugins follow a standardized directory structure with automatic component discovery. Understanding this structure enables creating well-organized, maintainable plugins that integrate seamlessly with DeepSeek Harness.
+## Directory Layout
 
-**Key concepts:**
-- Conventional directory layout for automatic discovery
-- Manifest-driven configuration in `plugin.json`
-- Component-based organization (commands, agents, skills, hooks)
-- Portable path references using `${PLUGIN_ROOT}`
-- Explicit vs. auto-discovered component loading
-
-## Directory Structure
-
-Every DeepSeek Harness plugin follows this organizational pattern:
-
-```
-plugin-name/
-├── plugin.json               # Required: Plugin manifest
-├── mcp.json                  # Optional: MCP server definitions (portable)
-├── skills/                   # Agent skills (subdirectories)
-│   └── skill-name/
-│       └── SKILL.md         # Required for each skill
-└── com.deepseek.harness/     # Optional client namespace directory
-    ├── commands/             # Slash commands (.md files)
-    ├── agents/               # Subagent definitions (.md files)
-    ├── hooks/
-    │   └── hooks.json        # Event handler configuration
-    └── lsp.json              # LSP server declarations
+```text
+my-plugin/
+├── plugin.json                     # Required: Agent Plugins v1 manifest
+├── mcp.json                        # Optional: portable MCP definitions
+├── skills/                         # Optional: portable skills (one level deep)
+│   └── my-skill/
+│       ├── SKILL.md                # Required per skill (<= 300 lines)
+│       ├── references/             # Detailed docs loaded on demand
+│       ├── examples/               # Working examples
+│       └── scripts/                # Executable helpers
+└── com.deepseek.harness/           # Optional DSH extension namespace
+    ├── commands/*.md               # Slash commands
+    ├── agents/*.md                 # Subagent role cards
+    ├── hooks/hooks.json            # Command hooks (10 DSH events)
+    ├── lsp.json                    # LSP server declarations
+    └── output-styles/*.md          # Output style cards
 ```
 
 **Critical rules:**
+1. `plugin.json` MUST sit at the plugin root and declare a supported `$schema` (`1.0.0` or `1.1.0`).
+2. `com.deepseek.harness/` is read ONLY when `plugin.json` declares `extensions["com.deepseek.harness"].schemaVersion: "1.0.0"`. Without it, only `skills/` and `mcp.json` load.
+3. Skills live exactly one level deep at `skills/<name>/SKILL.md`.
+4. Root-level `commands/`, `agents/`, `hooks/`, or `.mcp.json` outside `com.deepseek.harness/` are ignored for `agent-plugin-v1` suites with a scan note.
+5. Use kebab-case for plugin, skill, command, and agent names.
 
-1. **Manifest location**: The `plugin.json` manifest MUST be at the plugin root
-2. **Namespace declaration**: The `com.deepseek.harness/` directory is read only when the manifest declares `extensions["com.deepseek.harness"].schemaVersion` as `"1.0.0"`; without it the portable core (`skills/`, `mcp.json`) still loads
-3. **Optional components**: Only create directories for components the plugin actually uses
-4. **Naming convention**: Use kebab-case for all directory and file names
+## Manifest (`plugin.json`)
 
-## Plugin Manifest (plugin.json)
-
-The manifest defines plugin metadata and configuration. Located at `plugin.json`:
-
-### Required Fields
+The portable v1 manifest schema is closed (`additionalProperties: false`). Inline top-level `commands`, `agents`, `hooks`, `mcpServers`, or `lspServers` keys are reported as unknown and ignored.
 
 ```json
 {
-  "name": "plugin-name"
-}
-```
-
-**Name requirements:**
-- Use kebab-case format (lowercase with hyphens)
-- Must be unique across installed plugins
-- No spaces or special characters
-- Example: `code-review-assistant`, `test-runner`, `api-docs`
-
-### Recommended Metadata
-
-```json
-{
-  "name": "plugin-name",
-  "version": "1.0.0",
-  "description": "Brief explanation of plugin purpose",
-  "author": {
-    "name": "Author Name",
-    "email": "author@example.com",
-    "url": "https://example.com"
-  },
-  "homepage": "https://docs.example.com",
-  "repository": "https://github.com/user/plugin-name",
-  "license": "MIT",
-  "keywords": ["testing", "automation", "ci-cd"]
-}
-```
-
-**Version format**: Follow semantic versioning (MAJOR.MINOR.PATCH)
-**Keywords**: Use for plugin discovery and categorization
-
-### Component Path Configuration
-
-Specify custom paths for components (supplements default directories):
-
-```json
-{
-  "name": "plugin-name",
-  "commands": "./custom-commands",
-  "agents": ["./agents", "./specialized-agents"],
-  "hooks": "./config/hooks.json",
-  "mcpServers": "./mcp.json"
-}
-```
-
-**Important**: Custom paths supplement defaults—they don't replace them. Components in both default directories and custom paths will load.
-
-**Path rules:**
-- Must be relative to plugin root
-- Must start with `./`
-- Cannot use absolute paths
-- Support arrays for multiple locations
-
-## Component Organization
-
-### Commands
-
-**Location**: `com.deepseek.harness/commands/` directory
-**Format**: Markdown files with YAML frontmatter
-**Auto-discovery**: All `.md` files in `com.deepseek.harness/commands/` load automatically
-
-**Example structure**:
-```
-commands/
-├── review.md        # /review command
-├── test.md          # /test command
-└── deploy.md        # /deploy command
-```
-
-**File format**:
-```markdown
----
-name: command-name
-description: Command description
----
-
-Command implementation instructions...
-```
-
-**Usage**: Commands integrate as native slash commands in DeepSeek Harness
-
-### Agents
-
-**Location**: `com.deepseek.harness/agents/` directory
-**Format**: Markdown files with YAML frontmatter
-**Auto-discovery**: All `.md` files in `com.deepseek.harness/agents/` load automatically
-
-**Example structure**:
-```
-agents/
-├── code-reviewer.md
-├── test-generator.md
-└── refactorer.md
-```
-
-**File format**:
-```markdown
----
-description: Agent role and expertise
-capabilities:
-  - Specific task 1
-  - Specific task 2
----
-
-Detailed agent instructions and knowledge...
-```
-
-**Usage**: Users can invoke agents manually, or DeepSeek Harness selects them automatically based on task context
-
-### Skills
-
-**Location**: `skills/` directory with subdirectories per skill
-**Format**: Each skill in its own directory with `SKILL.md` file
-**Auto-discovery**: All `SKILL.md` files in skill subdirectories load automatically
-
-**Example structure**:
-```
-skills/
-├── api-testing/
-│   ├── SKILL.md
-│   ├── scripts/
-│   │   └── test-runner.py
-│   └── references/
-│       └── api-spec.md
-└── database-migrations/
-    ├── SKILL.md
-    └── examples/
-        └── migration-template.sql
-```
-
-**SKILL.md format**:
-```markdown
----
-name: Skill Name
-description: When to use this skill
-version: 1.0.0
----
-
-Skill instructions and guidance...
-```
-
-**Supporting files**: Skills can include scripts, references, examples, or assets in subdirectories
-
-**Usage**: DeepSeek Harness autonomously activates skills based on task context matching the description
-
-### Hooks
-
-**Location**: `com.deepseek.harness/hooks/hooks.json` or inline in `plugin.json`
-**Format**: JSON configuration defining event handlers
-**Registration**: Hooks register automatically when plugin enables
-
-**Example structure**:
-```
-hooks/
-├── hooks.json           # Hook configuration
-└── scripts/
-    ├── validate.sh      # Hook script
-    └── check-style.sh   # Hook script
-```
-
-**Configuration format**:
-```json
-{
-  "PreToolUse": [{
-    "matcher": "Write|Edit",
-    "hooks": [{
-      "type": "command",
-      "command": "bash ${PLUGIN_ROOT}/hooks/scripts/validate.sh",
-      "timeout": 30
-    }]
-  }]
-}
-```
-
-**Available events**: PreToolUse, PostToolUse, Stop, SubagentStop, SessionStart, SessionEnd, UserPromptSubmit, PreCompact, Notification
-
-**Usage**: Hooks execute automatically in response to DeepSeek Harness events
-
-### MCP Servers
-
-**Location**: `mcp.json` at plugin root or inline in `plugin.json`
-**Format**: JSON configuration for MCP server definitions
-**Auto-start**: Servers start automatically when plugin enables
-
-**Example format**:
-```json
-{
-  "mcpServers": {
-    "server-name": {
-      "command": "node",
-      "args": ["${PLUGIN_ROOT}/servers/server.js"],
-      "env": {
-        "API_KEY": "${API_KEY}"
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "my-plugin",
+  "version": "0.1.0",
+  "description": "Concise summary of what the plugin does",
+  "author": { "name": "Author Name" },
+  "license": "Apache-2.0",
+  "keywords": ["workflow", "automation"],
+  "extensions": {
+    "com.deepseek.harness": {
+      "schemaVersion": "1.0.0",
+      "mcpServers": {
+        "api": {
+          "auth": { "enabled": true },
+          "enabledTools": ["search", "fetch"],
+          "startupTimeoutMs": 30000,
+          "toolCallTimeoutMs": 45000
+        }
       }
     }
   }
 }
 ```
 
-**Usage**: MCP servers integrate seamlessly with DeepSeek Harness's tool system
+- **`name`** (required): `1–64` chars, lowercase alphanumeric with `.` or `-` (no `--` or `..`).
+- **`extensions["com.deepseek.harness"]`**: Carries `schemaVersion: "1.0.0"` and optional per-server `mcpServers` policy (`auth`, `enabledTools`, `disabledTools`, `startupTimeoutMs`, `toolCallTimeoutMs`) for servers declared in `mcp.json`.
 
-## Portable Path References
+## Component Summary
 
-### ${PLUGIN_ROOT}
+| Component | Path | Purpose |
+| --- | --- | --- |
+| Skills | `skills/<name>/SKILL.md` | Auto-activating expertise and procedures |
+| MCP servers | `mcp.json` | `stdio` and `streamable-http` tool servers (`on-demand` `load_tools` by default) |
+| Commands | `com.deepseek.harness/commands/*.md` | User-invoked `/command` shortcuts (`$ARGUMENTS`, named `arguments:`, `` !`cmd` ``) |
+| Agent roles | `com.deepseek.harness/agents/*.md` | Subagent personas for `subagent_role` (`provider`+`model`, `reasoning_effort`, `extension_preset`) |
+| Hooks | `com.deepseek.harness/hooks/hooks.json` | Deterministic command hooks on 10 lifecycle events |
+| LSP | `com.deepseek.harness/lsp.json` | `lspServers` map (`command`, `args`, `extensionToLanguage`) |
+| Output styles | `com.deepseek.harness/output-styles/*.md` | Tone/formatting personas (`name`, `description`, `keep-coding-instructions`) |
 
-Use `${PLUGIN_ROOT}` environment variable for all intra-plugin path references:
+## Portable Path Variables
 
-```json
-{
-  "command": "bash ${PLUGIN_ROOT}/scripts/run.sh"
-}
-```
+Use plugin path variables instead of hardcoded paths (and validate all paths stay inside the plugin root):
 
-**Why it matters**: Plugins install in different locations depending on:
-- User installation method (marketplace, local, npm)
-- Operating system conventions
-- User preferences
+| Variable | Resolves to | Where available |
+| --- | --- | --- |
+| `${PLUGIN_ROOT}` | Installed plugin directory | `mcp.json`, `com.deepseek.harness/*`, skill/command/agent prose (`CLAUDE_PLUGIN_ROOT` in hook/MCP env) |
+| `${PLUGIN_DATA}` | Persistent plugin data dir under `$DSH_HOME/agent-plugins/data/` | `mcp.json`, `com.deepseek.harness/*`, skill/command/agent prose (`CLAUDE_PLUGIN_DATA` in hook/MCP env) |
+| `${CLAUDE_SKILL_DIR}` | Directory containing the active `SKILL.md` | Skill bodies |
+| `${CLAUDE_PROJECT_DIR}` | Calling session's workspace directory | Commands, hooks, skills (`CLAUDE_PROJECT_DIR` in hook env) |
 
-**Where to use it**:
-- Hook command paths
-- MCP server command arguments
-- Script execution references
-- Resource file paths
+## Authoring, Management & Enterprise Policy
 
-**Never use**:
-- Hardcoded absolute paths (`/Users/name/plugins/...`)
-- Relative paths from working directory (`./scripts/...` in commands)
-- Home directory shortcuts (`~/plugins/...`)
+- **Conversational tools**: `agent_plugins_manage` manages marketplace sources, installs, updates, and workspace extension presets; `agent_plugins_author` creates/edits user resources under `~/.agents/` and configures MCP overrides or LSP declarations.
+- **User-authored resources**: Personal entries live in `~/.agents/{skills,commands,agents,hooks.json,mcp.json,lsp.json}`. Standalone personal MCP servers belong in **Host Settings (`Plugins / Connectors`)**.
+- **Enterprise policy**: Organizations may enforce `strictKnownMarketplaces`, lock sources/plugins, inject `managedInstructions`, or block external hooks (`allowExternalHooks: false`, `strictPluginOnlyCustomization`). Always fail closed on invalid manifests or configs.
 
-### Path Resolution Rules
+## Additional Resources
 
-**In manifest JSON fields** (hooks, MCP servers):
-```json
-"command": "${PLUGIN_ROOT}/scripts/tool.sh"
-```
-
-**In component files** (commands, agents, skills):
-```markdown
-Reference scripts at: ${PLUGIN_ROOT}/scripts/helper.py
-```
-
-**In executed scripts**:
-```bash
-#!/bin/bash
-# ${PLUGIN_ROOT} available as environment variable
-source "${PLUGIN_ROOT}/lib/common.sh"
-```
-
-## File Naming Conventions
-
-### Component Files
-
-**Commands**: Use kebab-case `.md` files
-- `code-review.md` → `/code-review`
-- `run-tests.md` → `/run-tests`
-- `api-docs.md` → `/api-docs`
-
-**Agents**: Use kebab-case `.md` files describing role
-- `test-generator.md`
-- `code-reviewer.md`
-- `performance-analyzer.md`
-
-**Skills**: Use kebab-case directory names
-- `api-testing/`
-- `database-migrations/`
-- `error-handling/`
-
-### Supporting Files
-
-**Scripts**: Use descriptive kebab-case names with appropriate extensions
-- `validate-input.sh`
-- `generate-report.py`
-- `process-data.js`
-
-**Documentation**: Use kebab-case markdown files
-- `api-reference.md`
-- `migration-guide.md`
-- `best-practices.md`
-
-**Configuration**: Use standard names
-- `hooks.json`
-- `mcp.json`
-- `plugin.json`
-
-## Auto-Discovery Mechanism
-
-DeepSeek Harness automatically discovers and loads components:
-
-1. **Plugin manifest**: Reads `plugin.json` when plugin enables
-2. **Commands**: Scans `com.deepseek.harness/commands/` directory for `.md` files
-3. **Agents**: Scans `com.deepseek.harness/agents/` directory for `.md` files
-4. **Skills**: Scans `skills/` for subdirectories containing `SKILL.md`
-5. **Hooks**: Loads configuration from `com.deepseek.harness/hooks/hooks.json` or manifest
-6. **MCP servers**: Loads configuration from `mcp.json` or manifest
-
-**Discovery timing**:
-- Plugin installation: Components register with DeepSeek Harness
-- Plugin enable: Components become available for use
-- No restart required: Changes take effect on next DeepSeek Harness session
-
-**Override behavior**: Custom paths in `plugin.json` supplement (not replace) default directories
-
-## Best Practices
-
-### Organization
-
-1. **Logical grouping**: Group related components together
-   - Put test-related commands, agents, and skills together
-   - Create subdirectories in `scripts/` for different purposes
-
-2. **Minimal manifest**: Keep `plugin.json` lean
-   - Only specify custom paths when necessary
-   - Rely on auto-discovery for standard layouts
-   - Use inline configuration only for simple cases
-
-3. **Documentation**: Include README files
-   - Plugin root: Overall purpose and usage
-   - Component directories: Specific guidance
-   - Script directories: Usage and requirements
-
-### Naming
-
-1. **Consistency**: Use consistent naming across components
-   - If command is `test-runner`, name related agent `test-runner-agent`
-   - Match skill directory names to their purpose
-
-2. **Clarity**: Use descriptive names that indicate purpose
-   - Good: `api-integration-testing/`, `code-quality-checker.md`
-   - Avoid: `utils/`, `misc.md`, `temp.sh`
-
-3. **Length**: Balance brevity with clarity
-   - Commands: 2-3 words (`review-pr`, `run-ci`)
-   - Agents: Describe role clearly (`code-reviewer`, `test-generator`)
-   - Skills: Topic-focused (`error-handling`, `api-design`)
-
-### Portability
-
-1. **Always use ${PLUGIN_ROOT}**: Never hardcode paths
-2. **Test on multiple systems**: Verify on macOS, Linux, Windows
-3. **Document dependencies**: List required tools and versions
-4. **Avoid system-specific features**: Use portable bash/Python constructs
-
-### Maintenance
-
-1. **Version consistently**: Update version in plugin.json for releases
-2. **Deprecate gracefully**: Mark old components clearly before removal
-3. **Document breaking changes**: Note changes affecting existing users
-4. **Test thoroughly**: Verify all components work after changes
-
-## Common Patterns
-
-### Minimal Plugin
-
-Single command with no dependencies:
-```
-my-plugin/
-├── plugin.json
-└── commands/
-    └── hello.md       # Single command
-```
-
-### Full-Featured Plugin
-
-Complete plugin with all component types:
-```
-my-plugin/
-├── plugin.json
-├── com.deepseek.harness/
-│   ├── commands/          # User-facing commands
-│   ├── agents/            # Specialized subagents
-│   └── hooks/
-│       ├── hooks.json
-│       └── scripts/
-├── skills/            # Auto-activating skills
-├── mcp.json          # External integrations
-└── scripts/           # Shared utilities
-```
-
-### Skill-Focused Plugin
-
-Plugin providing only skills:
-```
-my-plugin/
-├── plugin.json
-└── skills/
-    ├── skill-one/
-    │   └── SKILL.md
-    └── skill-two/
-        └── SKILL.md
-```
-
-## Troubleshooting
-
-**Component not loading**:
-- Verify file is in correct directory with correct extension
-- Check YAML frontmatter syntax (commands, agents, skills)
-- Ensure skill has `SKILL.md` (not `README.md` or other name)
-- For namespace components, confirm the manifest declares `extensions["com.deepseek.harness"].schemaVersion`
-- Confirm plugin is enabled in DeepSeek Harness settings
-
-**Path resolution errors**:
-- Replace all hardcoded paths with `${PLUGIN_ROOT}`
-- Check that referenced files exist at specified paths
-- Test with `echo $PLUGIN_ROOT` in hook scripts
-
-**Auto-discovery not working**:
-- Confirm skills sit at `skills/<name>/SKILL.md` (one level deep)
-- Confirm namespace components sit under `com.deepseek.harness/`
-- Check file naming follows conventions (kebab-case, correct extensions)
-- Restart DeepSeek Harness to reload plugin configuration
-
-**Conflicts between plugins**:
-- Use unique, descriptive component names
-- Namespace commands with plugin name if needed
-- Document potential conflicts in plugin README
-- Consider command prefixes for related functionality
-
----
-
-For detailed examples and advanced patterns, see files in `references/` and `examples/` directories.
+- `references/manifest-reference.md` — Complete `plugin.json` and `com.deepseek.harness` schema details.
+- `references/component-patterns.md` — Component design patterns and DSH integration rules.
+- `examples/minimal-plugin.md`, `examples/standard-plugin.md`, `examples/advanced-plugin.md` — Complete plugin layouts.

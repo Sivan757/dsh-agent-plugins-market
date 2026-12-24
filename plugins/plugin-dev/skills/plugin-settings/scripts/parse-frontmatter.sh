@@ -1,10 +1,9 @@
 #!/bin/bash
 # Frontmatter Parser Utility
-# Extracts YAML frontmatter from .local.md files
+# Extracts opening YAML frontmatter from .local.md files
 
 set -euo pipefail
 
-# Usage
 show_usage() {
   echo "Usage: $0 <settings-file.md> [field-name]"
   echo ""
@@ -27,33 +26,31 @@ fi
 FILE="$1"
 FIELD="${2:-}"
 
-# Validate file
 if [ ! -f "$FILE" ]; then
   echo "Error: File not found: $FILE" >&2
   exit 1
 fi
 
-# Extract frontmatter
-FRONTMATTER=$(sed -n '/^---$/,/^---$/{ /^---$/d; p; }' "$FILE")
+# Extract ONLY the opening YAML frontmatter block (stop at second ---)
+FRONTMATTER=$(tr -d '\r' < "$FILE" | awk 'NR==1 && $0=="---" {in_fm=1; next} in_fm && $0~/^---[[:space:]]*$/ {found=1; exit} in_fm {print} END {if (!found) exit 2}' || true)
 
 if [ -z "$FRONTMATTER" ]; then
-  echo "Error: No frontmatter found in $FILE" >&2
+  echo "Error: No valid frontmatter found in $FILE" >&2
   exit 1
 fi
 
-# If no field specified, output all frontmatter
 if [ -z "$FIELD" ]; then
-  echo "$FRONTMATTER"
+  printf '%s\n' "$FRONTMATTER"
   exit 0
 fi
 
-# Extract specific field
-VALUE=$(echo "$FRONTMATTER" | grep "^${FIELD}:" | sed "s/${FIELD}: *//" | sed 's/^"\(.*\)"$/\1/' | sed "s/^'\\(.*\\)'$/\\1/")
+# Extract specific field safely under set -euo pipefail
+VALUE=$(printf '%s\n' "$FRONTMATTER" | grep "^${FIELD}:" | head -1 | sed "s/^${FIELD}:[[:space:]]*//" | sed 's/^"\(.*\)"$/\1/; s/^'\''\(.*\)'\''$/\1/' || true)
 
 if [ -z "$VALUE" ]; then
   echo "Error: Field '$FIELD' not found in frontmatter" >&2
   exit 1
 fi
 
-echo "$VALUE"
+printf '%s\n' "$VALUE"
 exit 0

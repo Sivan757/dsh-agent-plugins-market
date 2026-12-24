@@ -109,9 +109,9 @@ Output from the grader agent. Located at `<run-dir>/grading.json`.
   },
   "execution_metrics": {
     "tool_calls": {
-      "Read": 5,
-      "Write": 2,
-      "Bash": 8
+      "read": 5,
+      "write": 2,
+      "bash": 8
     },
     "total_tool_calls": 15,
     "total_steps": 6,
@@ -167,12 +167,12 @@ Output from the executor agent. Located at `<run-dir>/outputs/metrics.json`.
 ```json
 {
   "tool_calls": {
-    "Read": 5,
-    "Write": 2,
-    "Bash": 8,
-    "Edit": 1,
-    "Glob": 2,
-    "Grep": 0
+    "read": 5,
+    "write": 2,
+    "bash": 8,
+    "edit": 1,
+    "glob": 2,
+    "grep": 0
   },
   "total_tool_calls": 18,
   "total_steps": 6,
@@ -196,13 +196,14 @@ Output from the executor agent. Located at `<run-dir>/outputs/metrics.json`.
 
 ## timing.json
 
-Wall clock timing for a run. Located at `<run-dir>/timing.json`.
+Wall clock timing and token usage for a run. Located at `<run-dir>/timing.json`.
 
-**How to capture:** When a subagent task completes, the task notification includes `total_tokens` and `duration_ms`. Save these immediately — they are not persisted anywhere else and cannot be recovered after the fact.
+**How to capture:** DSH persists wall timestamps and per-request token usage in the subagent's session log (`$DSH_HOME/sessions/<workspace>/<session>/session.v*.jsonl[.zstd]`). After a run completes, extract `seconds`, `total_tokens`, `output_tokens`, and `tool_calls` with `python -m scripts.run_eval check <session-id> --skill <name>`.
 
 ```json
 {
   "total_tokens": 84852,
+  "output_tokens": 2410,
   "duration_ms": 23332,
   "total_duration_seconds": 23.3,
   "executor_start": "2026-01-15T10:30:00Z",

@@ -63,33 +63,32 @@ Load project-specific context at session start:
 **Example script (load-context.sh):**
 ```bash
 #!/bin/bash
-cd "$DSH_PROJECT_DIR" || exit 1
+PROJECT_DIR="${CLAUDE_PROJECT_DIR:-$(pwd)}"
+cd "$PROJECT_DIR" || exit 1
 
-# Detect project type
+echo "Project context ($PROJECT_DIR):"
 if [ -f "package.json" ]; then
-  echo "📦 Node.js project detected"
-  echo "export PROJECT_TYPE=nodejs" >> "$DSH_ENV_FILE"
+  echo "- Node.js project detected"
 elif [ -f "Cargo.toml" ]; then
-  echo "🦀 Rust project detected"
-  echo "export PROJECT_TYPE=rust" >> "$DSH_ENV_FILE"
+  echo "- Rust project detected"
 fi
 ```
 
-**Use for:** Automatically detecting and configuring project-specific settings.
+**Use for:** Injecting project context into the session via `SessionStart` stdout (`CLAUDE_ENV_FILE` is not supported in DSH).
 
-## Pattern 4: Notification Logging
+## Pattern 4: Tool Failure Diagnostics (`PostToolUseFailure`)
 
-Log all notifications for audit or analysis:
+Inspect failed tool executions and feed corrective context back to the agent:
 
 ```json
 {
-  "Notification": [
+  "PostToolUseFailure": [
     {
-      "matcher": "*",
+      "matcher": "bash",
       "hooks": [
         {
           "type": "command",
-          "command": "bash ${PLUGIN_ROOT}/scripts/log-notification.sh"
+          "command": "bash ${PLUGIN_ROOT}/scripts/diagnose-failure.sh"
         }
       ]
     }
@@ -97,7 +96,7 @@ Log all notifications for audit or analysis:
 }
 ```
 
-**Use for:** Tracking user notifications or integration with external logging systems.
+**Use for:** Surfacing actionable hints when `bash` or file tools fail (`isError`). (Note: `Notification` hooks are unsupported in DSH.)
 
 ## Pattern 5: MCP Tool Monitoring
 
@@ -241,7 +240,7 @@ Create hooks that only run when explicitly enabled via flag files:
 ```bash
 #!/bin/bash
 # Hook only active when flag file exists
-FLAG_FILE="$DSH_PROJECT_DIR/.enable-security-scan"
+FLAG_FILE="${CLAUDE_PROJECT_DIR:-.}/.enable-security-scan"
 
 if [ ! -f "$FLAG_FILE" ]; then
   # Quick exit when disabled
@@ -279,7 +278,7 @@ Use JSON configuration to control hook behavior:
 
 ```bash
 #!/bin/bash
-CONFIG_FILE="$DSH_PROJECT_DIR/.agents/my-plugin.local.json"
+CONFIG_FILE="${CLAUDE_PROJECT_DIR:-.}/.agents/my-plugin.local.json"
 
 # Read configuration
 if [ -f "$CONFIG_FILE" ]; then
@@ -301,8 +300,8 @@ input=$(cat)
 file_size=$(echo "$input" | jq -r '.tool_input.content | length')
 
 if [ "$file_size" -gt "$max_file_size" ]; then
-  echo '{"decision": "deny", "reason": "File exceeds configured size limit"}' >&2
-  exit 2
+  jq -n '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: "File exceeds configured size limit"}}'
+  exit 0
 fi
 ```
 

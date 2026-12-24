@@ -1,55 +1,33 @@
 #!/bin/bash
-# Example SessionStart hook for loading project context
-# This script detects project type and sets environment variables
+# Example SessionStart hook for loading project context into the session
+# Plain stdout on SessionStart is injected into session context by DSH.
 
 set -euo pipefail
 
-# Navigate to project directory
-cd "$DSH_PROJECT_DIR" || exit 1
+PROJECT_DIR="${CLAUDE_PROJECT_DIR:-$(pwd)}"
+cd "$PROJECT_DIR" || exit 1
 
-echo "Loading project context..."
+echo "Project context ($PROJECT_DIR):"
 
-# Detect project type and set environment
 if [ -f "package.json" ]; then
-  echo "📦 Node.js project detected"
-  echo "export PROJECT_TYPE=nodejs" >> "$DSH_ENV_FILE"
-
-  # Check if TypeScript
-  if [ -f "tsconfig.json" ]; then
-    echo "export USES_TYPESCRIPT=true" >> "$DSH_ENV_FILE"
-  fi
-
+  echo "- Stack: Node.js"
+  [ -f "tsconfig.json" ] && echo "- Language: TypeScript"
 elif [ -f "Cargo.toml" ]; then
-  echo "🦀 Rust project detected"
-  echo "export PROJECT_TYPE=rust" >> "$DSH_ENV_FILE"
-
+  echo "- Stack: Rust"
 elif [ -f "go.mod" ]; then
-  echo "🐹 Go project detected"
-  echo "export PROJECT_TYPE=go" >> "$DSH_ENV_FILE"
-
+  echo "- Stack: Go"
 elif [ -f "pyproject.toml" ] || [ -f "setup.py" ]; then
-  echo "🐍 Python project detected"
-  echo "export PROJECT_TYPE=python" >> "$DSH_ENV_FILE"
-
+  echo "- Stack: Python"
 elif [ -f "pom.xml" ]; then
-  echo "☕ Java (Maven) project detected"
-  echo "export PROJECT_TYPE=java" >> "$DSH_ENV_FILE"
-  echo "export BUILD_SYSTEM=maven" >> "$DSH_ENV_FILE"
-
+  echo "- Stack: Java (Maven)"
 elif [ -f "build.gradle" ] || [ -f "build.gradle.kts" ]; then
-  echo "☕ Java/Kotlin (Gradle) project detected"
-  echo "export PROJECT_TYPE=java" >> "$DSH_ENV_FILE"
-  echo "export BUILD_SYSTEM=gradle" >> "$DSH_ENV_FILE"
-
+  echo "- Stack: Java/Kotlin (Gradle)"
 else
-  echo "❓ Unknown project type"
-  echo "export PROJECT_TYPE=unknown" >> "$DSH_ENV_FILE"
+  echo "- Stack: Unknown"
 fi
 
-# Check for CI configuration
-if [ -f ".github/workflows" ] || [ -f ".gitlab-ci.yml" ] || [ -f ".circleci/config.yml" ]; then
-  echo "export HAS_CI=true" >> "$DSH_ENV_FILE"
+if [ -d ".github/workflows" ] || [ -f ".gitlab-ci.yml" ] || [ -f ".circleci/config.yml" ]; then
+  echo "- CI: configured"
 fi
 
-echo "Project context loaded successfully"
 exit 0

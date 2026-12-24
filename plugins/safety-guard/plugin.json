@@ -1,0 +1,14 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "safety-guard",
+  "version": "0.1.0",
+  "description": "First-party DeepSeek Harness hooks showcase that blocks catastrophic shell commands and hardcoded secrets before tool execution, paired with a security hygiene skill.",
+  "author": { "name": "dsh-agent-plugins contributors" },
+  "license": "MIT",
+  "keywords": ["dsh", "hooks", "safety", "security", "guard", "secrets", "pretooluse"],
+  "extensions": {
+    "com.deepseek.harness": {
+      "schemaVersion": "1.0.0"
+    }
+  }
+}

@@ -1,23 +1,26 @@
 #!/bin/bash
 # Hook Schema Validator
-# Validates hooks.json structure and checks for common issues
+# Validates DSH hooks.json structure ({ "hooks": {...} } or bare event map)
 
 set -euo pipefail
 
-# Usage
 if [ $# -eq 0 ]; then
   echo "Usage: $0 <path/to/hooks.json>"
   echo ""
   echo "Validates hook configuration file for:"
   echo "  - Valid JSON syntax"
-  echo "  - Required fields"
-  echo "  - Hook type validity"
-  echo "  - Matcher patterns"
-  echo "  - Timeout ranges"
+  echo "  - Wrapper ({ \"hooks\": {...} }) or bare event map"
+  echo "  - All 10 DSH lifecycle events"
+  echo "  - Tool-event matchers, command hooks, and timeouts"
   exit 1
 fi
 
 HOOKS_FILE="$1"
+
+if ! command -v jq >/dev/null 2>&1; then
+  echo "❌ Error: jq is required"
+  exit 1
+fi
 
 if [ ! -f "$HOOKS_FILE" ]; then
   echo "❌ Error: File not found: $HOOKS_FILE"
@@ -27,118 +30,147 @@ fi
 echo "🔍 Validating hooks configuration: $HOOKS_FILE"
 echo ""
 
-# Check 1: Valid JSON
 echo "Checking JSON syntax..."
 if ! jq empty "$HOOKS_FILE" 2>/dev/null; then
   echo "❌ Invalid JSON syntax"
   exit 1
 fi
+if [ "$(jq -r 'type' "$HOOKS_FILE")" != "object" ]; then
+  echo "❌ Root JSON value must be an object"
+  exit 1
+fi
 echo "✅ Valid JSON"
 
-# Check 2: Root structure
-echo ""
-echo "Checking root structure..."
-VALID_EVENTS=("PreToolUse" "PostToolUse" "PostToolUseFailure" "UserPromptSubmit" "Stop" "SubagentStop" "SessionStart" "SessionEnd" "PreCompact" "Notification")
+# Support both { "hooks": {...} } wrapper and bare event map
+if jq -e 'has("hooks")' "$HOOKS_FILE" >/dev/null; then
+  if [ "$(jq -r '.hooks | type' "$HOOKS_FILE")" != "object" ]; then
+    echo "❌ 'hooks' property must be an object"
+    exit 1
+  fi
+  EVENT_MAP=$(jq -c '.hooks' "$HOOKS_FILE")
+  echo "✅ Detected { \"hooks\": {...} } wrapper"
+else
+  EVENT_MAP=$(jq -c 'del(.disableAllHooks)' "$HOOKS_FILE")
+  echo "✅ Detected bare event map"
+fi
 
-for event in $(jq -r 'keys[]' "$HOOKS_FILE"); do
-  found=false
-  for valid_event in "${VALID_EVENTS[@]}"; do
-    if [ "$event" = "$valid_event" ]; then
-      found=true
-      break
+echo ""
+echo "Checking events and hook groups..."
+
+VALID_EVENTS=(
+  "PreToolUse"
+  "PostToolUse"
+  "PostToolUseFailure"
+  "SessionStart"
+  "SessionEnd"
+  "UserPromptSubmit"
+  "Stop"
+  "SubagentStart"
+  "SubagentStop"
+  "PreCompact"
+)
+
+TOOL_EVENTS=("PreToolUse" "PostToolUse" "PostToolUseFailure")
+
+is_in_list() {
+  local target="$1"
+  shift
+  for item in "$@"; do
+    if [ "$item" = "$target" ]; then
+      return 0
     fi
   done
-
-  if [ "$found" = false ]; then
-    echo "⚠️  Unknown event type: $event"
-  fi
-done
-echo "✅ Root structure valid"
-
-# Check 3: Validate each hook
-echo ""
-echo "Validating individual hooks..."
+  return 1
+}
 
 error_count=0
 warning_count=0
 
-for event in $(jq -r 'keys[]' "$HOOKS_FILE"); do
-  hook_count=$(jq -r ".\"$event\" | length" "$HOOKS_FILE")
+while IFS= read -r event; do
+  [ -z "$event" ] && continue
+
+  if ! is_in_list "$event" "${VALID_EVENTS[@]}"; then
+    echo "❌ Unsupported DSH hook event: $event (supported: ${VALID_EVENTS[*]})"
+    error_count=$((error_count + 1))
+    continue
+  fi
+
+  group_type=$(printf '%s' "$EVENT_MAP" | jq -r --arg e "$event" '.[$e] | type')
+  if [ "$group_type" != "array" ]; then
+    echo "❌ $event: Hook groups must be an array"
+    error_count=$((error_count + 1))
+    continue
+  fi
+
+  hook_count=$(printf '%s' "$EVENT_MAP" | jq -r --arg e "$event" '.[$e] | length')
 
   for ((i=0; i<hook_count; i++)); do
-    # Check matcher exists
-    matcher=$(jq -r ".\"$event\"[$i].matcher // empty" "$HOOKS_FILE")
-    if [ -z "$matcher" ]; then
-      echo "❌ $event[$i]: Missing 'matcher' field"
-      ((error_count++))
+    matcher_present=$(printf '%s' "$EVENT_MAP" | jq -r --arg e "$event" --argjson i "$i" '.[$e][$i] | has("matcher")')
+    matcher=$(printf '%s' "$EVENT_MAP" | jq -r --arg e "$event" --argjson i "$i" '.[$e][$i].matcher // empty')
+
+    if is_in_list "$event" "${TOOL_EVENTS[@]}"; then
+      if [ "$matcher_present" != "true" ] || [ -z "$matcher" ]; then
+        echo "❌ $event[$i]: Missing 'matcher' field (required on tool events)"
+        error_count=$((error_count + 1))
+      fi
+    elif [ "$event" = "Stop" ] || [ "$event" = "UserPromptSubmit" ]; then
+      if [ -n "$matcher" ]; then
+        echo "⚠️  $event[$i]: 'matcher' is ignored on $event"
+        warning_count=$((warning_count + 1))
+      fi
+    fi
+
+    hooks_type=$(printf '%s' "$EVENT_MAP" | jq -r --arg e "$event" --argjson i "$i" '.[$e][$i].hooks | type')
+    if [ "$hooks_type" != "array" ]; then
+      echo "❌ $event[$i]: Missing or non-array 'hooks' field"
+      error_count=$((error_count + 1))
       continue
     fi
 
-    # Check hooks array exists
-    hooks=$(jq -r ".\"$event\"[$i].hooks // empty" "$HOOKS_FILE")
-    if [ -z "$hooks" ] || [ "$hooks" = "null" ]; then
-      echo "❌ $event[$i]: Missing 'hooks' array"
-      ((error_count++))
-      continue
-    fi
-
-    # Validate each hook in the array
-    hook_array_count=$(jq -r ".\"$event\"[$i].hooks | length" "$HOOKS_FILE")
+    hook_array_count=$(printf '%s' "$EVENT_MAP" | jq -r --arg e "$event" --argjson i "$i" '.[$e][$i].hooks | length')
 
     for ((j=0; j<hook_array_count; j++)); do
-      hook_type=$(jq -r ".\"$event\"[$i].hooks[$j].type // empty" "$HOOKS_FILE")
-
-      if [ -z "$hook_type" ]; then
-        echo "❌ $event[$i].hooks[$j]: Missing 'type' field"
-        ((error_count++))
-        continue
-      fi
-
+      hook_type=$(printf '%s' "$EVENT_MAP" | jq -r --arg e "$event" --argjson i "$i" --argjson j "$j" '.[$e][$i].hooks[$j].type // "command"')
       if [ "$hook_type" != "command" ]; then
-        echo "❌ $event[$i].hooks[$j]: Invalid type '$hook_type' (must be 'command')"
-        ((error_count++))
+        echo "❌ $event[$i].hooks[$j]: Unsupported type '$hook_type' (DSH supports 'command' hooks only)"
+        error_count=$((error_count + 1))
         continue
       fi
 
-      # Check type-specific fields
-      if [ "$hook_type" = "command" ]; then
-        command=$(jq -r ".\"$event\"[$i].hooks[$j].command // empty" "$HOOKS_FILE")
-        if [ -z "$command" ]; then
-          echo "❌ $event[$i].hooks[$j]: Command hooks must have 'command' field"
-          ((error_count++))
-        else
-          # Check for hardcoded paths
-          if [[ "$command" == /* ]] && [[ "$command" != *'${PLUGIN_ROOT}'* ]]; then
-            echo "⚠️  $event[$i].hooks[$j]: Hardcoded absolute path detected. Consider using \${PLUGIN_ROOT}"
-            ((warning_count++))
-          fi
+      command=$(printf '%s' "$EVENT_MAP" | jq -r --arg e "$event" --argjson i "$i" --argjson j "$j" '.[$e][$i].hooks[$j].command // empty')
+      if [ -z "$command" ]; then
+        echo "❌ $event[$i].hooks[$j]: Command hook missing non-empty 'command' field"
+        error_count=$((error_count + 1))
+      else
+        if [[ "$command" == /* ]] && [[ "$command" != *'${PLUGIN_ROOT}'* ]] && [[ "$command" != *'${CLAUDE_PLUGIN_ROOT}'* ]]; then
+          echo "⚠️  $event[$i].hooks[$j]: Hardcoded absolute path detected. Consider using \${PLUGIN_ROOT}"
+          warning_count=$((warning_count + 1))
         fi
       fi
 
-      # Check timeout
-      timeout=$(jq -r ".\"$event\"[$i].hooks[$j].timeout // empty" "$HOOKS_FILE")
-      if [ -n "$timeout" ] && [ "$timeout" != "null" ]; then
-        if ! [[ "$timeout" =~ ^[0-9]+$ ]]; then
-          echo "❌ $event[$i].hooks[$j]: Timeout must be a number"
-          ((error_count++))
-        elif [ "$timeout" -gt 600 ]; then
-          echo "⚠️  $event[$i].hooks[$j]: Timeout $timeout seconds is very high (max 600s)"
-          ((warning_count++))
-        elif [ "$timeout" -lt 5 ]; then
-          echo "⚠️  $event[$i].hooks[$j]: Timeout $timeout seconds is very low"
-          ((warning_count++))
+      timeout=$(printf '%s' "$EVENT_MAP" | jq -r --arg e "$event" --argjson i "$i" --argjson j "$j" '.[$e][$i].hooks[$j].timeout // empty')
+      if [ -n "$timeout" ]; then
+        if ! [[ "$timeout" =~ ^[0-9]+([.][0-9]+)?$ ]] || [ "$(awk -v t="$timeout" 'BEGIN{print (t<=0)?1:0}')" -eq 1 ]; then
+          echo "❌ $event[$i].hooks[$j]: Timeout must be a positive number"
+          error_count=$((error_count + 1))
+        elif [ "$(awk -v t="$timeout" 'BEGIN{print (t>600)?1:0}')" -eq 1 ]; then
+          echo "⚠️  $event[$i].hooks[$j]: Timeout ${timeout}s is very high (recommended <= 600s)"
+          warning_count=$((warning_count + 1))
+        elif [ "$(awk -v t="$timeout" 'BEGIN{print (t<1.5)?1:0}')" -eq 1 ]; then
+          echo "⚠️  $event[$i].hooks[$j]: Timeout ${timeout}s is very low"
+          warning_count=$((warning_count + 1))
         fi
       fi
     done
   done
-done
+done < <(printf '%s' "$EVENT_MAP" | jq -r 'keys[]')
 
 echo ""
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-if [ $error_count -eq 0 ] && [ $warning_count -eq 0 ]; then
+if [ "$error_count" -eq 0 ] && [ "$warning_count" -eq 0 ]; then
   echo "✅ All checks passed!"
   exit 0
-elif [ $error_count -eq 0 ]; then
+elif [ "$error_count" -eq 0 ]; then
   echo "⚠️  Validation passed with $warning_count warning(s)"
   exit 0
 else
