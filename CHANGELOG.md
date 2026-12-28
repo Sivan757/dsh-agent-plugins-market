@@ -9,6 +9,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 <!-- The 0.5.0 section will be created by the first release-please PR, -->
 <!-- covering all commits after the v0.4.5 bootstrap-sha. -->
 
+## [0.18.0](https://github.com/Sivan757/dsh-agent-plugins-market/compare/dsh-agent-plugins-market-v0.17.0...dsh-agent-plugins-market-v0.18.0) (2026-12-28)
+
+
+### Features
+
+* **host:** align baseline to 0.4.0-rc.1 with cross-version 0.3.x support ([fa3b661](https://github.com/Sivan757/dsh-agent-plugins-market/commit/fa3b66129b04ff6384385b64668d61ddf7a79ba3))
+* **mcp,ui:** restore ~/.agents/mcp.json compatibility mounting with automatic Host Connectors yield ([2212099](https://github.com/Sivan757/dsh-agent-plugins-market/commit/22120999611d143f15dc34f94f09ca94e397b5a8))
+* **online-market:** rebuild Online Market 4.0 with 3-tier discovery, machine translation, ZIP builder and Team Governance 2.0 ([7079c9a](https://github.com/Sivan757/dsh-agent-plugins-market/commit/7079c9a23aaab11e21806879f31fd1982f9fed1c))
+* **plugin,policy:** decouple host-managed components, upgrade policy v2, and align host 0.3.0-rc.2 ([db0fc49](https://github.com/Sivan757/dsh-agent-plugins-market/commit/db0fc49b5f70c397539d0bfef2d0a4280569b88d))
+* **plugins:** upgrade first-party plugin suite and add validation gate ([b9ecffa](https://github.com/Sivan757/dsh-agent-plugins-market/commit/b9ecffadcaed07ed1d7c3516fb92dec091806c7d))
+* **runtime,bundle:** split conversational tools with host approval, harden MCP/LSP lifecycle, and drop legacy feedback/iframe routes ([5fb71c1](https://github.com/Sivan757/dsh-agent-plugins-market/commit/5fb71c109e7c991eac5a6ddc78069b8c4bdffb24))
+* **ui,e2e:** unify Agent Plugins brand, add chat creation flows, polish modals, and fix policy E2E screenshot path ([54b2066](https://github.com/Sivan757/dsh-agent-plugins-market/commit/54b20666fd183f5088d505932d1396cfeeb1a493))
+
+
+### Bug Fixes
+
+* **extensions:** initialize a session parked without a recovery ([1851ad8](https://github.com/Sivan757/dsh-agent-plugins-market/commit/1851ad8e3d5116d43b1c810c7e20a31858e2269a))
+* **mcp,ui:** align MCP templates, on-demand filtering, OAuth, probe, and health isolation with host 0.3 ([9e4abf4](https://github.com/Sivan757/dsh-agent-plugins-market/commit/9e4abf43ebf8cb5c956843b30d52d65ee6d7f12a))
+
 ## [0.17.0](https://github.com/Sivan757/dsh-agent-plugins-market/compare/dsh-agent-plugins-market-v0.16.1...dsh-agent-plugins-market-v0.17.0) (2026-12-14)
 
 
