@@ -17,6 +17,7 @@ import type { McpBackend, McpMountDiagnostic } from '../../../market-contracts/s
 import { probeHostMcpClient } from './mcp/mcp-backend.js'
 import { proxyMismatchFor } from './mcp/proxy-hint.js'
 import { declaredMcpPolicy, namespaceMcpPolicy, resolveMcpPolicy, type ResolvedMcpPolicy } from './mcp/mcp-config.js'
+import { loadUserMcpSuite, USER_MCP_SOURCE, USER_MCP_SUITE } from './mcp/mcp-direct-config.js'
 import {
   applyOverride,
   loadSuiteOverrides,
@@ -63,25 +64,41 @@ export class McpService {
   /** Build the flat MCP service inventory for the status surface. */
   async status(installedOnly = false): Promise<McpStatusPayload> {
     const snapshot = installedOnly ? await this.context.snapshots.readInstalledCatalog() : await this.context.snapshots.readUserCatalog()
-    const suites = snapshot.suites
+    const userMcp = typeof this.context.agentsRoot === 'string' && this.context.agentsRoot !== '' ? await loadUserMcpSuite(this.context.agentsRoot) : undefined
+    const suites = userMcp !== undefined && Object.keys(userMcp.mcp.servers).length > 0 ? [...snapshot.suites, userMcp] : snapshot.suites
     const localization: Localization = { locale: this.ports.localePreference(), localizeFields: this.localizeFields }
     const demanded = this.ports.mcpDemandedMounts?.() ?? []
     const connections = this.ports.mcpConnections?.() ?? []
     const hostServers = this.ports.mcpHostServers?.() ?? []
     const payload = buildMcpStatus(suites, this.diagnostics, this.ports.mcpToolSnapshot(), await this.allOverrides(suites), localization, demanded, connections, hostServers)
+    const userSuiteId = qualifiedSuiteId(USER_MCP_SOURCE, USER_MCP_SUITE)
+    for (const entry of payload.entries) {
+      if (entry.suiteId === userSuiteId) {
+        entry.kind = 'direct'
+        entry.managed = true
+      }
+    }
     const backend = await this.backend()
     payload.backend = backend
     const oauthAvailable = this.reauthorizeAvailable()
     for (const entry of payload.entries) {
       const auth = entry.config?.auth as { enabled?: boolean } | undefined
       if (entry.canReauthorize === undefined) {
+        const oauthConfigured = auth?.enabled === true
+        const oauthChallenged =
+          entry.authorizationPending === true ||
+          entry.authorizationUrl !== undefined ||
+          entry.connection?.reason === 'authorization-pending' ||
+          (entry.state === 'needs-credentials' && entry.code !== 'missing-credential') ||
+          hasAuthChallengeReason(entry.reason ?? entry.connection?.error, entry.causes)
         entry.canReauthorize =
           oauthAvailable &&
-          (entry.kind === 'plugin' || entry.hostManaged === true) &&
+          (entry.kind === 'plugin' || entry.managed === true || entry.hostManaged === true) &&
           entry.transport === 'streamable-http' &&
           auth?.enabled !== false &&
           !declaresAuthHeader(entry.config) &&
-          !['disabled', 'foreign', 'orphaned'].includes(entry.state)
+          !['disabled', 'foreign', 'orphaned'].includes(entry.state) &&
+          (oauthConfigured || oauthChallenged)
       }
       const mismatch = proxyMismatchFor(entry.endpoint, { code: entry.code, reason: entry.reason, causes: entry.causes }, process.env)
       if (mismatch !== undefined) entry.proxyMismatch = mismatch
@@ -162,14 +179,19 @@ export class McpService {
   ): Promise<void> {
     return this.context.enqueue(async () => {
       const suiteKey = qualifiedSuiteId(sourceId, suiteId)
-      const source = this.context.state.sources.find(entry => entry.id === sourceId)
-      if (source === undefined) throw new Error(`unknown source "${sourceId}"`)
-      const checkout = this.sources.checkoutPath(source)
-      if (!(await isDirectory(checkout))) await this.sources.acquire(source)
-      const suites: DiscoveredSuite[] = await discoverSuitesInSource(checkout, sourceId, 'user', source.url)
-      const suite = suites.find(entry => entry.id === suiteId)
-      if (suite === undefined) throw new Error(`suite "${suiteId}" not found in source "${sourceId}"`)
-      if (suite.mcp?.servers[serverKey] === undefined) throw new Error(`server "${serverKey}" is not defined by suite "${suiteId}"`)
+      if (sourceId === USER_MCP_SOURCE && suiteId === USER_MCP_SUITE) {
+        const userSuite = await loadUserMcpSuite(this.context.agentsRoot)
+        if (userSuite.mcp.servers[serverKey] === undefined) throw new Error(`server "${serverKey}" is not defined in ~/.agents/mcp.json`)
+      } else {
+        const source = this.context.state.sources.find(entry => entry.id === sourceId)
+        if (source === undefined) throw new Error(`unknown source "${sourceId}"`)
+        const checkout = this.sources.checkoutPath(source)
+        if (!(await isDirectory(checkout))) await this.sources.acquire(source)
+        const suites: DiscoveredSuite[] = await discoverSuitesInSource(checkout, sourceId, 'user', source.url)
+        const suite = suites.find(entry => entry.id === suiteId)
+        if (suite === undefined) throw new Error(`suite "${suiteId}" not found in source "${sourceId}"`)
+        if (suite.mcp?.servers[serverKey] === undefined) throw new Error(`server "${serverKey}" is not defined by suite "${suiteId}"`)
+      }
       const overrides = await loadSuiteOverrides(this.context.dataRoot, suiteKey)
       const next = mutate(overrides[serverKey])
       if (next === null) delete overrides[serverKey]
@@ -206,8 +228,16 @@ export class McpService {
 
   /** Probe one named server via host `mcpManager` without disturbing its live instance. */
   async probeServer(serverName: string): Promise<Record<string, unknown>> {
-    if (this.ports.mcpHostProbe === undefined) throw new Error('host MCP probe is unavailable in this profile')
-    return this.ports.mcpHostProbe(serverName)
+    const inHost = this.ports.mcpHostServers?.().some(entry => entry.name === serverName) === true
+    if (inHost && this.ports.mcpHostProbe !== undefined) {
+      return this.ports.mcpHostProbe(serverName)
+    }
+    if (this.ports.mcpLocalProbe !== undefined) {
+      const local = await this.ports.mcpLocalProbe(serverName)
+      if (local !== undefined) return local
+    }
+    if (this.ports.mcpHostProbe !== undefined) return this.ports.mcpHostProbe(serverName)
+    throw new Error('host MCP probe is unavailable in this profile')
   }
 
   /** Active MCP backend (`host`). */
@@ -222,17 +252,19 @@ export class McpService {
   }
 
   /**
-   * Drop an existing OAuth grant and trigger host-managed browser OAuth authorization
-   * (`ctx.mcpManager.signOut` + `startAuthorization`) for one MCP server.
+   * Trigger host-managed browser OAuth authorization (`ctx.mcpManager.startAuthorization`),
+   * optionally signing out first (`reset: true`) to replace an existing grant without
+   * racing the host manager's own credential deletion and remount lifecycle.
    */
-  async reauthorize(serverName: string): Promise<McpAuthorizeResult> {
+  async reauthorize(serverName: string, reset = true): Promise<McpAuthorizeResult> {
     return this.context.enqueue(async () => {
-      await this.ports.credentialsStore?.deleteGrantRecord(serverName)
       const owner = this.ports.mcpServerOwner(serverName)
       if (owner !== undefined) {
         const { sourceId, suiteId } = splitSuiteKey(owner.suiteId)
-        const snapshot = await this.context.snapshots.readUserCatalog()
-        const suite = snapshot.suites.find(entry => entry.sourceId === sourceId && entry.id === suiteId)
+        const suite =
+          sourceId === USER_MCP_SOURCE && suiteId === USER_MCP_SUITE
+            ? await loadUserMcpSuite(this.context.agentsRoot)
+            : (await this.context.snapshots.readUserCatalog()).suites.find(entry => entry.sourceId === sourceId && entry.id === suiteId)
         const server = suite?.mcp?.servers[owner.serverKey]
         if (suite !== undefined && server !== undefined && server.type === 'streamable-http') {
           const overrides = await loadSuiteOverrides(this.context.dataRoot, owner.suiteId)
@@ -240,7 +272,11 @@ export class McpService {
           if (existing?.auth?.enabled !== true) {
             overrides[owner.serverKey] = {
               ...(existing ?? {}),
-              auth: { enabled: true, ...(existing?.auth?.scope === undefined ? {} : { scope: existing.auth.scope }) }
+              auth: {
+                enabled: true,
+                ...(existing?.auth?.scope === undefined ? {} : { scope: existing.auth.scope }),
+                ...(existing?.auth?.clientId === undefined ? {} : { clientId: existing.auth.clientId })
+              }
             }
             await saveSuiteOverrides(this.context.dataRoot, owner.suiteId, overrides)
             await this.context.notifyChanged()
@@ -249,8 +285,9 @@ export class McpService {
         }
       }
       if (this.ports.mcpHostAuthorize !== undefined && this.ports.mcpHostServers?.().some(entry => entry.name === serverName)) {
-        return this.ports.mcpHostAuthorize(serverName, true)
+        return this.ports.mcpHostAuthorize(serverName, reset)
       }
+      if (reset) await this.ports.credentialsStore?.deleteGrantRecord(serverName)
       if (owner !== undefined) this.ports.mcpRemount(owner.suiteId, owner.serverKey)
       await this.context.notifyChanged()
       return {}
@@ -274,7 +311,8 @@ export class McpService {
   }
 
   private async resolveServerConfig(id: string): Promise<ResolvedServerConfig> {
-    const suites = (await this.context.snapshots.readUserCatalog()).suites
+    const userMcp = typeof this.context.agentsRoot === 'string' && this.context.agentsRoot !== '' ? await loadUserMcpSuite(this.context.agentsRoot) : undefined
+    const suites = [...(await this.context.snapshots.readUserCatalog()).suites, ...(userMcp !== undefined && Object.keys(userMcp.mcp.servers).length > 0 ? [userMcp] : [])]
     for (const suite of suites) {
       const suiteKey = qualifiedSuiteId(suite.sourceId, suite.id)
       for (const [key, server] of Object.entries(suite.mcp?.servers ?? {})) {
@@ -344,4 +382,11 @@ function applyToolLoading(target: McpServerOverride, patch: McpPolicyPatch['tool
     return
   }
   if (patch !== null) target.toolLoading = patch
+}
+
+const AUTH_CHALLENGE_PATTERN = /\b401\b|unauthorized|invalid[_ -]?token|authorization|oauth|auth required|requires auth/i
+
+function hasAuthChallengeReason(reason: string | undefined, causes: readonly string[] | undefined): boolean {
+  const text = [reason, ...(causes ?? [])].filter((line): line is string => typeof line === 'string' && line !== '').join('\n')
+  return text !== '' && AUTH_CHALLENGE_PATTERN.test(text)
 }

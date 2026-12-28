@@ -9,25 +9,3 @@
   color: var(--dsw-alias-label-primary, #1f2328);
   overflow-y: auto;
 }
-
-.rowDescription {
-  font-size: 12px;
-  color: var(--dsw-alias-label-secondary, #57606a);
-  overflow-wrap: anywhere;
-}
-
-/* The prompt text a style would carry: a code block, so it takes the host's
-   code-block tier rather than a control's arc. */
-.previewText {
-  margin: 0;
-  padding: 10px;
-  max-height: 320px;
-  overflow: auto;
-  border: 1px solid var(--dsw-alias-border-l1, #e5e7eb);
-  border-radius: var(--dsw-radius-lg);
-  background: var(--dsw-alias-bg-layer-1, #fafafa);
-  font-family: var(--ds-font-family-code);
-  font-size: 12px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}

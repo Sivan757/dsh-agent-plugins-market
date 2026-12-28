@@ -214,47 +214,6 @@
   grid-column: 1 / -1;
 }
 
-/* One bordered track holding its options, not a row of separate buttons. The
-   track sizes to its segments: a field column would otherwise stretch it to
-   full width, which reads as an empty input carrying a pill of text. */
-.seg {
-  display: inline-flex;
-  flex: none;
-  align-self: flex-start;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: var(--dsw-radius-md);
-}
-
-.seg button {
-  height: 24px;
-  padding: 0 10px;
-  border: none;
-  border-radius: var(--dsw-radius-sm);
-  background: none;
-  color: var(--dsw-alias-label-secondary);
-  cursor: pointer;
-  font: inherit;
-  font-size: 12px;
-}
-
-.seg button:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
-  color: var(--dsw-alias-label-primary);
-}
-
-.seg button[aria-pressed='true'] {
-  background: var(--dsw-alias-interactive-bg-active);
-  color: var(--dsw-alias-label-primary);
-  font-weight: 600;
-}
-
-.seg button:focus-visible {
-  outline: 2px solid var(--dsw-alias-brand-primary);
-  outline-offset: 2px;
-}
-
 /* A host-drawn control sitting directly in the form column: the column would
    stretch it to full width while its segments size to their own labels, which
    leaves the sliding indicator off the selected segment. */
@@ -418,7 +377,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .seg button,
   .addIcon,
   .iconBtn {
     transition: none;
@@ -479,7 +437,7 @@
 .diagnoseAnswer {
   margin: 0;
   color: var(--dsw-alias-label-secondary);
-  font-size: 13px;
-  line-height: 1.6;
+  font-size: 12.5px;
+  line-height: 20px;
   white-space: pre-wrap;
 }

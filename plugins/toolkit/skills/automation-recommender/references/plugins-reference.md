@@ -1,94 +1,31 @@
-# Plugin Recommendations
+# Plugin Suites & Workspace Presets (DSH 0.3)
 
-Plugins are installable collections of skills, commands, agents, and hooks. Install them from the agent plugins market page: add a git source for the repository, then install the suite there.
+First-party plugin suites live in this marketplace and can be searched, installed, enabled, and scoped into **Workspace Presets** with `agent_plugins_manage`.
 
-**Note**: These are plugins from the official repository. Use web search to discover additional community plugins.
+## First-Party Suites
 
----
+| Suite | Best For | Key Capabilities |
+|-------|----------|------------------|
+| **`toolkit`** | Every DSH workspace | `/init`, `/remember`, `/plan-task`, `/verify`, `/explore`, `/simplify`, `/insight`, `/agents-md-audit`, `/revise-agents-md`, `/automation-recommender`, `/dsh-market-guide`, `/commit`, `/pr`, `/fix-ci`, `code-reviewer` + `code-simplifier` agents, `concise` + `explanatory` output styles |
+| **`plugin-dev`** | Authoring plugins, skills, hooks, MCPs | `skill-creator`, `skill-development` / `command-development` / `agent-development` / `hook-development` / `mcp-integration` / `plugin-settings` / `plugin-structure`, `plugin-evals` |
+| **`engineering`** | Feature development & UI/playground workflows | `/feature-dev` with `code-explorer` / `code-architect` / `feature-reviewer` / `security-reviewer` agents, `frontend-design` skill, `playground` interactive HTML skill |
+| **`legacy-modernization`** | Auditing & migrating legacy codebases | `modernize-*` workflows & commands (`modernize-assess`, `modernize-extract-rules`, `modernize-harden`, `modernize-uplift`, etc.) with 8 specialized agents |
+| **`safety-guard`** | Guarding bash commands & secrets | `PreToolUse` hooks blocking catastrophic `bash` commands and hardcoded secrets in `write\|edit\|apply_patch`, plus `security-hygiene` skill |
+| **`lsp-essentials`** | Code intelligence & diagnostics | Preconfigured `com.deepseek.harness/lsp.json` for TypeScript/JS (`typescript-language-server`), Python (`pyright-langserver`), Go (`gopls`), Rust (`rust-analyzer`), plus `lsp-setup` skill |
 
-## Official Plugins
+## Quick Reference: Codebase Signal → Suite
 
-### Development & Code Quality
+| Codebase Signal | Recommended Suite |
+|---|---|
+| General repo / new DSH setup | `toolkit` |
+| Developing plugins, skills, or hooks | `plugin-dev` |
+| Active feature work, React/UI, or interactive prototyping | `engineering` |
+| Legacy monolith, migration, or dependency uplift | `legacy-modernization` |
+| Production repo, `.env`/credentials, or strict bash guardrails | `safety-guard` |
+| TypeScript, Python, Go, or Rust codebase | `lsp-essentials` |
 
-| Plugin | Best For | Key Features |
-|--------|----------|--------------|
-| **plugin-dev** | Building DeepSeek Harness plugins | Skills for creating skills, hooks, commands, agents |
-| **pr-review-toolkit** | PR review workflows | Specialized review agents (code, tests, types) |
-| **code-review** | Automated code review | Multi-agent review with confidence scoring |
-| **code-simplifier** | Code refactoring | Simplify code while preserving functionality |
-| **feature-dev** | Feature development | End-to-end feature workflow with agents |
+## Workspace Presets & Output Styles
 
-### Git & Workflow
-
-| Plugin | Best For | Key Features |
-|--------|----------|--------------|
-| **commit-commands** | Git workflows | /commit, /commit-push-pr commands |
-| **hookify** | Automation rules | Create hooks from conversation patterns |
-
-### Frontend
-
-| Plugin | Best For | Key Features |
-|--------|----------|--------------|
-| **frontend-design** | UI development | Production-grade UI, avoids generic aesthetics |
-
-### Learning & Guidance
-
-| Plugin | Best For | Key Features |
-|--------|----------|--------------|
-| **explanatory-output-style** | Learning | Educational insights about code choices |
-| **learning-output-style** | Interactive learning | Requests contributions at decision points |
-| **security-guidance** | Security awareness | Warns about security issues when editing |
-
-### Language Servers (LSP)
-
-| Plugin | Language |
-|--------|----------|
-| **typescript-lsp** | TypeScript/JavaScript |
-| **pyright-lsp** | Python |
-| **gopls-lsp** | Go |
-| **rust-analyzer-lsp** | Rust |
-| **clangd-lsp** | C/C++ |
-| **jdtls-lsp** | Java |
-| **kotlin-lsp** | Kotlin |
-| **swift-lsp** | Swift |
-| **csharp-lsp** | C# |
-| **php-lsp** | PHP |
-| **lua-lsp** | Lua |
-
----
-
-## Quick Reference: Codebase → Plugin
-
-| Codebase Signal | Recommended Plugin |
-|-----------------|-------------------|
-| Building plugins | plugin-dev |
-| PR-based workflow | pr-review-toolkit |
-| Git commits | commit-commands |
-| React/Vue/Angular | frontend-design |
-| Want automation rules | hookify |
-| TypeScript project | typescript-lsp |
-| Python project | pyright-lsp |
-| Go project | gopls-lsp |
-| Security-sensitive code | security-guidance |
-| Learning/onboarding | explanatory-output-style |
-
----
-
-## Plugin Management
-
-Install suites on the agent plugins market page:
-
-1. Add the repository as a git source.
-2. Refresh the source, open the suite, and install it.
-
-The market page lists installed suites, and each one can be disabled or removed there.
-
----
-
-## When to Recommend Plugins
-
-**Recommend plugin installation when:**
-- User wants to install DeepSeek Harness automations from a shared marketplace source
-- User needs multiple related capabilities
-- Team wants standardized workflows
-- First-time DeepSeek Harness setup
+- **Workspace Presets**: Use `agent_plugins_manage(action: "preset", subAction: "create" | "set_default" | "select_session", ...)` to enable only the plugins, skills, and MCP servers a specific workspace needs. This keeps context prefixes lean and cache hit rates high.
+- **Output Styles**: Recommend selecting `concise` or `explanatory` (shipped in `toolkit`), or authoring a custom style with `agent_plugins_author(action: "upsert_markdown", kind: "output_styles", ...)`.
+- **Installation**: Search and install suites via `agent_plugins_manage(action: "search" | "plugin", ...)` or the Marketplace tab in Agent Plugins.

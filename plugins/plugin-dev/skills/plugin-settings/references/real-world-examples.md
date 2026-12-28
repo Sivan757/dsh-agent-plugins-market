@@ -58,15 +58,15 @@ if [[ ! -f "$SWARM_STATE_FILE" ]]; then
   exit 0
 fi
 
-# Parse frontmatter
-FRONTMATTER=$(sed -n '/^---$/,/^---$/{ /^---$/d; p; }' "$SWARM_STATE_FILE")
+# Parse opening frontmatter block safely (stops at second ---)
+FRONTMATTER=$(tr -d '\r' < "$SWARM_STATE_FILE" | awk 'NR==1 && $0=="---" {in_fm=1; next} in_fm && $0~/^---[[:space:]]*$/ {exit} in_fm {print}')
 
 # Extract configuration
-COORDINATOR_SESSION=$(echo "$FRONTMATTER" | grep '^coordinator_session:' | sed 's/coordinator_session: *//' | sed 's/^"\(.*\)"$/\1/')
-AGENT_NAME=$(echo "$FRONTMATTER" | grep '^agent_name:' | sed 's/agent_name: *//' | sed 's/^"\(.*\)"$/\1/')
-TASK_NUMBER=$(echo "$FRONTMATTER" | grep '^task_number:' | sed 's/task_number: *//' | sed 's/^"\(.*\)"$/\1/')
-PR_NUMBER=$(echo "$FRONTMATTER" | grep '^pr_number:' | sed 's/pr_number: *//' | sed 's/^"\(.*\)"$/\1/')
-ENABLED=$(echo "$FRONTMATTER" | grep '^enabled:' | sed 's/enabled: *//')
+COORDINATOR_SESSION=$(printf '%s\n' "$FRONTMATTER" | grep '^coordinator_session:' | head -1 | sed 's/^coordinator_session:[[:space:]]*//' | sed 's/^"\(.*\)"$/\1/' || true)
+AGENT_NAME=$(printf '%s\n' "$FRONTMATTER" | grep '^agent_name:' | head -1 | sed 's/^agent_name:[[:space:]]*//' | sed 's/^"\(.*\)"$/\1/' || true)
+TASK_NUMBER=$(printf '%s\n' "$FRONTMATTER" | grep '^task_number:' | head -1 | sed 's/^task_number:[[:space:]]*//' | sed 's/^"\(.*\)"$/\1/' || true)
+PR_NUMBER=$(printf '%s\n' "$FRONTMATTER" | grep '^pr_number:' | head -1 | sed 's/^pr_number:[[:space:]]*//' | sed 's/^"\(.*\)"$/\1/' || true)
+ENABLED=$(printf '%s\n' "$FRONTMATTER" | grep '^enabled:' | head -1 | sed 's/^enabled:[[:space:]]*//' || true)
 
 # Check if enabled
 if [[ "$ENABLED" != "true" ]]; then
@@ -164,13 +164,13 @@ if [[ ! -f "$RALPH_STATE_FILE" ]]; then
   exit 0
 fi
 
-# Parse frontmatter
-FRONTMATTER=$(sed -n '/^---$/,/^---$/{ /^---$/d; p; }' "$RALPH_STATE_FILE")
+# Parse opening frontmatter block safely (stops at second ---)
+FRONTMATTER=$(tr -d '\r' < "$RALPH_STATE_FILE" | awk 'NR==1 && $0=="---" {in_fm=1; next} in_fm && $0~/^---[[:space:]]*$/ {exit} in_fm {print}')
 
 # Extract configuration
-ITERATION=$(echo "$FRONTMATTER" | grep '^iteration:' | sed 's/iteration: *//')
-MAX_ITERATIONS=$(echo "$FRONTMATTER" | grep '^max_iterations:' | sed 's/max_iterations: *//')
-COMPLETION_PROMISE=$(echo "$FRONTMATTER" | grep '^completion_promise:' | sed 's/completion_promise: *//' | sed 's/^"\(.*\)"$/\1/')
+ITERATION=$(printf '%s\n' "$FRONTMATTER" | grep '^iteration:' | head -1 | sed 's/^iteration:[[:space:]]*//' || true)
+MAX_ITERATIONS=$(printf '%s\n' "$FRONTMATTER" | grep '^max_iterations:' | head -1 | sed 's/^max_iterations:[[:space:]]*//' || true)
+COMPLETION_PROMISE=$(printf '%s\n' "$FRONTMATTER" | grep '^completion_promise:' | head -1 | sed 's/^completion_promise:[[:space:]]*//' | sed 's/^"\(.*\)"$/\1/' || true)
 
 # Check max iterations
 if [[ $MAX_ITERATIONS -gt 0 ]] && [[ $ITERATION -ge $MAX_ITERATIONS ]]; then
@@ -376,11 +376,9 @@ MAX=${MAX:-10}
 ### ❌ Ignoring Edge Cases
 
 ```bash
-# BAD: Assumes exactly 2 --- markers
-sed -n '/^---$/,/^---$/{ /^---$/d; p; }'
-
-# GOOD: Handles --- in body
-awk '/^---$/{i++; next} i>=2'  # For body
+# GOOD: Extracts only opening frontmatter, ignores --- in body
+awk 'NR==1 && $0=="---" {in_fm=1; next} in_fm && $0~/^---[[:space:]]*$/ {exit} in_fm {print}' "$FILE"
+awk '/^---$/{i++; next} i>=2' "$FILE"  # For body
 ```
 
 ## Conclusion

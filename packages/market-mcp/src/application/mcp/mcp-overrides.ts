@@ -103,13 +103,14 @@ function toolNames(raw: unknown): string[] | undefined {
 }
 
 /** Keep a well-formed auth block; anything else passes nothing through. */
-function sanitizeAuth(raw: unknown): { enabled: boolean; scope?: string } | undefined {
+function sanitizeAuth(raw: unknown): { enabled: boolean; scope?: string; clientId?: string } | undefined {
   if (typeof raw !== 'object' || raw === null) return undefined
   const record = raw as Record<string, unknown>
   if (typeof record['enabled'] !== 'boolean') return undefined
   return {
     enabled: record['enabled'],
-    ...(typeof record['scope'] === 'string' && record['scope'] !== '' ? { scope: record['scope'] } : {})
+    ...(typeof record['scope'] === 'string' && record['scope'] !== '' ? { scope: record['scope'] } : {}),
+    ...(typeof record['clientId'] === 'string' && record['clientId'] !== '' ? { clientId: record['clientId'] } : {})
   }
 }
 
@@ -143,7 +144,7 @@ export interface McpPolicyPatch {
   /** The user's deny list; null clears it, an absent field keeps it. */
   disabledTools?: string[] | null
   /** The user's OAuth opt-in; null clears it, an absent field keeps it. */
-  auth?: { enabled: boolean; scope?: string } | null
+  auth?: { enabled: boolean; scope?: string; clientId?: string } | null
   /** Prompt tool-loading mode; null clears it back to default. */
   toolLoading?: 'eager' | 'on-demand' | null
 }

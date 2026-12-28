@@ -9,18 +9,19 @@ Both seats open only when the manifest data declares `"schemaVersion": "1.0.0"`.
 
 ## Extension directory layout
 
-| Path                                    | Surface                                                           |
-| --------------------------------------- | ----------------------------------------------------------------- |
-| `com.deepseek.harness/commands/*.md`    | Slash commands                                                    |
-| `com.deepseek.harness/agents/*.md`      | Agent roles                                                       |
-| `com.deepseek.harness/hooks/hooks.json` | Command hooks (Claude Code event-table shape)                     |
-| `com.deepseek.harness/lsp.json`         | LSP server declarations (`lspServers` table or a bare server map) |
+| Path                                      | Surface                                                           |
+| ----------------------------------------- | ----------------------------------------------------------------- |
+| `com.deepseek.harness/commands/*.md`      | Slash commands                                                    |
+| `com.deepseek.harness/agents/*.md`        | Agent roles                                                       |
+| `com.deepseek.harness/output-styles/*.md` | Output styles                                                     |
+| `com.deepseek.harness/hooks/hooks.json`   | Command hooks (Claude Code event-table shape)                     |
+| `com.deepseek.harness/lsp.json`           | LSP server declarations (`lspServers` table or a bare server map) |
 
 ## What the namespace carries
 
 Everything a portable suite cannot express because the v1 format fixes its component set to Agent Skills and MCP, and closes the manifest:
 
-- **Commands, agent roles, hooks, LSP declarations.** The specification records these component types as outside the format "until their formats converge"; the namespace is where they live for this client.
+- **Commands, agent roles, output styles, hooks, LSP declarations.** The specification records these component types as outside the format "until their formats converge"; the namespace is where they live for this client.
 - **Per-server client policy** (`extensions["com.deepseek.harness"].mcpServers`): OAuth authorization, tool allow/deny lists, and timeout policies for servers declared in the portable `mcp.json`. The portable file stays schema-clean; client-specific fields ride the namespace, keyed by the server's own name.
 
 Namespace values are the suite's defaults rather than a ceiling the user cannot reach. A stored user override may set either timeout, and that value wins over the declaration; a user may add tool names to the deny list, while the allow-list and the suite's own deny entries stay in force. Tool filtering only ever tightens. The override record lives outside the suite checkout, so a package refresh never clobbers it and the namespace file stays source-owned. The host compatibility client (`@deepseek-ai/dsh-mcp-client`) enforces neither the tool lists nor a startup timeout, so a server mounted through it carries no such value; the built-in bridge is where those take effect.
@@ -33,13 +34,13 @@ The editor reads the same two seats a suite declares, for one server at a time: 
 
 ## Failure behavior
 
-| Situation                                               | Behavior                                                    |
-| ------------------------------------------------------- | ----------------------------------------------------------- |
-| Namespace value is not an object                        | Reported, ignored; plugin keeps loading                     |
-| `schemaVersion` missing or unsupported                  | Reported; both namespace seats skipped; portable core loads |
-| Directory exists but the manifest declares no namespace | Directory not read; scan note records it                    |
-| One command / agent / hook / LSP entry invalid          | That entry skipped with a diagnostic; the rest load         |
-| Namespace path resolves outside the plugin root         | That path rejected (§4.1)                                   |
+| Situation                                                     | Behavior                                                    |
+| ------------------------------------------------------------- | ----------------------------------------------------------- |
+| Namespace value is not an object                              | Reported, ignored; plugin keeps loading                     |
+| `schemaVersion` missing or unsupported                        | Reported; both namespace seats skipped; portable core loads |
+| Directory exists but the manifest declares no namespace       | Directory not read; scan note records it                    |
+| One command / agent / output style / hook / LSP entry invalid | That entry skipped with a diagnostic; the rest load         |
+| Namespace path resolves outside the plugin root               | That path rejected (§4.1)                                   |
 
 ## Placeholder rules
 

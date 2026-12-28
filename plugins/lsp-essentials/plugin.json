@@ -1,0 +1,14 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "lsp-essentials",
+  "version": "0.1.0",
+  "description": "First-party DeepSeek Harness LSP showcase providing preconfigured language server declarations for TypeScript/JavaScript, Python, Go, and Rust, plus an LSP setup skill.",
+  "author": { "name": "dsh-agent-plugins contributors" },
+  "license": "MIT",
+  "keywords": ["dsh", "lsp", "typescript", "python", "go", "rust", "diagnostics"],
+  "extensions": {
+    "com.deepseek.harness": {
+      "schemaVersion": "1.0.0"
+    }
+  }
+}

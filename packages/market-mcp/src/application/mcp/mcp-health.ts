@@ -129,12 +129,18 @@ export class McpHealthMonitor {
       // The connection is back, so the section stops listing this server at
       // once. The announcement closes only after the uptime window, because a
       // reconnect that dies inside it was never a recovery.
-      const owner = dropped ?? previous?.owner ?? this.options.owner(serverName)
+      const currentOwner = this.options.owner(serverName)
+      if (currentOwner === undefined) {
+        this.announced.delete(serverName)
+        this.forgotten.delete(serverName)
+        return
+      }
+      const owner = dropped ?? previous?.owner ?? currentOwner
       const cancel = this.schedule(() => {
         this.timers.delete(serverName)
         const wasAnnounced = this.announced.delete(serverName) || this.forgotten.delete(serverName)
-        if (!wasAnnounced) return
-        this.emit({ kind: 'recovered', serverName, ...(owner === undefined ? {} : { owner }) })
+        if (!wasAnnounced || this.options.owner(serverName) === undefined) return
+        this.emit({ kind: 'recovered', serverName, owner })
       }, this.minUptimeMs)
       this.timers.set(serverName, cancel)
       return
@@ -152,7 +158,14 @@ export class McpHealthMonitor {
     // superseded: the server has not reached a connected phase since.
     this.forgotten.delete(serverName)
     const owner = this.options.owner(serverName)
-    const problem: McpHealthProblem = { serverName, ...(owner === undefined ? {} : { owner }), observation }
+    // Skip host-owned or already-removed servers so plugin health notices never
+    // attribute Host MCP outages to this plugin.
+    if (owner === undefined) {
+      this.problems.delete(serverName)
+      this.announced.delete(serverName)
+      return
+    }
+    const problem: McpHealthProblem = { serverName, owner, observation }
     this.problems.set(serverName, problem)
     const announced = this.announced.get(serverName)
     if (observation.phase === 'failed') {

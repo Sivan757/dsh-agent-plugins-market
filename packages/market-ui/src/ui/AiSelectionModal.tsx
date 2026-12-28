@@ -120,17 +120,16 @@ export function AiSelectionModal(props: AiSelectionModalProps): ReactNode {
       // the window under the reader.
       size: 'md',
       height: 'short',
-      // An AI action leads the row, ahead of the human ones: it is the reason
-      // the dialog exists, and every later dialog that offers one keeps it there.
+      frame: false,
       actions: [
+        h(Button, { key: 'cancel', variant: 'outline', onClick: onClose }, t('cancel')),
         suggestion === undefined
           ? h(Button, { key: 'suggest', variant: 'primary', disabled: busy || intent.trim() === '', onClick: suggest }, busy ? t('aiDraftBusy') : t('aiSelectGenerate'))
           : h(
               Button,
               { key: 'apply', variant: 'primary', disabled: applying || chosen.size === 0, onClick: () => apply(suggestion) },
               t(mode === 'install' ? 'aiSelectInstallApply' : 'aiSelectApply')
-            ),
-        h(Button, { key: 'cancel', variant: 'outline', onClick: onClose }, t('cancel'))
+            )
       ]
     },
     h(
@@ -151,7 +150,7 @@ export function AiSelectionModal(props: AiSelectionModalProps): ReactNode {
       })
     ),
     suggestion === undefined
-      ? h('div', { className: css.aiChoiceList, 'data-ai-empty': '' }, h('p', { className: css.aiEmptyNote }, t('aiSelectEmpty')))
+      ? h('div', { className: css.aiChoiceList, 'data-ai-empty': '' }, h('p', { className: css.aiEmptyNote }, mode === 'install' ? t('aiSelectInstallEmpty') : t('aiSelectEmpty')))
       : h(
           'div',
           { className: css.field },

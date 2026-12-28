@@ -11,7 +11,7 @@
  */
 import type { Context } from '@deepseek-ai/cordis'
 import { scopeOf } from '@deepseek-ai/dsh-scope'
-import type { McpConnectionStatusHandle, McpServerInstance } from '@deepseek-ai/dsh-mcp-client'
+import type { McpConnectionStatusHandle, McpProbeResult, McpServerInstance } from '@deepseek-ai/dsh-mcp-client'
 import type { McpManagedServerView, McpServerRegistration } from '@deepseek-ai/dsh-mcp-manager'
 import { createHash } from 'node:crypto'
 import { mkdir } from 'node:fs/promises'
@@ -21,6 +21,7 @@ import { hostStatusToConnectionObservation } from './host-mcp-status.js'
 import { forgetMcpConnection, recordMcpConnection } from './mcp-connection-registry.js'
 import { mcpCredentialResolver } from './mcp-credentials.js'
 import { toMcpMounts, type McpMountRequest } from '../../application/mcp/mcp-config.js'
+import { isUserMcpSuite } from '../../application/mcp/mcp-direct-config.js'
 import type { McpSuiteOverrides } from '../../application/mcp/mcp-overrides.js'
 import type { McpBackend, McpMountDiagnostic } from '../../../../market-contracts/src/contracts/mcp.js'
 import type { RuntimePolicyFilter } from '../../../../market-contracts/src/contracts/policy.js'
@@ -34,6 +35,7 @@ import {
   RetryScheduler,
   SerialPassQueue,
   toolsServiceOf,
+  type ExtensionMcpServerOwner,
   type ExtensionMcpTool
 } from '../../../../market-runtime/src/index.js'
 
@@ -56,6 +58,8 @@ interface LiveMount {
   configFingerprint: string
   toolPolicy: ToolFilterPolicy
   statusHandle?: McpConnectionStatusHandle
+  probeHost?: HostClientHostLike
+  probeConfig?: unknown
   disposer: () => void | Promise<void>
 }
 
@@ -71,13 +75,14 @@ interface HostClientModuleLike {
 interface HostClientHostLike {
   validate(input: unknown, path: readonly string[]): unknown
   mount(config: unknown): McpServerInstance
+  probe?(config: unknown): Promise<McpProbeResult>
 }
 
 interface ToolsRuntimeLike {
   getAll?(scope?: object): ReadonlyArray<{ name: string }>
   schemas?(scope?: object): ReadonlyArray<{ name: string }>
   get?(name: string, scope?: object): { readonly name: string } | undefined
-  guard?(handler: (exec: { name: string }) => string | undefined): () => void
+  guard?(handler: (exec: { name: string; arguments?: unknown }) => string | undefined): () => void
   restrict?(filter: { deny?: string[] }): () => void
 }
 
@@ -93,6 +98,7 @@ export class McpMountRegistry {
   private readonly passes = new SerialPassQueue()
   private readonly retries: RetryScheduler
   private readonly forcedRemounts = new Set<string>()
+  private readonly retiring = new Set<string>()
   private lastEnabled: Suite[] = []
 
   private guardDisposer: (() => void) | undefined
@@ -158,6 +164,34 @@ export class McpMountRegistry {
     return { suiteId: owner.slice(0, separator), serverKey: owner.slice(separator + 1) }
   }
 
+  /** Live mounted server identities for fallback prefix matching (e.g. on-demand agent-scoped tools). */
+  serverOwners(): ExtensionMcpServerOwner[] {
+    return [...this.live.values()].map(live => ({
+      serverName: live.serverName,
+      resourceId: 'mcp:plugin:' + live.suiteId + '/' + live.serverKey,
+      suiteId: live.suiteId
+    }))
+  }
+
+  /** Whether one public MCP tool name is permitted by the server's active enabledTools/disabledTools policy. */
+  allowsToolName(toolName: string): boolean {
+    const match = this.findLiveForToolName(toolName)
+    if (match === undefined) return true
+    return allowsMcpTool(match.live.toolPolicy, match.rawName)
+  }
+
+  /** Probe a live server mounted through direct `McpClientHost` fallback; undefined when not mounted here. */
+  async probe(serverName: string): Promise<Record<string, unknown> | undefined> {
+    for (const live of this.live.values()) {
+      if (live.serverName !== serverName) continue
+      if (typeof live.probeHost?.probe === 'function' && live.probeConfig !== undefined) {
+        return { ...(await live.probeHost.probe(live.probeConfig)) }
+      }
+      return undefined
+    }
+    return undefined
+  }
+
   /**
    * Current exact `ToolDefinition` ownership for session-scoped extension tool gating,
    * using host `statusHandle.registers(def)` when available and matching `serverName` prefix
@@ -194,6 +228,8 @@ export class McpMountRegistry {
     const active = enabledSuites.filter(suite => suite.activeSurfaces.mcp !== false)
     const overrides = await this.overridesProvider()
     const resolver = mcpCredentialResolver(this.ctx)
+    const manager = optionalService(this.ctx, 'mcpManager') as HostManagerLike | undefined
+    const preserveCredentialTemplates = scopeOf(this.ctx) === undefined && typeof manager?.register === 'function' && hasHostCredentials(this.ctx)
     const wanted = new Map<string, { suite: Suite; serverKey: string; request: McpMountRequest }>()
     const diagnostics: McpMountDiagnostic[] = []
     const policy = this.policyFilterProvider?.()
@@ -214,7 +250,7 @@ export class McpMountRegistry {
         continue
       }
       const suiteOverrides = overrides.get(suiteKey)
-      const { mounts, failures, credentialRefs } = await toMcpMounts(suite, this.pluginDataRoot, suiteOverrides, resolver)
+      const { mounts, failures, credentialRefs } = await toMcpMounts(suite, this.pluginDataRoot, suiteOverrides, resolver, { preserveCredentialTemplates })
       for (const ref of credentialRefs) this.credentialRefs.add(ref)
       for (const failure of failures) {
         diagnostics.push({
@@ -252,6 +288,7 @@ export class McpMountRegistry {
     for (const [key, entry] of wanted) {
       const live = this.live.get(key)
       if (live !== undefined && !this.forcedRemounts.has(key) && live.configFingerprint === fingerprintOf(entry.request)) {
+        live.toolPolicy = toolPolicyOf(entry.request.config)
         this.retries.settle(key)
         continue
       }
@@ -313,7 +350,10 @@ export class McpMountRegistry {
       return undefined
     }
     const informational = failure.code === 'foreign-mount' || failure.code === 'duplicate-mount'
-    this.retries.schedule({ key, label: `${entry.suite.id}/${entry.serverKey}`, ...(informational ? {} : { reason: failure.reason }) })
+    // A personal ~/.agents/mcp.json server superseded by Host Connectors yields cleanly without retry churn.
+    if (!(isUserMcpSuite(entry.suite) && failure.code === 'foreign-mount')) {
+      this.retries.schedule({ key, label: `${entry.suite.id}/${entry.serverKey}`, ...(informational ? {} : { reason: failure.reason }) })
+    }
     return {
       suiteId: qualifiedSuiteId(entry.suite.sourceId, entry.suite.id),
       serverKey: entry.serverKey,
@@ -342,6 +382,7 @@ export class McpMountRegistry {
     })
     this.retries.clear()
     this.credentialRefs.clear()
+    this.retiring.clear()
     this.toolsChangeDisposer?.()
     this.toolsChangeDisposer = undefined
     this.guardDisposer?.()
@@ -368,9 +409,21 @@ export class McpMountRegistry {
       }
     }
 
+    const manager = optionalService(this.ctx, 'mcpManager') as HostManagerLike | undefined
+    const managerRows = manager?.list?.() ?? []
+    const hostConfigured = managerRows.some(row => row.name === config.serverName && row.configured !== false)
+    if (this.retiring.has(config.serverName)) {
+      const inManager = managerRows.some(row => row.name === config.serverName)
+      const inTools = this.toolNamesProvider().some(name => name.startsWith(`mcp__${config.serverName}__`))
+      if (hostConfigured || (!inManager && !inTools)) {
+        this.retiring.delete(config.serverName)
+      }
+    }
+
     const prefix = `mcp__${config.serverName}__`
     const ownedTools = new Set(this.toolOwnership().map(row => row.name))
-    const foreignTools = this.toolNamesProvider().filter(name => name.startsWith(prefix) && !ownedTools.has(name))
+    const retiringSelf = this.retiring.has(config.serverName) && !hostConfigured
+    const foreignTools = retiringSelf ? [] : this.toolNamesProvider().filter(name => name.startsWith(prefix) && !ownedTools.has(name))
     if (foreignTools.length > 0) {
       return {
         reason: `serverName "${config.serverName}" is already mounted by another MCP client (matching tools: ${foreignTools.slice(0, 3).join(', ')}${foreignTools.length > 3 ? `, +${foreignTools.length - 3} more` : ''}) — skipped to avoid a duplicate mount`,
@@ -395,18 +448,15 @@ export class McpMountRegistry {
     }
 
     const oauth = buildHostOAuthConfig(resolvedConfig)
-    const toolPolicy: ToolFilterPolicy = {
-      ...(resolvedConfig.enabledTools === undefined ? {} : { enabledTools: resolvedConfig.enabledTools }),
-      ...(resolvedConfig.disabledTools === undefined ? {} : { disabledTools: resolvedConfig.disabledTools })
-    }
+    const toolPolicy = toolPolicyOf(resolvedConfig)
     const toolLoading = resolvedConfig.toolLoading ?? 'on-demand'
-    const manager = optionalService(this.ctx, 'mcpManager') as HostManagerLike | undefined
     const isGlobalScope = scopeOf(this.ctx) === undefined
 
     // Global mounts without literal `${...}` substrings register straight into `ctx.mcpManager`
     // so the host Connectors page and plugin fleet share one unified server registry.
     if (isGlobalScope && typeof manager?.register === 'function' && !hasNonCredentialTemplate(resolvedConfig)) {
-      const managerConflict = manager.list?.().some(row => row.name === resolvedConfig.serverName) === true
+      const latestRows = manager.list?.() ?? []
+      const managerConflict = latestRows.some(row => row.name === resolvedConfig.serverName && (row.configured !== false || !this.retiring.has(resolvedConfig.serverName)))
       if (managerConflict) {
         return {
           reason: `serverName "${resolvedConfig.serverName}" is already configured in the host MCP manager — skipped to avoid a duplicate mount`,
@@ -439,6 +489,7 @@ export class McpMountRegistry {
       this.names.set(resolvedConfig.serverName, mountKey(request.suiteId, request.serverKey))
       try {
         const unregister = manager.register(resolvedConfig.serverName, entry)
+        this.retiring.delete(resolvedConfig.serverName)
         this.live.set(mountKey(request.suiteId, request.serverKey), {
           suiteId: request.suiteId,
           serverKey: request.serverKey,
@@ -446,7 +497,12 @@ export class McpMountRegistry {
           configFingerprint: fingerprintOf(request),
           toolPolicy,
           disposer: () => {
-            unregister()
+            this.retiring.add(resolvedConfig.serverName)
+            try {
+              unregister()
+            } finally {
+              forgetMcpConnection(resolvedConfig.serverName)
+            }
           }
         })
         this.names.set(resolvedConfig.serverName, `${request.suiteId}\u0000${request.serverKey}`)
@@ -520,6 +576,8 @@ export class McpMountRegistry {
         configFingerprint: fingerprintOf(request),
         toolPolicy,
         statusHandle,
+        probeHost: hostClient,
+        probeConfig: validated,
         disposer: async () => {
           stopStatusListener?.()
           forgetMcpConnection(resolvedConfig.serverName)
@@ -553,13 +611,33 @@ export class McpMountRegistry {
       await live.disposer()
       this.live.delete(key)
       this.names.delete(live.serverName)
+      forgetMcpConnection(live.serverName)
       this.syncToolFilters()
+      await this.waitForRetiredMount(live.serverName)
       return undefined
     } catch (error) {
       const reason = `unmount failed: ${redactErrorMessage(messageOf(error))}`
       this.ctx.logger?.warn(`[dsh-agent-plugins-market] ${reason} (${live.suiteId}/${live.serverKey})`)
       return reason
     }
+  }
+
+  private isStillRetiring(serverName: string): boolean {
+    const manager = optionalService(this.ctx, 'mcpManager') as HostManagerLike | undefined
+    const inManager = manager?.list?.().some(row => row.name === serverName && row.configured !== true) === true
+    if (inManager) return true
+    const prefix = `mcp__${serverName}__`
+    return this.toolNamesProvider().some(name => name.startsWith(prefix))
+  }
+
+  private async waitForRetiredMount(serverName: string): Promise<void> {
+    if (!this.retiring.has(serverName)) return
+    const deadline = Date.now() + RETIRE_SETTLE_BUDGET_MS
+    while (this.isStillRetiring(serverName)) {
+      if (Date.now() >= deadline) return
+      await new Promise(resolve => setTimeout(resolve, RETIRE_POLL_INTERVAL_MS))
+    }
+    this.retiring.delete(serverName)
   }
 
   /**
@@ -585,6 +663,11 @@ export class McpMountRegistry {
       this.guardDisposer = tools.guard(exec => {
         const match = this.findLiveForToolName(exec.name)
         if (match === undefined) return undefined
+        if (match.rawName === 'load_tools') {
+          const blocked = blockedRequestedTools(match.live.toolPolicy, exec.arguments)
+          if (blocked.length > 0) return `mcp-tool-disabled: ${blocked.join(', ')} is disabled by plugin or user MCP policy.`
+          return undefined
+        }
         return allowsMcpTool(match.live.toolPolicy, match.rawName) ? undefined : `mcp-tool-disabled: ${exec.name} is disabled by plugin or user MCP policy.`
       })
     }
@@ -632,13 +715,26 @@ function allowsMcpTool(policy: ToolFilterPolicy, rawName: string): boolean {
   return true
 }
 
-function buildHostOAuthConfig(config: Config): { credentialKey: string; scope?: string } | undefined {
+function blockedRequestedTools(policy: ToolFilterPolicy, args: unknown): string[] {
+  if (typeof args !== 'object' || args === null || !('tools' in args)) return []
+  const requested = (args as { tools?: unknown }).tools
+  if (!Array.isArray(requested)) return []
+  return requested.filter((name): name is string => typeof name === 'string' && !allowsMcpTool(policy, name))
+}
+
+function hasHostCredentials(ctx: Context): boolean {
+  const service = optionalService(ctx, 'credentials') as { resolve?: unknown } | undefined
+  return typeof service?.resolve === 'function'
+}
+
+function buildHostOAuthConfig(config: Config): { credentialKey: string; scope?: string; clientId?: string } | undefined {
   if (config.transport !== 'streamable-http') return undefined
   if (config.auth?.enabled !== true) return undefined
   if (Object.keys(config.headers).some(header => header.toLowerCase() === 'authorization')) return undefined
   return {
     credentialKey: hostMcpCredentialKey(config.serverName),
-    ...(config.auth.scope === undefined ? {} : { scope: config.auth.scope })
+    ...(config.auth.scope === undefined ? {} : { scope: config.auth.scope }),
+    ...(config.auth.clientId === undefined ? {} : { clientId: config.auth.clientId })
   }
 }
 
@@ -719,6 +815,19 @@ function mountKey(suiteId: string, serverKey: string): string {
   return `${suiteId}\u0000${serverKey}`
 }
 
+const RETIRE_SETTLE_BUDGET_MS = 2_500
+const RETIRE_POLL_INTERVAL_MS = 10
+
+function toolPolicyOf(config: Config): ToolFilterPolicy {
+  return {
+    ...(config.enabledTools === undefined ? {} : { enabledTools: [...config.enabledTools] }),
+    ...(config.disabledTools === undefined ? {} : { disabledTools: [...config.disabledTools] })
+  }
+}
+
 function fingerprintOf(request: McpMountRequest): string {
-  return createHash('sha256').update(JSON.stringify(request.config)).digest('hex')
+  const connectionConfig = { ...request.config }
+  delete connectionConfig.enabledTools
+  delete connectionConfig.disabledTools
+  return createHash('sha256').update(JSON.stringify(connectionConfig)).digest('hex')
 }

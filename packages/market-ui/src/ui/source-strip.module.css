@@ -30,27 +30,32 @@
 }
 
 .sourceTabsRow {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 4px;
   min-width: 0;
 }
 
-/* A chip is as wide as its label, up to the same cap the one-line variant uses;
-   past the cap it ellipsizes rather than stretching a row. */
+@media (max-width: 640px) {
+  .sourceTabsRow {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Fixed-column pills stretch cleanly to match their cell while long ids
+   ellipsize at rest and marquee-scroll smoothly on hover or focus. */
 .sourceTabsRow .srcTab,
 .sourceTabsRow .srcTabOn {
-  flex: 0 0 auto;
-  max-width: 220px;
+  width: 100%;
   min-width: 0;
+  box-sizing: border-box;
 }
 
 .sourceTabsRow .srcTabMain,
 .sourceTabsRow .srcTabOn .srcTabMain {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  width: 100%;
   min-width: 0;
+  text-align: left;
 }
 
 /* One horizontal line, chips at natural width, never folding: the resource
@@ -71,6 +76,7 @@
 .sourceTabsBoxLine .srcTab,
 .sourceTabsBoxLine .srcTabOn {
   flex: none;
+  width: auto;
   max-width: 220px;
 }
 
@@ -179,6 +185,7 @@
 
 .srcTab,
 .srcTabOn {
+  --src-pill-bg: var(--dsw-alias-bg-layer-1, #fff);
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -193,10 +200,12 @@
   border-radius: 999px;
   corner-shape: round;
   overflow: hidden;
-  background: var(--dsw-alias-bg-layer-1, #fff);
+  background: var(--src-pill-bg);
 }
 
 .srcTabMain {
+  display: flex;
+  align-items: center;
   border: none;
   background: none;
   font: inherit;
@@ -212,6 +221,44 @@
   flex: 1;
 }
 
+.srcTabTextWrap {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.srcTabText {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: top;
+}
+
+.srcTabText[data-scrolling='true'] {
+  max-width: none;
+  overflow: visible;
+  text-overflow: clip;
+  animation: srcTabMarquee var(--src-scroll-dur, 3s) ease-in-out infinite;
+  will-change: transform;
+}
+
+@keyframes srcTabMarquee {
+  0%,
+  16% {
+    transform: translateX(0);
+  }
+  72%,
+  90% {
+    transform: translateX(var(--src-scroll-dist, 0px));
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+
 .srcTabMain:hover {
   color: var(--dsw-alias-brand-primary, #4f6ef7);
 }
@@ -220,8 +267,9 @@
    uses it (primary Button, the toggle switch's ON track) — near-black on the
    light theme, near-white on the dark one, with the matching foreground. */
 .srcTabOn {
-  background: var(--dsw-alias-brand-primary, #0f1115);
-  border-color: var(--dsw-alias-brand-primary, #0f1115);
+  --src-pill-bg: var(--dsw-alias-brand-primary, #0f1115);
+  background: var(--src-pill-bg);
+  border-color: var(--src-pill-bg);
 }
 
 .srcTabOn .srcTabMain {
@@ -268,11 +316,10 @@
   height: 100%;
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  padding: 0 6px 0 8px;
+  gap: 4px;
+  padding: 0 7px 0 24px;
   border-radius: inherit;
-  background: inherit;
-  box-shadow: 0 0 6px 6px var(--dsw-alias-bg-layer-1);
+  background: linear-gradient(90deg, transparent 0%, var(--src-pill-bg) 36%, var(--src-pill-bg) 100%);
   opacity: 0;
   transition: opacity 120ms ease;
   pointer-events: none;
@@ -283,6 +330,7 @@
    swallows the click the reader meant for the name, and the invisible delete
    button is one click away from the remove-source confirmation. */
 .srcTabControls > button {
+  margin-left: 0;
   pointer-events: none;
 }
 
@@ -303,13 +351,11 @@
   pointer-events: auto;
 }
 
-.srcTabOn .srcTabControls {
-  background: var(--dsw-alias-brand-primary, #0f1115);
-  box-shadow: 0 0 6px 6px var(--dsw-alias-brand-primary, #0f1115);
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .srcTabControls {
+  .srcTabControls,
+  .srcTabText[data-scrolling='true'] {
     transition: none;
+    animation: none;
+    transform: none;
   }
 }

@@ -20,7 +20,11 @@ import re
 import sys
 from pathlib import Path
 
-from scripts.utils import parse_skill_md
+try:
+    from scripts.utils import parse_skill_md
+except ImportError:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from utils import parse_skill_md
 
 MAX_CHARS = 1024
 
@@ -97,7 +101,7 @@ Based on the failures, write a new and improved description that is more likely 
 Concretely, keep the description under about 100-200 words even if that costs some accuracy. There is a hard limit of {MAX_CHARS} characters — anything longer is truncated, so stay comfortably under it.
 
 Tips that work well:
-- Phrase it in the imperative — "Use this skill for" rather than "this skill does".
+- Phrase it in third person (state what the skill does and when to trigger, e.g., "This skill should be used when..." or "Analyzes X. Use when...", avoiding second-person "you"/"your").
 - Focus on the user's intent, what they are trying to achieve, not on how the skill works internally.
 - The description competes with other skills for attention — make it distinctive and immediately recognizable.
 - List the concrete nouns, error strings, and API names a user would actually type; those are what lexical matching latches onto.

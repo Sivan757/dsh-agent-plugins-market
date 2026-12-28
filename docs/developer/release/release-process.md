@@ -12,7 +12,9 @@ release-please 内嵌在 `.github/workflows/npm-publish.yml`（无独立 workflo
 
 ## 宿主依赖对齐门禁
 
-发布产物携带的是打 tag 那个 commit 上的 `package.json`。宿主会强制执行插件声明的版本范围：不满足时插件管理页把该行标为异常。因此 peer 与自供 dependency 携带一个支持窗口 `>=0.2.0-rc.2 <0.3.0-0`，而不是指向单个基线的 caret——caret 加在 prerelease 上会把同一条线的更早候选（如 `0.2.1-rc.1`）排除在外。`devDependencies` 仍是 `next` 解析出的精确基线，本仓库只对它构建与测试。只被动态 `import()` 却未声明的宿主包会让该 surface 静默降级，同样拦下。`scripts/check-host-alignment.mjs` 从 `next` dist-tag 解析基线（`latest` 长期滞后，不能用），逐项核对窗口、dev 镜像、`minimumReleaseAgeExclude` 与源码里的动态 import，基线落在窗口外也失败，任一不符即以退出码 1 失败。
+发布产物携带的是打 tag 那个 commit 上的 `package.json`。宿主会强制执行插件声明的版本范围：不满足时插件管理页把该行标为异常。因此 peer 与自供 dependency 携带支持窗口，而不是指向单个基线的 caret——caret 加在 prerelease 上会把同一条线的更早候选（如 `0.3.0-rc.5`）排除在外。
+
+跨版本支持时，窗口必须写成按宿主 `major.minor.patch` 分段的并集：npm semver 只允许与范围中某个比较符同 `major.minor.patch` 的 prerelease，单一 `>=0.3.0-rc.1 <0.5.0-0` 会静默排除 `0.4.0-rc.1`。当前范围为 `>=0.3.0-rc.1 <0.4.0-0 || >=0.4.0-rc.1 <0.5.0-0`（见 `scripts/host-support-window.mjs`）；`devDependencies` 仍钉 `next` 解析出的精确基线（`0.4.0-rc.1`）供构建与类型检查，`pnpm run test` 默认测该基线，`DSH_E2E_HOST_VERSION=0.3.0-rc.1` 可测下限（CI Linux 门禁两者都跑）。只被动态 `import()` 却未声明的宿主包会让该 surface 静默降级，同样拦下。`scripts/check-host-alignment.mjs` 从 `next` dist-tag 解析基线（`latest` 长期滞后，不能用），逐项核对窗口、dev 镜像、`minimumReleaseAgeExclude` 与源码里的动态 import，基线落在窗口外也失败，任一不符即以退出码 1 失败。
 
 三处拦截，缺一不可：
 

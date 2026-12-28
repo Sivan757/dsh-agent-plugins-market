@@ -54,9 +54,13 @@ export interface StatusBandProps {
   causes?: readonly string[] | undefined
   /** The endpoint or command the service runs, in mono. */
   mono?: string | undefined
+  /** Optional inline diagnostic/probe action aligned to the top trailing edge. */
+  actions?: ReactNode
+  /** Optional footer row rendered inside the band below the primary metadata. */
+  footer?: ReactNode
 }
 
-export function StatusBand({ t, dot, tone, labels, echo, guidance, reason, causes, mono }: StatusBandProps): ReactNode {
+export function StatusBand({ t, dot, tone, labels, echo, guidance, reason, causes, mono, actions, footer }: StatusBandProps): ReactNode {
   const [open, setOpen] = useState(false)
   const lead = guidance === undefined ? reason : t(FAILURE_GUIDANCE_LABEL[guidance])
   // A classified failure keeps the words another layer chose behind the
@@ -66,7 +70,13 @@ export function StatusBand({ t, dot, tone, labels, echo, guidance, reason, cause
   return h(
     'section',
     { className: css.band, 'data-band-tone': tone, 'data-status-band': true },
-    h('div', { className: css.top }, h(StateDot, { state: dot }), h('div', { className: css.labels }, labels)),
+    h(
+      'div',
+      { className: css.top },
+      h(StateDot, { state: dot }),
+      h('div', { className: css.labels }, labels),
+      actions === undefined ? null : h('div', { className: css.topActions }, actions)
+    ),
     echo === undefined ? null : h('p', { className: echo.error ? css.echo : `${css.echo} ${css.echoSuccess}`, role: echo.error ? 'alert' : 'status' }, echo.text),
     lead === undefined ? null : h('p', { className: css.reason }, lead),
     diagnostic.length === 0
@@ -84,6 +94,7 @@ export function StatusBand({ t, dot, tone, labels, echo, guidance, reason, cause
           },
           h('div', { className: css.diagnostic }, ...diagnostic.map((line, index) => h('p', { key: index, className: css.diagnosticLine }, line)))
         ),
-    mono === undefined ? null : h('p', { className: css.mono }, mono)
+    mono === undefined ? null : h('p', { className: css.mono }, mono),
+    footer === undefined ? null : h('div', { className: css.bandFooter }, footer)
   )
 }

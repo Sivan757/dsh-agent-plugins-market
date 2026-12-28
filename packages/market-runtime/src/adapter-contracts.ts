@@ -17,7 +17,7 @@ import type { LspMountDiagnostic } from '../../market-contracts/src/contracts/ls
 import type { LspCallObservation } from '../../market-contracts/src/contracts/lsp-status.js'
 import type { LspMountStatusSource } from '../../market-contracts/src/ports/ports.js'
 import type { LspServerSpec, Suite } from '../../market-contracts/src/model/types.js'
-import type { ExtensionLspProvider, ExtensionMcpTool } from './runtime/host/extension-tool-gates.js'
+import type { ExtensionLspProvider, ExtensionMcpServerOwner, ExtensionMcpTool } from './runtime/host/extension-tool-gates.js'
 
 /**
  * One suite's MCP override table, narrowed to what the coordinator reads: it
@@ -36,6 +36,8 @@ export interface McpMountPort {
   reconcile(enabledSuites: Suite[]): Promise<McpMountDiagnostic[]>
   disposeAll(): Promise<void>
   toolOwnership(): ExtensionMcpTool[]
+  serverOwners?(): ExtensionMcpServerOwner[]
+  allowsToolName?(toolName: string): boolean
 }
 
 /** The complete MCP mount adapter the shared-service coordinator drives. */
@@ -45,6 +47,7 @@ export interface SharedMcpMountPort extends McpMountPort {
   forceRemount(suiteId: string, serverKey: string): void
   forceRemountAll(): void
   serverOwner(serverName: string): { suiteId: string; serverKey: string } | undefined
+  probe?(serverName: string): Promise<Record<string, unknown> | undefined>
   /**
    * Prove one suite's demanded servers are mounted by this adapter.
    *

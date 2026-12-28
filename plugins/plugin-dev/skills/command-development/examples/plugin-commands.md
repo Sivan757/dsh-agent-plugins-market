@@ -235,7 +235,7 @@ The agent has access to:
 - Security checklist: ${PLUGIN_ROOT}/checklists/security.md
 - Performance guidelines: ${PLUGIN_ROOT}/docs/performance.md
 
-Note: This uses the subagent_run tool to launch the plugin's code-reviewer agent for thorough analysis.
+Note: This uses the `subagent_role` tool to launch the plugin's `code-reviewer` agent for thorough analysis.
 ```
 
 **Key features:**

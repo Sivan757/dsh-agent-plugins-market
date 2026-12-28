@@ -37,13 +37,23 @@ Use this template when the playground is about data queries, APIs, pipelines, or
 Render syntax-highlighted output using `<span>` tags with color classes:
 
 ```javascript
+function escapeHtml(str) {
+  return String(str).replace(/[&<>"']/g, ch => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
+  }[ch]));
+}
+
 function renderPreview() {
   const el = document.getElementById('preview');
-  // Color-code by token type
-  el.innerHTML = sql
+  // Escape HTML first so user/sample strings cannot inject markup, then color-code
+  el.innerHTML = escapeHtml(sql)
     .replace(/\b(SELECT|FROM|WHERE|JOIN|ON|GROUP BY|ORDER BY|LIMIT)\b/g, '<span class="kw">$1</span>')
     .replace(/\b(users|orders|products)\b/g, '<span class="tbl">$1</span>')
-    .replace(/'[^']*'/g, '<span class="str">$&</span>');
+    .replace(/&#39;(?:(?!&#39;).)*&#39;/g, '<span class="str">$&</span>');
 }
 ```
 

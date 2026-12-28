@@ -8,7 +8,6 @@ export const MARKET_API_PREFIX = '/api/agent-plugins/' as const
 /** Fixed Agent Plugins Market HTTP routes. */
 export const MARKET_ROUTES = {
   overview: `${MARKET_API_PREFIX}overview`,
-  onlineMarket: `${MARKET_API_PREFIX}online-market`,
   capabilities: `${MARKET_API_PREFIX}capabilities`,
   surfaceToggles: `${MARKET_API_PREFIX}surface-toggles`,
   setSurfaceToggle: `${MARKET_API_PREFIX}surface-toggles/set`,

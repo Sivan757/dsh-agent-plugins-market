@@ -1,4 +1,4 @@
-import { createElement as h, type ReactNode } from 'react'
+import { createElement as h, useState, type ReactNode } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { CredentialApi } from '../credentials.js'
 import type { Translate } from '../i18n.js'
@@ -23,10 +23,13 @@ export function ServerConfigModal({
   onSaved: () => void
 }): ReactNode {
   const create = id === undefined
+  const [alert, setAlert] = useState<string | undefined>(undefined)
   return h(FormDialog, {
     title: t(kind === 'mcp' ? 'mcpEditTitle' : create ? 'lspAddTitle' : 'lspEditTitle'),
     size: 'md',
     height: 'regular',
+    frame: false,
+    ...(alert === undefined ? {} : { alert }),
     onClose,
     closeLabel: t('cancel'),
     // What saving does belongs under the title; the footer is the button row.
@@ -39,6 +42,7 @@ export function ServerConfigModal({
       ...(id === undefined ? {} : { id }),
       t,
       ...(credentials === undefined ? {} : { credentials }),
+      onError: setAlert,
       onSaved
     })
   })

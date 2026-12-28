@@ -13,7 +13,7 @@ A Python process cannot spawn subagents, so the loop is split:
 State lives in `<workspace>/state.json` and keeps the field names that
 `generate_report.py` renders, so the HTML report still works.
 
-    python -m scripts.run_loop init loop/ --skill my-skill \\
+    python -m scripts.run_loop init loop/ \\
         --skill-path ~/.agents/skills/my-skill --eval-set evals/trigger-eval.json
     python -m scripts.run_loop status loop/
     python -m scripts.run_loop record loop/ --iteration 0 \\
@@ -28,9 +28,15 @@ import json
 import sys
 from pathlib import Path
 
-from scripts.generate_report import generate_html
-from scripts.run_eval import split_eval_set
-from scripts.utils import parse_skill_md
+try:
+    from scripts.generate_report import generate_html
+    from scripts.run_eval import split_eval_set
+    from scripts.utils import parse_skill_md
+except ImportError:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from generate_report import generate_html
+    from run_eval import split_eval_set
+    from utils import parse_skill_md
 
 
 def _state_path(workspace: str) -> Path:
@@ -76,7 +82,7 @@ def cmd_init(args: argparse.Namespace) -> int:
     train, test = split_eval_set(items, holdout=args.holdout, seed=args.seed)
 
     for label, group in (("train", train), ("test", test)):
-        group = sorted(group, key=lambda q: q["id"])
+        group = sorted(group, key=lambda q: (0, q["id"]) if isinstance(q["id"], int) else (1, str(q["id"])))
         (workspace / f"{label}-eval-set.json").write_text(
             json.dumps(group, ensure_ascii=False, indent=2))
         (workspace / f"{label}-runs.json").write_text(json.dumps(

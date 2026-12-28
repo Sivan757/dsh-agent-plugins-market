@@ -58,13 +58,13 @@ import {
   type LocaleSettingsSource
 } from '../../market-runtime/src/index.js'
 import { MarketSettingsNamespace } from './platform/settings-namespace.js'
-import { collectDiagnostics, pluginVersion } from './platform/diagnostics.js'
 import { ALL_SURFACES_ON } from '../../market-contracts/src/contracts/surface-toggles.js'
 import {
   McpHealthMonitor,
   deleteMcpAuthGrant,
   forgetMcpConnection,
   hostStatusToConnectionObservation,
+  loadUserMcpSuite,
   mcpConnectionSnapshot,
   observeMcpConnections,
   recordMcpConnection,
@@ -207,8 +207,7 @@ export async function apply(
     agentRoles: false,
     translation: false,
     assistant: false,
-    autoUpdate: false,
-    feedback: false
+    autoUpdate: false
   }
   const capabilityTokens: Partial<Record<MarketCapabilityKey, symbol>> = {}
   let presetsHandle: MarketPresetsHandle | undefined
@@ -257,17 +256,28 @@ export async function apply(
   const runtime = new RuntimeReconciler(ctx, dataRoot, createRuntimeMounts(ctx, dataRoot), key => hostLocale.t(key))
   runtime.setPolicyFilter(policyFilter)
 
-  // MCP connection health.
+  // MCP connection health (scoped strictly to plugin-owned mounts so host standalone connectors are not double-reported).
   const mcpHealth = new McpHealthMonitor({ owner: serverName => runtime.mcpServerOwner(serverName) })
   ctx.effect(
     () =>
       observeMcpConnections({
-        observed: observation => mcpHealth.observe(observation),
-        forgotten: serverName => mcpHealth.forget(serverName)
+        observed: observation => {
+          if (runtime.mcpServerOwner(observation.serverName) !== undefined) mcpHealth.observe(observation)
+        },
+        forgotten: serverName => {
+          mcpHealth.forget(serverName)
+        }
       }),
     'dsh-agent-plugins-market: mcp connection health'
   )
   ctx.effect(() => () => mcpHealth.dispose(), 'dsh-agent-plugins-market: mcp health disposal')
+  ctx.effect(
+    () =>
+      ctx.on('credentials/reference-updated', (ref: string) => {
+        if (typeof ref === 'string' && runtime.usesCredential(ref)) void scheduler.request()
+      }),
+    'dsh-agent-plugins-market: credential rotation reconcile'
+  )
 
   const panels = createUserPanelStores(agentsRoot)
 
@@ -331,7 +341,9 @@ export async function apply(
     switchSettleMs
   )
   const surfaceToggles = new SurfaceToggleService(resourceFilters)
-  void resourceFilters.reload().catch(error => ctx.logger.warn('workspace policy: ' + String(error)))
+  const filtersLoaded = resourceFilters.reload().catch(error => ctx.logger.warn('workspace policy: ' + String(error)))
+  runtime.setSurfaceGates({ allows: surface => resourceFilters.allowsSurface(surface) })
+  runtime.setMcpEntryFilter(() => resourceFilters)
   const tabLayout = new TabLayoutService(dataRoot, process.cwd())
   void tabLayout.reload().catch(error => ctx.logger.warn('workspace tab layout: ' + String(error)))
 
@@ -384,9 +396,10 @@ export async function apply(
       const result = await hostMcpManager.probe(serverName)
       return { ...result }
     },
+    mcpLocalProbe: serverName => runtime.probeMcpServer(serverName),
     mcpHostAuthorize: async (serverName, reset = false) => {
       if (hostMcpManager === undefined) throw new Error('host mcpManager is unavailable')
-      if (reset) await hostMcpManager.signOut(serverName).catch(() => {})
+      if (reset) await hostMcpManager.signOut(serverName)
       const attempt = await hostMcpManager.startAuthorization(serverName)
       return {
         ...(attempt.authorizationUrl === undefined ? {} : { authorizationUrl: attempt.authorizationUrl }),
@@ -415,7 +428,7 @@ export async function apply(
   const outputStyles = new OutputStyleService(dataRoot, agentsRoot, createOutputStyleSuitePort({ catalog }))
   void outputStyles.refresh(process.cwd()).catch(error => ctx.logger.warn('workspace output style: ' + String(error)))
   const readUserDeclarations = async (): Promise<ExtensionSuiteCandidate[]> => {
-    const [installed, direct] = await Promise.all([catalog.installedSuiteDeclarations(), Promise.all([loadUserHooksSuite(agentsRoot)])])
+    const [installed, direct] = await Promise.all([catalog.installedSuiteDeclarations(), Promise.all([loadUserMcpSuite(agentsRoot), loadUserHooksSuite(agentsRoot)])])
     return [...installed, ...(await readExtensionSuiteDeclarations(direct))]
   }
   const promptLayer: PromptLayerPorts = {
@@ -489,6 +502,7 @@ export async function apply(
 
   void Promise.resolve()
     .then(async () => {
+      await filtersLoaded
       await policyReconciler.syncNow()
       await scheduler.request()
     })
@@ -635,14 +649,6 @@ export async function apply(
     readUserDeclarations,
     onChanged,
     capabilities: () => ({ ...capabilityFlags }),
-    collectDiagnostics: () =>
-      collectDiagnostics({
-        version: pluginVersion(),
-        userRoot: catalog.userRoot,
-        dataRoot: catalog.dataRoot,
-        overview: () => catalog.overview(),
-        toggles: () => surfaceToggles.currentToggles()
-      }),
     presets: () => presetsHandle,
     registerPresets: handle => {
       presetsHandle = handle

@@ -183,6 +183,8 @@ export interface CatalogPorts {
   mcpHostRestart?: ((serverName: string) => Promise<void>) | undefined
   /** Probe one named server in the host `ctx.mcpManager` fleet without disturbing its live connection. */
   mcpHostProbe?: ((serverName: string) => Promise<Record<string, unknown>>) | undefined
+  /** Probe one plugin server mounted through a direct `McpClientHost` fallback (outside `ctx.mcpManager`). */
+  mcpLocalProbe?: ((serverName: string) => Promise<Record<string, unknown> | undefined>) | undefined
   /** Start explicit OAuth authorization for one named server in `ctx.mcpManager` (optionally signing out first). */
   mcpHostAuthorize?: ((serverName: string, reset?: boolean) => Promise<{ authorizationUrl?: string; phase?: string; lastError?: string }>) | undefined
   /** Latest LSP mount diagnostics. */

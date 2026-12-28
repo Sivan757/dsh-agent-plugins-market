@@ -49,9 +49,16 @@ function info(path) {
   }
 }
 export function homePath() {
-  const home = resolve(process.env.DSH_HOME || resolve(homedir(), '.dsh'))
+  const raw = typeof process.env.DSH_HOME === 'string' ? process.env.DSH_HOME.trim() : ''
+  const expanded = !raw
+    ? resolve(homedir(), '.dsh')
+    : raw === '~'
+      ? homedir()
+      : raw.startsWith('~/') || raw.startsWith('~\\')
+        ? resolve(homedir(), raw.slice(2))
+        : resolve(raw)
   // Do not create a configured home implicitly or accept a missing alias.
-  return realpathSync.native(home)
+  return realpathSync.native(expanded)
 }
 export class Store {
   constructor(home = homePath()) {

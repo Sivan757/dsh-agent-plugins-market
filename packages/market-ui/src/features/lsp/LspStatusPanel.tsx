@@ -15,6 +15,7 @@ import { Button, IconRefreshOutlineMedium, Tag } from '@deepseek-ai/dsh-client-u
 import { DetailModal } from '../../ui/DetailModal.js'
 import { ServerConfigModal } from '../../ui/ServerConfigModal.js'
 import { PanelHeader, PanelActions, ReadFailed } from '../../ui/panel.js'
+import { buildChatCreationPrompt } from '../../ui/chat-prompts.js'
 import { copyText, diagnosticsText } from '../../ui/diagnostics.js'
 import type { Translate } from '../../i18n.js'
 import {
@@ -39,12 +40,14 @@ import { useAssistantEnabled } from '../../ui/capabilities.js'
 import { type ResourceState } from '../../ui/ResourceCard.js'
 import { DetailRow, DetailRows, KvGrid, kvCell } from '../../ui/DetailRows.js'
 import css from '../mcp/mcp-status.module.css'
+import detailCss from '../../ui/detail.module.css'
 import panelCss from '../../ui/panel.module.css'
 import { clientErrorMessage } from '../../ui/error-message.js'
 import { withBusyOperation } from '../../ui/busy-operation.js'
 
 interface LspStatusPanelProps {
   t: Translate
+  onStartChat?: ((prompt: string) => void) | undefined
 }
 
 const EMPTY_STATUS: LspStatusPayload = {
@@ -55,7 +58,7 @@ const EMPTY_STATUS: LspStatusPayload = {
 }
 
 /** Language-server inventory with per-state overview and per-server detail. */
-export function LspStatusPanel({ t }: LspStatusPanelProps): ReactNode {
+export function LspStatusPanel({ t, onStartChat }: LspStatusPanelProps): ReactNode {
   const [payload, setPayload] = useState<LspStatusPayload>(EMPTY_STATUS)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | undefined>(undefined)
@@ -146,7 +149,20 @@ export function LspStatusPanel({ t }: LspStatusPanelProps): ReactNode {
     // says something the tab does not.
     h(PanelHeader, {
       subtitle: t('lspStatusSubtitle'),
-      actions: h(PanelActions, { addLabel: t('panelAdd'), onAdd: () => setEditorOpen(true), refreshLabel: t('refresh'), onRefresh: refresh, busy: loading })
+      actions: h(PanelActions, {
+        addLabel: t('panelAdd'),
+        onAdd: () => setEditorOpen(true),
+        ...(onStartChat === undefined
+          ? {}
+          : {
+              onStartChat: () => onStartChat(buildChatCreationPrompt(t, 'lsp')),
+              createByFormLabel: t('createByForm'),
+              createViaChatLabel: t('createViaChat')
+            }),
+        refreshLabel: t('refresh'),
+        onRefresh: refresh,
+        busy: loading
+      })
     }),
     payload.legacySeam === undefined
       ? seamMigration === undefined
@@ -374,13 +390,14 @@ export function LspDetailModal({
     open: true,
     onClose,
     title: entry.serverKey,
-    closeLabel: t('cancel'),
+    closeLabel: t('mcpClose'),
     actions: [
       h(
         Button,
         {
           key: 'diagnostics',
           variant: 'ghost',
+          className: detailCss.footerUtility,
           title: t('copyDiagnosticsExplain'),
           onClick: () => {
             // The same block the connector dialog copies: whoever reads it should
@@ -411,7 +428,7 @@ export function LspDetailModal({
             Button,
             {
               key: 'restart',
-              variant: 'outline',
+              variant: entry.state === 'failed' ? 'primary' : 'outline',
               disabled: pending,
               title: t('lspRestartHint'),
               onClick: () => {
@@ -421,12 +438,11 @@ export function LspDetailModal({
             h(IconRefreshOutlineMedium),
             t('lspRestart')
           )
-        : null,
-      h(Button, { key: 'done', variant: 'ghost', onClick: onClose }, t('detailDone'))
+        : null
     ],
     children: h(
       'div',
-      null,
+      { className: panelCss.detailStack },
       h(StatusBand, {
         t,
         dot: lspDotState(entry.state),
@@ -442,28 +458,24 @@ export function LspDetailModal({
         ...(guidance === undefined ? {} : { guidance }),
         ...(entry.reason === undefined ? {} : { reason: entry.reason }),
         ...(entry.causes === undefined ? {} : { causes: entry.causes }),
-        mono: [entry.command, ...entry.args].join(' ')
+        mono: [entry.command, ...entry.args].join(' '),
+        ...(assistantEnabled && (entry.state === 'failed' || entry.state === 'disabled')
+          ? {
+              footer: h(DiagnoseBlock, {
+                t,
+                face: 'lsp',
+                failure: {
+                  state: entry.state,
+                  ...(entry.code === undefined ? {} : { code: entry.code }),
+                  ...(entry.reason === undefined ? {} : { reason: entry.reason }),
+                  ...(entry.causes === undefined ? {} : { causes: entry.causes }),
+                  ...(entry.mountMs === undefined ? {} : { mountMs: entry.mountMs })
+                },
+                disabled: pending
+              })
+            }
+          : {})
       }),
-      // An explanation is offered where the failure is stated, and only for a row that
-      // actually failed: a mounted server has nothing to explain.
-      assistantEnabled && (entry.state === 'failed' || entry.state === 'disabled')
-        ? h(
-            'div',
-            { className: panelCss.block },
-            h(DiagnoseBlock, {
-              t,
-              face: 'lsp',
-              failure: {
-                state: entry.state,
-                ...(entry.code === undefined ? {} : { code: entry.code }),
-                ...(entry.reason === undefined ? {} : { reason: entry.reason }),
-                ...(entry.causes === undefined ? {} : { causes: entry.causes }),
-                ...(entry.mountMs === undefined ? {} : { mountMs: entry.mountMs })
-              },
-              disabled: pending
-            })
-          )
-        : null,
       // The last call the host routed to this provider: the only evidence that
       // a mounted server is not answering.
       entry.observation === undefined
@@ -480,8 +492,6 @@ export function LspDetailModal({
         h('h4', { className: panelCss.blockHead }, t('overviewSection')),
         h(KvGrid, {
           cells: [
-            kvCell(t('sourceLabel'), entry.kind === 'plugin' ? entry.suiteName : t('lspDirect'), false),
-            kvCell(t('detailTypeLabel'), entry.kind === 'plugin' ? t('panelSourcePlugin') : t('panelSourceUser'), false),
             kvCell(t('lspDeclaredInLabel'), entry.kind === 'plugin' ? `lsp.json · ${entry.suiteName}` : 'lsp.json', true),
             // How long the last start took: a language server that never comes up is the
             // other half of "it says starting forever".

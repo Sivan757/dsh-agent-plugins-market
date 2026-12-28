@@ -332,7 +332,7 @@ Store analysis for future reference and comparison.
 
 ### Invoking Plugin Agents
 
-Commands can trigger plugin agents using the subagent_run tool:
+Commands can trigger plugin agents using the `subagent_role` tool:
 
 ```markdown
 ---
@@ -348,13 +348,13 @@ The agent will:
 3. Suggest improvements
 4. Generate detailed report
 
-Note: This uses the subagent_run tool to launch the plugin's code-analyzer agent.
+Note: This uses the `subagent_role` tool to launch the plugin's `code-analyzer` agent.
 ```
 
 **Key points:**
-- Agent must be defined in plugin's `agents/` directory
-- the agent will automatically use subagent_run tool to launch agent
-- Agent has access to same plugin resources
+- Agent must be defined in `com.deepseek.harness/agents/`
+- The agent uses `subagent_role` to launch the agent role
+- Agent has access to the same plugin resources (`${PLUGIN_ROOT}`, `${PLUGIN_DATA}`)
 
 ### Invoking Plugin Skills
 

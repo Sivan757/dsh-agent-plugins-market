@@ -1,17 +1,16 @@
 #!/bin/bash
 # Settings File Validator
-# Validates .agents/plugin-name.local.md structure
+# Validates .agents/<plugin>.local.md structure
 
 set -euo pipefail
 
-# Usage
 if [ $# -eq 0 ]; then
   echo "Usage: $0 <path/to/settings.local.md>"
   echo ""
   echo "Validates plugin settings file for:"
   echo "  - File existence and readability"
-  echo "  - YAML frontmatter structure"
-  echo "  - Required --- markers"
+  echo "  - Opening YAML frontmatter structure"
+  echo "  - Required --- delimiters"
   echo "  - Field format"
   echo ""
   echo "Example: $0 .agents/my-plugin.local.md"
@@ -23,36 +22,32 @@ SETTINGS_FILE="$1"
 echo "🔍 Validating settings file: $SETTINGS_FILE"
 echo ""
 
-# Check 1: File exists
 if [ ! -f "$SETTINGS_FILE" ]; then
   echo "❌ File not found: $SETTINGS_FILE"
   exit 1
 fi
 echo "✅ File exists"
 
-# Check 2: File is readable
 if [ ! -r "$SETTINGS_FILE" ]; then
   echo "❌ File is not readable"
   exit 1
 fi
 echo "✅ File is readable"
 
-# Check 3: Has frontmatter markers
-MARKER_COUNT=$(grep -c '^---$' "$SETTINGS_FILE" 2>/dev/null || echo "0")
+FIRST_LINE=$(head -1 "$SETTINGS_FILE" | tr -d '\r')
+if [ "$FIRST_LINE" != "---" ]; then
+  echo "❌ Invalid frontmatter: file must start with '---'"
+  exit 1
+fi
 
-if [ "$MARKER_COUNT" -lt 2 ]; then
-  echo "❌ Invalid frontmatter: found $MARKER_COUNT '---' markers (need at least 2)"
-  echo "   Expected format:"
-  echo "   ---"
-  echo "   field: value"
-  echo "   ---"
-  echo "   Content..."
+if ! tail -n +2 "$SETTINGS_FILE" | tr -d '\r' | grep -q '^---[[:space:]]*$'; then
+  echo "❌ Invalid frontmatter: missing closing '---' marker"
   exit 1
 fi
 echo "✅ Frontmatter markers present"
 
-# Check 4: Extract and validate frontmatter
-FRONTMATTER=$(sed -n '/^---$/,/^---$/{ /^---$/d; p; }' "$SETTINGS_FILE")
+# Extract ONLY the opening YAML frontmatter block (stop at second ---)
+FRONTMATTER=$(tr -d '\r' < "$SETTINGS_FILE" | awk 'NR==1 && $0=="---" {in_fm=1; next} in_fm && $0~/^---[[:space:]]*$/ {exit} in_fm {print}')
 
 if [ -z "$FRONTMATTER" ]; then
   echo "❌ Empty frontmatter (nothing between --- markers)"
@@ -60,21 +55,18 @@ if [ -z "$FRONTMATTER" ]; then
 fi
 echo "✅ Frontmatter not empty"
 
-# Check 5: Frontmatter has valid YAML-like structure
-if ! echo "$FRONTMATTER" | grep -q ':'; then
+if ! printf '%s\n' "$FRONTMATTER" | grep -q ':'; then
   echo "⚠️  Warning: Frontmatter has no key:value pairs"
 fi
 
-# Check 6: Look for common fields
 echo ""
 echo "Detected fields:"
-echo "$FRONTMATTER" | grep '^[a-z_][a-z0-9_]*:' | while IFS=':' read -r key value; do
+(printf '%s\n' "$FRONTMATTER" | grep '^[a-zA-Z0-9_-][a-zA-Z0-9_-]*:' || true) | while IFS=':' read -r key value; do
   echo "  - $key: ${value:0:50}"
 done
 
-# Check 7: Validate common boolean fields
 for field in enabled strict_mode; do
-  VALUE=$(echo "$FRONTMATTER" | grep "^${field}:" | sed "s/${field}: *//" || true)
+  VALUE=$(printf '%s\n' "$FRONTMATTER" | grep "^${field}:" | head -1 | sed "s/^${field}:[[:space:]]*//" || true)
   if [ -n "$VALUE" ]; then
     if [ "$VALUE" != "true" ] && [ "$VALUE" != "false" ]; then
       echo "⚠️  Field '$field' should be boolean (true/false), got: $VALUE"
@@ -82,12 +74,11 @@ for field in enabled strict_mode; do
   fi
 done
 
-# Check 8: Check body exists
-BODY=$(awk '/^---$/{i++; next} i>=2' "$SETTINGS_FILE")
+BODY=$(tr -d '\r' < "$SETTINGS_FILE" | awk 'BEGIN{c=0} $0~/^---[[:space:]]*$/{c++; next} c>=2 {print}')
 
 echo ""
 if [ -n "$BODY" ]; then
-  BODY_LINES=$(echo "$BODY" | wc -l | tr -d ' ')
+  BODY_LINES=$(printf '%s\n' "$BODY" | wc -l | tr -d ' ')
   echo "✅ Markdown body present ($BODY_LINES lines)"
 else
   echo "⚠️  No markdown body (frontmatter only)"
@@ -97,5 +88,5 @@ echo ""
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 echo "✅ Settings file structure is valid"
 echo ""
-echo "Reminder: Changes to this file require restarting DeepSeek Harness"
+echo "Note: .agents/<plugin>.local.md is a plugin-local pattern (read by plugin hooks/commands), not a built-in host settings seam."
 exit 0

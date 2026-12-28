@@ -42,6 +42,23 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 
+BASELINE_CONFIGS = {"without_skill", "baseline", "old_skill"}
+TREATMENT_CONFIGS = {"with_skill", "new_skill"}
+
+
+def _select_treatment_baseline(configs: list[str]) -> tuple[str | None, str | None]:
+    """Return (treatment_config, baseline_config) so delta is always treatment - baseline."""
+    if not configs:
+        return None, None
+    treatment = next((c for c in configs if c in TREATMENT_CONFIGS), None)
+    baseline = next((c for c in configs if c in BASELINE_CONFIGS), None)
+    if treatment is None:
+        treatment = next((c for c in configs if c != baseline), None)
+    if baseline is None and len(configs) >= 2:
+        baseline = next((c for c in configs if c != treatment), None)
+    return treatment, baseline
+
+
 def calculate_stats(values: list[float]) -> dict:
     """Calculate mean, stddev, min, max for a list of values."""
     if not values:
@@ -203,13 +220,10 @@ def aggregate_results(results: dict) -> dict:
             "tokens": calculate_stats(tokens)
         }
 
-    # Calculate delta between the first two configs (if two exist)
-    if len(configs) >= 2:
-        primary = run_summary.get(configs[0], {})
-        baseline = run_summary.get(configs[1], {})
-    else:
-        primary = run_summary.get(configs[0], {}) if configs else {}
-        baseline = {}
+    # Calculate delta as treatment - baseline (never inverted alphabetically)
+    treatment_cfg, baseline_cfg = _select_treatment_baseline(configs)
+    primary = run_summary.get(treatment_cfg, {}) if treatment_cfg else {}
+    baseline = run_summary.get(baseline_cfg, {}) if baseline_cfg else {}
 
     delta_pass_rate = primary.get("pass_rate", {}).get("mean", 0) - baseline.get("pass_rate", {}).get("mean", 0)
     delta_time = primary.get("time_seconds", {}).get("mean", 0) - baseline.get("time_seconds", {}).get("mean", 0)
@@ -253,12 +267,18 @@ def generate_benchmark(benchmark_dir: Path, skill_name: str = "", skill_path: st
                 "notes": result["notes"]
             })
 
-    # Determine eval IDs from results
+    # Determine eval IDs and runs_per_configuration dynamically from results
     eval_ids = sorted(set(
         r["eval_id"]
         for config in results.values()
         for r in config
     ))
+    pair_counts: dict[tuple[object, str], int] = {}
+    for config, rlist in results.items():
+        for r in rlist:
+            key = (r["eval_id"], config)
+            pair_counts[key] = pair_counts.get(key, 0) + 1
+    runs_per_configuration = max(pair_counts.values(), default=0)
 
     benchmark = {
         "metadata": {
@@ -268,7 +288,7 @@ def generate_benchmark(benchmark_dir: Path, skill_name: str = "", skill_path: st
             "analyzer_model": "<model-name>",
             "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "evals_run": eval_ids,
-            "runs_per_configuration": 3
+            "runs_per_configuration": runs_per_configuration
         },
         "runs": runs,
         "run_summary": run_summary,
@@ -283,10 +303,11 @@ def generate_markdown(benchmark: dict) -> str:
     metadata = benchmark["metadata"]
     run_summary = benchmark["run_summary"]
 
-    # Determine config names (excluding "delta")
+    # Determine config names (excluding "delta"), ordered treatment first, baseline second
     configs = [k for k in run_summary if k != "delta"]
-    config_a = configs[0] if len(configs) >= 1 else "config_a"
-    config_b = configs[1] if len(configs) >= 2 else "config_b"
+    treatment_cfg, baseline_cfg = _select_treatment_baseline(configs)
+    config_a = treatment_cfg or (configs[0] if len(configs) >= 1 else "config_a")
+    config_b = baseline_cfg or (configs[1] if len(configs) >= 2 else "config_b")
     label_a = config_a.replace("_", " ").title()
     label_b = config_b.replace("_", " ").title()
 

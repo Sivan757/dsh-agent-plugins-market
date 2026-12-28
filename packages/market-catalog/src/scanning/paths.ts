@@ -4,8 +4,7 @@
  *
  * User dimension: `~/.dsh/agent-plugins/` (or `$DSH_HOME/agent-plugins`) —
  * `.sources/` (checkouts), `state.json` (install state), and `data/`
- * (`overrides/`, suite `${PLUGIN_DATA}` directories, and the LSP enable set
- * with the feedback rate-limit stamp).
+ * (`overrides/`, suite `${PLUGIN_DATA}` directories, and the LSP enable set).
  * Project dimension: `<projectRoot>/.dsh/agent-plugins/`, where the project
  * root is the nearest ancestor containing `.git`.
  *

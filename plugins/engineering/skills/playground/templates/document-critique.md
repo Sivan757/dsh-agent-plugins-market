@@ -84,19 +84,29 @@ const suggestion = state.suggestions.find(s => {
 Handle markdown-style formatting inline:
 
 ```javascript
+const escapeHtml = str => String(str).replace(/[&<>"']/g, ch => ({
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&#39;'
+}[ch]));
+
 // Skip ``` lines, wrap content in code-block-wrapper
 if (line.startsWith('```')) {
   inCodeBlock = !inCodeBlock;
   // Open or close wrapper div
 }
 
-// Headers
-if (line.startsWith('# ')) renderedLine = `<h1>...</h1>`;
-if (line.startsWith('## ')) renderedLine = `<h2>...</h2>`;
-
-// Inline formatting (outside code blocks)
-renderedLine = renderedLine.replace(/`([^`]+)`/g, '<code>$1</code>');
-renderedLine = renderedLine.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+// Escape document text before inserting HTML formatting tags
+let renderedLine = escapeHtml(line);
+if (line.startsWith('# ')) renderedLine = `<h1>${escapeHtml(line.slice(2))}</h1>`;
+else if (line.startsWith('## ')) renderedLine = `<h2>${escapeHtml(line.slice(3))}</h2>`;
+else {
+  // Inline formatting (outside code blocks)
+  renderedLine = renderedLine.replace(/`([^`]+)`/g, '<code>$1</code>');
+  renderedLine = renderedLine.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+}
 ```
 
 ## Prompt output generation

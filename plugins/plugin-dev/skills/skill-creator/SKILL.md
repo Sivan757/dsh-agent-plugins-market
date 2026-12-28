@@ -9,10 +9,10 @@ Create, validate, and empirically iterate on DeepSeek Harness **Skills** using r
 
 ## Authoring Location & DSH Contract
 
-- **Where Skills live**: Author personal Skills at `~/.agents/skills/<name>/SKILL.md` (or inside a Plugin at `<plugin>/skills/<name>/SKILL.md`). When creating, updating, or toggling personal Skills conversationally, coordinate with `market_manage` so the catalog and active Preset stay in sync.
+- **Where Skills live**: Author personal Skills at `~/.agents/skills/<name>/SKILL.md` (or inside a Plugin at `<plugin>/skills/<name>/SKILL.md`). When creating, updating, or toggling personal Skills conversationally, coordinate with `agent_plugins_author` (and `agent_plugins_manage` for catalog or Preset sync).
 - **Frontmatter acceptance rules** (enforced by `scripts/quick_validate.py`):
   - `name` (required): kebab-case `^[a-z0-9]+(-[a-z0-9]+)*$`, **3–50 characters**, matching the folder name (preserve original `name` when updating an existing Skill).
-  - `description` (required): non-empty string (no `<` or `>`, ≤1024 chars; ~50–500 chars ideal). State **what** the Skill does and **when** to trigger in third person ("Use when..."), naming concrete user intents and edge contexts to prevent undertriggering.
+  - `description` (required): non-empty string (no `<` or `>`, ≤1024 chars; ~50–500 chars ideal). State **what** the Skill does and **when** to trigger in third person (e.g., `"This skill should be used when..."` or `"<Action>s <target>. Use when..."`, avoiding second-person `"you"`/`"your"`), naming concrete user intents and edge contexts to prevent undertriggering.
   - Optional booleans: `disable-model-invocation` (`true`/`false`), `user-invocable` (`true`/`false`).
   - Optional metadata: `license`, `allowed-tools`, `metadata`, `compatibility` (≤500 chars).
 - **Validate early**: Run `python3 <skill-dir>/scripts/quick_validate.py <path/to/skill>` after drafting or editing (works with or without PyYAML).
@@ -50,7 +50,7 @@ Place artifacts in `<skill-name>-workspace/iteration-<N>/` as a sibling to the S
    ```bash
    python -m scripts.run_eval check <session-id> --skill <name>
    ```
-   Because context is re-sent every step, `total_tokens` is dominated by cache reads—always report output tokens alongside `total_tokens`.
+   This reports `seconds`, `total_tokens`, `output_tokens`, and `tool_calls`. Because context is re-sent every step, `total_tokens` is dominated by cache reads—always report `output_tokens` alongside `total_tokens`.
 4. **Grade, aggregate, and review**:
    - **Grade**: Evaluate each run inline or via `agents/grader.md` and save `grading.json` next to `outputs/` using exact keys `text`, `passed`, and `evidence` (prefer programmatic checks for objective assertions).
    - **Aggregate**: Run from this Skill's directory:
@@ -77,7 +77,7 @@ Triggering is *observed* in DSH subagent session logs (`{"type":"tool/call","dat
    python -m scripts.run_loop init loop/ --skill-path <path-to-skill> --eval-set <eval-set.json>
    ```
    Per iteration:
-   - Spawn one bounded subagent per train query (`"推进到能确定后续做法即可，工具调用不要超过 3 次"`—triggering happens before the first tool call).
+   - Spawn one bounded subagent per train query (`"proceed only until the next action is clear, using at most 3 tool calls"`—triggering happens before the first tool call).
    - Bind & score: `python -m scripts.run_eval bind loop/train-runs.json --query <id> --session <session-id>`, then `python -m scripts.run_eval score loop/train-runs.json --json loop/train-report.json`.
    - Record: `python -m scripts.run_loop record loop/ --iteration <n> --train-report loop/train-report.json`.
    - Propose only if there are failures: `python -m scripts.improve_description prompt --report loop/train-report.json --skill-path <path> --out loop/prompt.txt`, write `<new_description>` to a file, and run `python -m scripts.improve_description accept --report loop/train-report.json --skill-path <path> --candidate <file> --out-history loop/history.json --out loop/next.txt`.

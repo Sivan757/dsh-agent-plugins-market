@@ -13,13 +13,14 @@
  * overrides are configured on the MCP services panel (their own detail
  * dialog), not inside the suite detail preview.
  */
-import { createElement as h, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, createElement as h, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useDisplayText } from '../../ui/translated-text.js'
 import { localeIsChinese } from '../../ui/bilingual-text.js'
 import { useTranslationEnabled } from '../../ui/translation-enabled.js'
 import { pollUntilTranslated } from '../../ui/translation-settle.js'
-import { Button, JsonTree, StateDot, Tag } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, JsonTree, Tag } from '@deepseek-ai/dsh-client-ui-primitives'
 import { DetailModal } from '../../ui/DetailModal.js'
+import { StatusBand } from '../../ui/StatusBand.js'
 import { DocumentTranslationView } from '../../ui/DocumentTranslation.js'
 import { DetailRow, DetailRows, KvGrid, kvCell } from '../../ui/DetailRows.js'
 import { lastChangeLabel } from '../../ui/last-change.js'
@@ -182,7 +183,7 @@ export function SuiteDetailModal({
     title: shownName === undefined ? t('detailTitle') : shownName,
     // No subtitle: the kind and the source are already tags on the identity row,
     // and the source repeats the overview grid's own `来源套件` cell.
-    closeLabel: t('cancel'),
+    closeLabel: t('mcpClose'),
     actions: footerAction(t, detail, { onInstall, onUninstall }),
     children: h(ErrorBoundary, {
       fallback: boundaryError => h('div', { className: css.warnLine }, `${t('actionFail')}: ${boundaryError.message}`),
@@ -193,32 +194,28 @@ export function SuiteDetailModal({
             ? h('div', { className: panelCss.empty }, t('loading'))
             : h(
                 'div',
-                null,
-                h(
-                  'div',
-                  { className: panelCss.hero },
-                  h(StateDot, { state: detail.installed ? (detail.enabled ? 'done' : 'idle') : 'idle' }),
-                  h(
-                    'div',
-                    { className: panelCss.heroText },
-                    h(
-                      'div',
-                      { className: panelCss.heroLine },
-                      h(Tag, { tone: detail.installed ? (detail.enabled ? 'success' : 'neutral') : 'neutral' }, statusLabel),
-                      h(Tag, { tone: 'neutral' }, detail.dimension === 'user' ? t('panelSourceUser') : t('panelSourcePlugin')),
-                      detail.version === null ? null : h(Tag, { tone: 'quiet' }, `v${detail.version}`),
-                      detail.policyBadge === 'blocked'
-                        ? h(Tag, { tone: 'danger' }, t('policyBadgeBlocked'))
-                        : detail.policyBadge === 'required'
-                          ? h(Tag, { tone: 'info' }, t('policyBadgeRequired'))
-                          : detail.policyBadge === 'recommended'
-                            ? h(Tag, { tone: 'success' }, t('policyBadgeRecommended'))
-                            : null
-                    ),
-                    h('p', { className: panelCss.heroMono }, detail.root),
-                    detail.policyNote !== undefined || detail.policyLocked === true ? h('p', { className: css.warnLine }, detail.policyNote ?? t('policyLockedNote')) : null
-                  )
-                ),
+                { className: panelCss.detailStack },
+                h(StatusBand, {
+                  t,
+                  dot: detail.installed ? (detail.enabled ? 'done' : 'idle') : 'idle',
+                  tone: detail.installed ? (detail.enabled ? 'success' : 'neutral') : 'neutral',
+                  labels: h(
+                    Fragment,
+                    null,
+                    h(Tag, { tone: detail.installed ? (detail.enabled ? 'success' : 'neutral') : 'neutral' }, statusLabel),
+                    h(Tag, { tone: 'neutral' }, detail.dimension === 'user' ? t('panelSourceUser') : t('panelSourcePlugin')),
+                    detail.version === null ? null : h(Tag, { tone: 'quiet' }, `v${detail.version}`),
+                    detail.policyBadge === 'blocked'
+                      ? h(Tag, { tone: 'danger' }, t('policyBadgeBlocked'))
+                      : detail.policyBadge === 'required'
+                        ? h(Tag, { tone: 'info' }, t('policyBadgeRequired'))
+                        : detail.policyBadge === 'recommended'
+                          ? h(Tag, { tone: 'success' }, t('policyBadgeRecommended'))
+                          : null
+                  ),
+                  ...(detail.policyNote !== undefined || detail.policyLocked === true ? { reason: detail.policyNote ?? t('policyLockedNote') } : {}),
+                  mono: detail.root
+                }),
                 h(
                   'div',
                   { className: panelCss.block },

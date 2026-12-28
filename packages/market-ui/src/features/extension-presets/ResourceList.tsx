@@ -120,7 +120,12 @@ export function ResourceList({
         stepPreviousLabel={t('tabStepPrevious')}
         stepNextLabel={t('tabStepNext')}
         onReorder={moveFace}
-        items={orderedFaces.map(value => ({ value, text: t(labelOf(value)), id: id + '-' + value, panelId: id + '-' + value + '-panel' }))}
+        items={orderedFaces.map(value => ({
+          value,
+          text: value === 'market' ? t('epTabInstalled') : t(labelOf(value)),
+          id: id + '-' + value,
+          panelId: id + '-' + value + '-panel'
+        }))}
       />
       <div className={panel.shell} role="tabpanel" id={id + '-' + face + '-panel'} aria-labelledby={id + '-' + face}>
         <ResourceSurface

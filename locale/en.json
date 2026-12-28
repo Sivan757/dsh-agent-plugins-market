@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Agent Plugins Market",
+    "title": "Agent Plugins",
     "description": "Install Claude Code, Codex, Cursor, and Kimi plugin repositories as-is and manage skills, commands, agent roles, MCP connectors, language servers, hooks, per-session presets, and enterprise policies in one workspace.",
     "detail": "docs/DETAIL.md"
   }

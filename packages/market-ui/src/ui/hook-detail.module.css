@@ -10,70 +10,26 @@
 .stack {
   display: flex;
   flex-direction: column;
-}
-
-.card {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  /* The leading summary box the market and connector details draw: this one had
-     grown a 14/18 box with a 12px radius of its own. */
-  padding: 12px 14px;
-  border-radius: var(--dsw-radius-lg);
-  background: var(--dsw-alias-bg-layer-2);
-}
-
-.cardTags {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 7px;
-}
-
-.cardName {
-  color: var(--dsw-alias-label-secondary);
-  font-size: 13px;
-  line-height: 20px;
-}
-
-.pathLine {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  min-width: 0;
-}
-
-.pathDot {
-  flex: none;
-  margin-top: 6px;
-}
-
-.pathText {
-  color: var(--dsw-alias-label-secondary);
-  font-family: var(--ds-font-family-code);
-  /* One size for a monospace value line, the same as the shared .monoBlock. */
-  font-size: 11.5px;
-  line-height: 18px;
-  overflow-wrap: anywhere;
+  gap: 16px;
 }
 
 .status {
   margin: 0;
   color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: 13px;
+  line-height: 20px;
 }
 
 .failure {
   margin: 0;
   color: var(--dsw-alias-state-error-primary, var(--dsw-alias-label-secondary));
-  font-size: 12px;
-  line-height: 18px;
+  font-size: 13px;
+  line-height: 20px;
 }
 
 .streamLabel {
   margin: 0 0 6px;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 11px;
-  line-height: 16px;
+  font-size: 12px;
+  line-height: 18px;
 }

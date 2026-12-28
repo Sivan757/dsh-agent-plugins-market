@@ -45,7 +45,7 @@ The specification defines no marketplace format — catalogs of v1 suites are a 
 
 1. `.claude-plugin/marketplace.json` (Claude Code shape).
 2. Root `marketplace.json` — the fallback catalog for layouts without a dedicated one.
-3. No catalog at all — rooted discovery walks the checkout (up to four levels deep) and reads every directory carrying a v1 manifest, so a bare collection is scannable without any catalog file. The first-party collection [dsh-agent-plugins](https://github.com/Sivan757/dsh-agent-plugins) ships this shape: suites under `plugins/`, no catalog manifest.
+3. No catalog at all — rooted discovery walks the checkout (up to four levels deep) and reads every directory carrying a v1 manifest, so a bare collection is scannable without any catalog file. The first-party collection [dsh-agent-plugins-market](https://github.com/Sivan757/dsh-agent-plugins-market) ships this shape: suites under `plugins/`, no catalog manifest.
 
 A catalog entry's `name`/`version`/`description` are fallbacks: a conformant suite's own `plugin.json` wins for every field it declares. Entries may add display metadata the portable manifest cannot express (`category`, `keywords`). Entry sources resolve relative to the catalog's checkout; with no `source`, each entry resolves against the catalog checkout's own containers.
 

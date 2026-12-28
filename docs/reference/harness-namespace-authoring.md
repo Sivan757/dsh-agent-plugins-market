@@ -1,6 +1,6 @@
 # The com.deepseek.harness namespace
 
-Agent Plugins v1 fixes a suite's component set to two types — skills (`skills/<name>/SKILL.md`) and MCP servers (`mcp.json`) — and closes the manifest. Everything else a DeepSeek Harness session consumes (slash commands, agent roles, hooks, LSP declarations, per-server MCP policy) rides the suite's **client extension namespace** under [Agent Plugins specification](https://agent-plugins.org/specification) §8: manifest data in `plugin.json` → `extensions["com.deepseek.harness"]`, files in the top-level `com.deepseek.harness/` directory. The authoritative contract lives in the market plugin's [`schemas/com.deepseek.harness/spec.md`](https://github.com/Sivan757/dsh-agent-plugins-market/blob/dev/packages/market-catalog/schemas/com.deepseek.harness/spec.md); this page is the authoring guide for suite repositories.
+Agent Plugins v1 fixes a suite's component set to two types — skills (`skills/<name>/SKILL.md`) and MCP servers (`mcp.json`) — and closes the manifest. Everything else a DeepSeek Harness session consumes (slash commands, agent roles, output styles, hooks, LSP declarations, per-server MCP policy) rides the suite's **client extension namespace** under [Agent Plugins specification](https://agent-plugins.org/specification) §8: manifest data in `plugin.json` → `extensions["com.deepseek.harness"]`, files in the top-level `com.deepseek.harness/` directory. The authoritative contract lives in the market plugin's [`schemas/com.deepseek.harness/spec.md`](https://github.com/Sivan757/dsh-agent-plugins-market/blob/dev/packages/market-catalog/schemas/com.deepseek.harness/spec.md); this page is the authoring guide for suite repositories.
 
 ## Opening the namespace
 
@@ -30,6 +30,7 @@ my-suite/
 └── com.deepseek.harness/
     ├── commands/*.md             # slash commands
     ├── agents/*.md               # agent role cards
+    ├── output-styles/*.md        # output styles
     ├── hooks/hooks.json          # command hooks (event table)
     └── lsp.json                  # LSP server declarations
 ```
@@ -52,6 +53,20 @@ Deploy to $ARGUMENTS following the release checklist.
 ### Agent roles — `com.deepseek.harness/agents/*.md`
 
 Frontmatter: `name` (kebab-case, 3–50 chars), `description` (when to delegate), optional `model` + `provider` (an exact pair routes the child's model; anything else inherits the parent), optional `reasoningEffort`, optional `disabled: true`. Body is the agent's system prompt and must be self-contained.
+
+### Output styles — `com.deepseek.harness/output-styles/*.md`
+
+Frontmatter: optional `name` (defaults to the file's relative path without `.md`), optional `description` (shown in the style selector), optional `keep-coding-instructions: true`. Body is the style instructions delivered to the session (required; empty bodies are skipped with a scan note).
+
+```markdown
+---
+name: concise-reviewer
+description: Direct, high-signal review responses
+keep-coding-instructions: true
+---
+
+Lead with findings ordered by severity and keep explanations brief.
+```
 
 ### Hooks — `com.deepseek.harness/hooks/hooks.json`
 
@@ -100,13 +115,13 @@ Client policy keyed by the server's own `mcp.json` name; the portable file stays
 
 ## Failure behavior
 
-| Situation                                                                        | Behavior                                                |
-| -------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| `schemaVersion` missing or unsupported                                           | Namespace seats skipped; portable core loads; scan note |
-| One command / agent / hook / LSP entry invalid                                   | That entry skipped with a diagnostic; the rest load     |
-| Path resolves outside the suite root                                             | That path rejected                                      |
-| Root-level `commands/`, `agents/`, `hooks/`, `.mcp.json` (outside the namespace) | Reported as unread for this dialect                     |
+| Situation                                                                                          | Behavior                                                |
+| -------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| `schemaVersion` missing or unsupported                                                             | Namespace seats skipped; portable core loads; scan note |
+| One command / agent / output style / hook / LSP entry invalid                                      | That entry skipped with a diagnostic; the rest load     |
+| Path resolves outside the suite root                                                               | That path rejected                                      |
+| Root-level `commands/`, `agents/`, `output-styles/`, `hooks/`, `.mcp.json` (outside the namespace) | Reported as unread for this dialect                     |
 
 ## Worked example
 
-The [plugin-dev plugin](https://github.com/Sivan757/dsh-agent-plugins/tree/main/plugins/plugin-dev) declares the namespace and ships one command and three agent roles; the [toolkit plugin](https://github.com/Sivan757/dsh-agent-plugins/tree/main/plugins/toolkit) ships five commands and two agent roles; the [engineering plugin](https://github.com/Sivan757/dsh-agent-plugins/tree/main/plugins/engineering) ships eleven commands and twelve agent roles, and drives its workflow scripts through `${PLUGIN_ROOT}` — the [dsh-agent-plugins](https://github.com/Sivan757/dsh-agent-plugins) repository doubles as the reference implementation.
+The [plugin-dev plugin](https://github.com/Sivan757/dsh-agent-plugins-market/tree/main/plugins/plugin-dev) declares the namespace and ships one command and three agent roles; the [toolkit plugin](https://github.com/Sivan757/dsh-agent-plugins-market/tree/main/plugins/toolkit) ships five commands, two agent roles, and two output styles; the [engineering plugin](https://github.com/Sivan757/dsh-agent-plugins-market/tree/main/plugins/engineering) ships one command and four agent roles; the [legacy-modernization plugin](https://github.com/Sivan757/dsh-agent-plugins-market/tree/main/plugins/legacy-modernization) ships ten commands, eight agent roles, and six workflow scripts driven through `${PLUGIN_ROOT}`; and [safety-guard](https://github.com/Sivan757/dsh-agent-plugins-market/tree/main/plugins/safety-guard) / [lsp-essentials](https://github.com/Sivan757/dsh-agent-plugins-market/tree/main/plugins/lsp-essentials) demonstrate hooks and LSP declarations — the [dsh-agent-plugins-market](https://github.com/Sivan757/dsh-agent-plugins-market) repository doubles as the reference implementation.

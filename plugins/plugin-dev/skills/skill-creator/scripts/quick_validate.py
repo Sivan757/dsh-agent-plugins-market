@@ -179,6 +179,9 @@ def validate_skill(skill_path):
         return False, (
             f"Name '{name}' must be kebab-case (lowercase letters, digits, single hyphens)"
         )
+    expected_name = skill_path.resolve().name
+    if name != expected_name:
+        return False, f"Name '{name}' must match skill directory name '{expected_name}'"
 
     description = frontmatter.get("description")
     if not isinstance(description, str):

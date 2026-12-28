@@ -20,14 +20,18 @@ export interface Market {
 export async function dismissHostPrompts(page: Page): Promise<void> {
   const dialogs = page.locator('[role="dialog"]:visible')
   let quiet = 0
-  for (let attempt = 0; attempt < 12; attempt += 1) {
+  let seenDialog = false
+  for (let attempt = 0; attempt < 48; attempt += 1) {
     const count = await dialogs.count()
     if (count === 0) {
       quiet += 1
-      if (quiet >= 2) return
+      // Host 0.4.0-rc.1 mounts its "Get started" dialog after first paint. Wait
+      // up to 4.8s for it to appear; after a close, two quiet reads (0.6s) suffice.
+      if (quiet >= (seenDialog ? 2 : 16)) return
       await page.waitForTimeout(300)
       continue
     }
+    seenDialog = true
     quiet = 0
     const dialog = dialogs.last()
     const close = dialog.getByRole('button', { name: 'Close' })
@@ -44,7 +48,27 @@ export async function dismissHostPrompts(page: Page): Promise<void> {
     }
     await page.waitForTimeout(400)
   }
-  throw new Error('the host kept a prompt dialog open after 12 close attempts')
+  throw new Error('the host kept a prompt dialog open after 48 close attempts')
+}
+
+/**
+ * Click a control after clearing any host onboarding dialog. Starting with host
+ * 0.4.0-rc.1 the "Get started" dialog can mount a second after first paint, after
+ * a quiet `dismissHostPrompts` pass already returned; retry the click after
+ * dismissing again so the suite does not depend on that mount timing.
+ */
+export async function clickDismissingHostPrompts(page: Page, target: Locator): Promise<void> {
+  let lastError: unknown
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    await dismissHostPrompts(page)
+    try {
+      await target.click({ timeout: 2_000 })
+      return
+    } catch (error) {
+      lastError = error
+    }
+  }
+  throw lastError
 }
 
 /**
@@ -54,11 +78,8 @@ export async function dismissHostPrompts(page: Page): Promise<void> {
 async function openMarket(page: Page): Promise<void> {
   await page.goto(readHostTarget().url)
   await page.waitForLoadState('load')
-  // The shell paints before the boot-time prompt appears, so the dismissal
-  // waits for two quiet reads rather than treating the first empty one as done.
-  await dismissHostPrompts(page)
   await expect(page.getByRole('button', { name: 'Account menu' })).toBeVisible()
-  await page.getByRole('button', { name: 'Account menu' }).click()
+  await clickDismissingHostPrompts(page, page.getByRole('button', { name: 'Account menu' }))
   await page.getByRole('menuitem', { name: 'Settings' }).click()
   await page.getByRole('dialog', { name: 'Settings' }).waitFor()
   await page.getByRole('button', { name: 'Agent Plugins' }).click()

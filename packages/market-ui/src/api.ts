@@ -410,9 +410,9 @@ export async function setMcpServerToolLoading(suiteId: string, serverKey: string
 }
 
 /** Trigger explicit host OAuth authorization (or sign-out + re-authorize) for one MCP server. */
-export async function reauthorizeMcpServer(serverName: string): Promise<McpAuthorizeResult> {
+export async function reauthorizeMcpServer(serverName: string, reset = true): Promise<McpAuthorizeResult> {
   return withBusyOperation(async () => {
-    return await postAction('mcp-reauthorize', { serverName })
+    return await postAction('mcp-reauthorize', { serverName, reset })
   })
 }
 
@@ -862,19 +862,4 @@ export async function approvePolicy(fingerprint: string): Promise<EnterprisePoli
     const payload = await postOkJson<{ policy: EnterprisePolicyOverview }>(MARKET_ROUTES.policyApprove, { fingerprint }, 'policy approve failed')
     return payload.policy
   })
-}
-
-/**
- * Fetch the embedded Online Market HTML through the host process so Electron
- * desktop (`file://`) and proxied environments bypass third-party `frame-ancestors`
- * CSP restrictions cleanly.
- */
-export async function fetchOnlineMarketHtml(lang: 'zh' | 'en' | 'ja', refresh = false): Promise<string> {
-  const url = `${MARKET_ROUTES.onlineMarket}?${new URLSearchParams({ lang, ...(refresh ? { refresh: '1' } : {}) })}`
-  const response = await boundedFetch(url, { credentials: 'same-origin' }, 20_000)
-  const payload = (await response.json().catch(() => ({}))) as { ok?: boolean; html?: string; error?: string }
-  if (!response.ok || payload.ok !== true || typeof payload.html !== 'string') {
-    throw statusError(payload.error, 'online market fetch failed', response.status)
-  }
-  return payload.html
 }

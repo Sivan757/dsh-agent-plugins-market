@@ -42,7 +42,7 @@ const bindingSchema = z.object({ version: z.literal(1), roleId: z.string().min(1
 const durableBindingSchema = bindingSchema.extend({ childId: z.string().min(1) }).strict()
 type DurableBinding = z.infer<typeof durableBindingSchema>
 
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@deepseek-ai/dsh-llm/types' {
   interface MessageSourceMap {
     /** The known user/message envelope keeps this plugin-owned role snapshot replayable. */
     'agent-role-child-binding': { kind: 'agent-role-child-binding'; form: 'context'; binding: DurableBinding }

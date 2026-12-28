@@ -40,6 +40,9 @@ export function createSharedMcpMount(ctx: Context, dataRoot: string): SharedMcpM
     reconcile: suites => registry.reconcile(suites),
     disposeAll: () => registry.disposeAll(),
     toolOwnership: () => registry.toolOwnership(),
+    serverOwners: () => registry.serverOwners(),
+    allowsToolName: toolName => registry.allowsToolName(toolName),
+    probe: serverName => registry.probe(serverName),
     assertMounted: (suite, diagnostics, failed) => {
       const key = suite.sourceId + '/' + suite.id
       for (const serverKey of Object.keys(suite.mcp?.servers ?? {})) {

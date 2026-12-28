@@ -3,6 +3,7 @@
 // session-review vocabulary, with vendor words renamed for this runtime.
 export default {
   "DSH_KNOWN_RECORD_TYPES": [
+    "action-cards/decision",
     "agent-preset/selected",
     "agent/inbox/spliced",
     "approval/asked",
@@ -18,12 +19,16 @@ export default {
     "compaction/start",
     "compaction/summary",
     "deliverables/presented",
+    "developer/message",
     "feedback/message-delete",
     "feedback/message-put",
     "feedback/record",
     "goal/change",
     "hook/invoked",
     "hook/result",
+    "image/offload",
+    "job/registered",
+    "job/settled",
     "llm/retry",
     "llm/retry-started",
     "model/selection",
@@ -48,6 +53,7 @@ export default {
     "team/member",
     "team/message/delivered",
     "team/message/queued",
+    "team/mode",
     "team/task",
     "text-chunks",
     "todo/write",
@@ -65,7 +71,10 @@ export default {
     "turn/end",
     "turn/start",
     "user/message",
-    "web/deepseek-search-llm-request"
+    "web/deepseek-search-llm-request",
+    "working-directory/change",
+    "workspace-root/change",
+    "workspace/changes"
   ],
   "WORK_AREA_RULES": [
     [
@@ -392,7 +401,7 @@ export default {
     "flags": "i"
   },
   "SKILL_MENTION_RE": {
-    "source": "(?<![\\w-])\\$([a-z0-9]+(?:-[a-z0-9]+)+)(?![\\w-])",
+    "source": "(?:(?<![\\w-])\\$([a-z0-9]+(?:-[a-z0-9]+)+)(?![\\w-])|(?:^|(?<=\\s))/([a-z][a-z0-9]+(?:-[a-z0-9]+)*)(?![\\w./:-]))",
     "flags": "i"
   },
   "DSH_SANDBOX_DENIED_RE": {

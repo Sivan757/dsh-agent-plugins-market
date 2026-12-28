@@ -251,8 +251,8 @@ export function checkAgentNotes(noteFiles) {
   return findings
 }
 
-/** Evaluate H4: user-facing terminology parity across locales*.ts and docs/user/*.md. */
-export function checkTerminologyParity(localePairs, guideFiles) {
+/** Evaluate H4: user-facing terminology parity and package brand title alignment. */
+export function checkTerminologyParity(localePairs, guideFiles, packageMetaTitles) {
   const findings = []
   for (const { file, zh, en } of localePairs) {
     for (const [key, zhVal] of zh.entries()) {
@@ -263,6 +263,24 @@ export function checkTerminologyParity(localePairs, guideFiles) {
     for (const [key, enVal] of en.entries()) {
       if (DEPRECATED_EN_TERM_RE.test(enVal)) {
         findings.push({ rule: 'H4', code: 'deprecated-en-term', message: `${file}: en.${key} uses deprecated term "suite"` })
+      }
+    }
+    if (file === 'packages/market-ui/src/locales.ts' && packageMetaTitles !== undefined) {
+      const zhNav = zh.get('nav')
+      const enNav = en.get('nav')
+      if (zhNav !== undefined && packageMetaTitles.zh !== undefined && packageMetaTitles.zh !== zhNav) {
+        findings.push({
+          rule: 'H4',
+          code: 'brand-title-mismatch',
+          message: `locale/zh.json meta.title (${JSON.stringify(packageMetaTitles.zh)}) must match locales.ts zh.nav (${JSON.stringify(zhNav)})`
+        })
+      }
+      if (enNav !== undefined && packageMetaTitles.en !== undefined && packageMetaTitles.en !== enNav) {
+        findings.push({
+          rule: 'H4',
+          code: 'brand-title-mismatch',
+          message: `locale/en.json meta.title (${JSON.stringify(packageMetaTitles.en)}) must match locales.ts en.nav (${JSON.stringify(enNav)})`
+        })
       }
     }
   }
@@ -379,6 +397,29 @@ function selfTest() {
   const h4Res = checkTerminologyParity([{ file: 'locales.ts', zh: badTermLocales.get('zh'), en: badTermLocales.get('en') }], badTermGuides)
   assert(h4Res.filter(f => f.code === 'deprecated-zh-term').length === 2, 'H4 catches deprecated Chinese term in locales and docs')
   assert(h4Res.filter(f => f.code === 'deprecated-en-term').length === 2, 'H4 catches deprecated English term in locales and docs')
+
+  const brandLocales = parseLocaleDictionaries(`export const zh = { nav: 'Agent 扩展' }\nexport const en = { nav: 'Agent Plugins' }\n`)
+  assert(
+    checkTerminologyParity([{ file: 'packages/market-ui/src/locales.ts', zh: brandLocales.get('zh'), en: brandLocales.get('en') }], cleanGuides, {
+      zh: 'Agent 扩展',
+      en: 'Agent Plugins'
+    }).length === 0,
+    'H4 accepts matched package meta.title and locales nav'
+  )
+  assert(
+    checkTerminologyParity([{ file: 'packages/market-ui/src/locales.ts', zh: brandLocales.get('zh'), en: brandLocales.get('en') }], cleanGuides, {
+      zh: 'Agent 插件市场',
+      en: 'Agent Plugins Market'
+    }).filter(f => f.code === 'brand-title-mismatch').length === 2,
+    'H4 catches brand title drift between locale/*.json and locales.ts nav'
+  )
+}
+
+function readPackageMetaTitle(relPath) {
+  const full = join(ROOT, relPath)
+  if (!existsSync(full)) return undefined
+  const parsed = JSON.parse(readFileSync(full, 'utf8'))
+  return typeof parsed?.meta?.title === 'string' ? parsed.meta.title : undefined
 }
 
 function main() {
@@ -400,7 +441,11 @@ function main() {
   const rootFiles = listTrackedRootFiles()
   const notes = collectMarkdownUnder(join(ROOT, '.agents', 'notes'))
   const guides = collectMarkdownUnder(join(ROOT, 'docs', 'user'))
-  const findings = [...checkRootAllowlist(rootFiles), ...checkLocalePairs(pairs), ...checkAgentNotes(notes), ...checkTerminologyParity(pairs, guides)]
+  const packageMetaTitles = {
+    zh: readPackageMetaTitle('locale/zh.json'),
+    en: readPackageMetaTitle('locale/en.json')
+  }
+  const findings = [...checkRootAllowlist(rootFiles), ...checkLocalePairs(pairs), ...checkAgentNotes(notes), ...checkTerminologyParity(pairs, guides, packageMetaTitles)]
 
   if (useJson) {
     console.log(JSON.stringify({ rootFiles: rootFiles.length, localeFiles: pairs.length, noteFiles: notes.size, guideFiles: guides.size, findings }, null, 2))

@@ -4,11 +4,12 @@
  * place through the host disclosure row.
  * @module client/ui/UserEntryDetail
  */
-import { createElement as h, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Button, StateDot, Tag } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Fragment, createElement as h, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Button, Tag } from '@deepseek-ai/dsh-client-ui-primitives'
 import { DetailModal } from './DetailModal.js'
 import { DocumentTranslationView } from './DocumentTranslation.js'
-import { DetailRow, DetailRows, kvCell } from './DetailRows.js'
+import { DetailRow, DetailRows, KvGrid, kvCell } from './DetailRows.js'
+import { StatusBand } from './StatusBand.js'
 import { lastChangeLabel } from './last-change.js'
 import { commandCallName } from '../../../market-contracts/src/model/command-names.js'
 import type { Translate } from '../i18n.js'
@@ -30,11 +31,11 @@ export interface UserEntryDetailProps {
   onClose: () => void
   /**
    * Removes this entry's file. Offered only for a user-authored entry, on the
-   * dialog's footer row beside the close action: a detail states facts in its
-   * body and carries its actions on the bottom edge, where the card's own
-   * danger icon also leads.
+   * dialog's footer row beside the edit action.
    */
   onDelete?: () => void
+  /** Opens the editor for this entry when editable. */
+  onEdit?: () => void
 }
 
 /** The entry's document, its overview, and its metadata. */
@@ -109,84 +110,75 @@ export function UserEntryDetailModal(props: UserEntryDetailProps): ReactNode {
   const title = kind === 'commands' ? commandCallName(entry.name) : entry.name
   const description = useDisplayText(translatedDescription, entry.description, t, view)
   const docName = kind === 'skills' ? 'SKILL.md' : `${entry.name}.md`
+  const rawArgumentHint = entry.metadata['argument-hint'] ?? entry.metadata['argumentHint']
+  const argumentHint = typeof rawArgumentHint === 'string' && rawArgumentHint.trim() !== '' ? rawArgumentHint.trim() : undefined
+  const overviewCells = [
+    updated === null ? null : kvCell(t('updatedLabel'), updated, false, 'updated'),
+    kind === 'commands' && argumentHint !== undefined ? kvCell(t('commandArgumentHint'), argumentHint, true, 'argumentHint') : null,
+    ...(kind === 'agents' ? routingRows(t, entry.metadata) : [])
+  ].filter((cell): cell is ReactNode => cell !== null && cell !== undefined)
   return h(
     DetailModal,
     {
       open: true,
       onClose: props.onClose,
       title,
-      closeLabel: t('cancel'),
-      // One row for every action: the detail body holds the facts and the
-      // document, so a reader never meets a button beside the text they came to
-      // read. The card keeps its own danger icon and opens the same confirmation.
+      closeLabel: t('mcpClose'),
       actions: [
         props.onDelete === undefined
           ? null
           : h(Button, { key: 'delete', variant: 'ghost', title: t('panelDeleteTitle', { name: entry.name }), onClick: props.onDelete }, t('panelDelete')),
-        h(Button, { key: 'done', variant: 'outline', onClick: props.onClose }, t('detailDone'))
+        props.onEdit === undefined ? null : h(Button, { key: 'edit', variant: 'outline', onClick: props.onEdit }, t('panelEdit'))
       ]
     },
     h(
       'div',
-      { className: css.hero },
-      h(StateDot, { state: entry.disabled ? 'idle' : 'done' }),
-      h(
-        'div',
-        { className: css.heroText },
-        h(
-          'div',
-          { className: css.heroLine },
+      { className: css.detailStack },
+      h(StatusBand, {
+        t,
+        dot: entry.disabled ? 'idle' : 'done',
+        tone: entry.disabled ? 'neutral' : 'success',
+        labels: h(
+          Fragment,
+          null,
           h(Tag, { tone: entry.disabled ? 'quiet' : 'success' }, entry.disabled ? t('disabledLabel') : t('enabledLabel')),
           h(Tag, null, provenance),
           entry.suiteName === undefined ? null : h(Tag, { tone: 'quiet' }, entry.suiteName)
         ),
-        h('p', { className: css.heroMono }, entry.path)
-      )
-    ),
-    h(
-      'div',
-      { className: css.block },
-      h('h4', { className: css.blockHead }, t('overviewSection')),
+        mono: entry.path
+      }),
+      overviewCells.length === 0 ? null : h('div', { className: css.block }, h('h4', { className: css.blockHead }, t('overviewSection')), h(KvGrid, { cells: overviewCells })),
+      description === undefined || description === ''
+        ? null
+        : h('div', { className: css.block }, h('h4', { className: css.blockHead }, t('detailDescriptionLabel')), h('p', { className: css.detailProse }, description)),
       h(
-        'dl',
-        { className: css.kvGrid },
-        kvCell(t('sourceLabel'), entry.suiteName ?? t('panelSourceUser')),
-        kvCell(t('detailTypeLabel'), entry.origin === 'user' ? t('panelSourceUser') : t('panelSourcePlugin')),
-        kvCell(t('diskPathLabel'), entry.path, true),
-        updated === null ? null : kvCell(t('updatedLabel'), updated),
-        kind === 'agents' ? routingRows(t, entry.metadata) : null
-      )
-    ),
-    description === undefined || description === ''
-      ? null
-      : h('div', { className: css.block }, h('h4', { className: css.blockHead }, t('detailDescriptionLabel')), h('p', { className: css.detailProse }, description)),
-    h(
-      'div',
-      { className: css.block },
-      h('h4', { className: css.blockHead }, t(kind === 'skills' ? 'docSectionSkill' : kind === 'commands' ? 'docSectionCommand' : 'docSectionPersona')),
-      h(
-        DetailRows,
-        { documentHeaders: true },
-        h(DocumentTranslationView, {
-          key: entryId,
-          t,
-          open,
-          original: document,
-          originalLoading: open && document === undefined && documentError === undefined,
-          originalError: documentError,
-          retryOriginal: () => setDocumentAttempt(value => value + 1),
-          load: retry => fetchDocumentTranslation(kind, entryId, sessionId, retry),
-          render: ({ controls, body }) =>
-            h(DetailRow, {
-              name: docName,
-              // The hint names what the click does, so it flips with the row.
-              summary: t(open ? 'detailDocCollapseHint' : 'detailDocHint'),
-              open,
-              onToggle: () => setOpen(!open),
-              headerActions: controls,
-              children: body
-            })
-        })
+        'div',
+        { className: css.block },
+        h('h4', { className: css.blockHead }, t(kind === 'skills' ? 'docSectionSkill' : kind === 'commands' ? 'docSectionCommand' : 'docSectionPersona')),
+        h(
+          DetailRows,
+          { documentHeaders: true },
+          h(DocumentTranslationView, {
+            key: entryId,
+            t,
+            open,
+            original: document,
+            originalLoading: open && document === undefined && documentError === undefined,
+            originalError: documentError,
+            retryOriginal: () => setDocumentAttempt(value => value + 1),
+            load: retry => fetchDocumentTranslation(kind, entryId, sessionId, retry),
+            render: ({ controls, body }) =>
+              h(DetailRow, {
+                name: docName,
+                // The hint names what the click does, so it flips with the row.
+                summary: t(open ? 'detailDocCollapseHint' : 'detailDocHint'),
+                open,
+                onToggle: () => setOpen(!open),
+                headerActions: controls,
+                children: body
+              })
+          })
+        )
       )
     )
   )
@@ -199,7 +191,7 @@ export function UserEntryDetailModal(props: UserEntryDetailProps): ReactNode {
  * row says so instead of disappearing — the reader is asking what this agent
  * will run on, and a missing row cannot answer that.
  */
-function routingRows(t: Translate, metadata: Record<string, unknown>): ReactNode {
+function routingRows(t: Translate, metadata: Record<string, unknown>): ReactNode[] {
   const model = typeof metadata['model'] === 'string' ? metadata['model'] : undefined
   const provider = typeof metadata['provider'] === 'string' ? metadata['provider'] : undefined
   const snake = typeof metadata['reasoning_effort'] === 'string' ? metadata['reasoning_effort'] : undefined

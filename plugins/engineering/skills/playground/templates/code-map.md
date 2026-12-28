@@ -45,7 +45,7 @@ Use an `<svg>` element with dynamically generated nodes and paths. Key patterns:
 ```javascript
 const nodes = [
   { id: 'api-client', label: 'API Client', subtitle: 'src/api/client.ts',
-    x: 100, y: 50, w: 140, h: 45, layer: 'client', color: '#dbeafe' },
+    x: 100, y: 50, w: 140, h: 45, layer: 'client', fill: '#1e3a5f', stroke: '#60a5fa', text: '#f8fafc' },
   // ...
 ];
 
@@ -136,16 +136,18 @@ For a specific codebase, pre-populate with:
 
 Organize nodes in horizontal bands by layer, with consistent spacing.
 
-## Layer color palette (light theme)
+## Layer color palette (dark theme)
 
-| Layer | Node fill | Description |
-|---|---|---|
-| Client/UI | #dbeafe (blue-100) | React components, hooks, pages |
-| Server/API | #fef3c7 (amber-100) | Express routes, middleware, handlers |
-| SDK/Core | #f3e8ff (purple-100) | Core libraries, SDK wrappers |
-| Agent/Logic | #dcfce7 (green-100) | Business logic, agents, processors |
-| Data | #fce7f3 (pink-100) | Database, cache, storage |
-| External | #fbcfe8 (pink-200) | Third-party services, APIs |
+Use dark-tinted fills paired with high-contrast light labels (`#f8fafc` primary, `#cbd5e1` subtitle) and colored borders so nodes remain legible against the dark canvas:
+
+| Layer | Node fill | Stroke | Text | Description |
+|---|---|---|---|---|
+| Client/UI | #1e3a5f | #60a5fa | #f8fafc | React components, hooks, pages |
+| Server/API | #451a03 | #fbbf24 | #f8fafc | Express routes, middleware, handlers |
+| SDK/Core | #3b0764 | #c084fc | #f8fafc | Core libraries, SDK wrappers |
+| Agent/Logic | #052e16 | #4ade80 | #f8fafc | Business logic, agents, processors |
+| Data | #500724 | #f472b6 | #f8fafc | Database, cache, storage |
+| External | #1f2937 | #9ca3af | #f8fafc | Third-party services, APIs |
 
 ## Example topics
 

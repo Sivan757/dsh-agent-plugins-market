@@ -6,7 +6,6 @@ import {
   Tooltip,
   Toast,
   IconSettingsOutlineMedium,
-  IconPlusOutlineMedium,
   IconChevronDownOutlineRegular,
   IconCloseOutlineMedium,
   IconEllipsisOutlineMedium,
@@ -33,12 +32,14 @@ import { useAssistantEnabled } from '../../ui/capabilities.js'
 import { useTranslationEnabled } from '../../ui/translation-enabled.js'
 import { AiSelectionModal } from '../../ui/AiSelectionModal.js'
 import { DetailModal } from '../../ui/DetailModal.js'
+import { AddEntryMenu } from '../../ui/AddEntryMenu.js'
+import { buildChatCreationPrompt } from '../../ui/chat-prompts.js'
 import css from './presets.module.css'
 import entryCss from './entry.module.css'
 import { AgentExtensionIcon } from '../../ui/AgentExtensionIcon.js'
 import sourceCss from '../../ui/source-strip.module.css'
 import panelCss from '../../ui/panel.module.css'
-import { ReadFailed } from '../../ui/panel.js'
+import { ConfirmModal, ReadFailed } from '../../ui/panel.js'
 import rc from '../../ui/resource-card.module.css'
 
 /** Re-exported from the leaf so an existing import from this module keeps working. */
@@ -51,12 +52,13 @@ export interface ExtensionPresetEntryProps {
   observer?: ExtensionWindowObserver
   /** Host-computed projection values; absent outside a session-scoped seat. */
   useProjection?: UseSessionProjection
+  onStartChat?: ((prompt: string) => void) | undefined
 }
 
 export function ExtensionPresetEntry(props: ExtensionPresetEntryProps): ReactNode {
   return h(SessionEntry, { ...props, key: props.sessionId })
 }
-function SessionEntry({ sessionId, t, renderDetail, observer, useProjection }: ExtensionPresetEntryProps): ReactNode {
+function SessionEntry({ sessionId, t, renderDetail, observer, useProjection, onStartChat }: ExtensionPresetEntryProps): ReactNode {
   const { data, error, mutate, retry, refresh } = useExtensionWindow(sessionId, observer)
   const selected = data?.intendedSelection ?? data?.state.selection
   const [menu, setMenu] = useState(false),
@@ -526,9 +528,22 @@ function SessionEntry({ sessionId, t, renderDetail, observer, useProjection }: E
                   <IconSparkleMedium size={16} />
                 </button>
               )}
-              <button type="button" className={rc.iconBtn} aria-label={t('epSaveAs')} title={t('epSaveAs')} disabled={writes > 0 || savedDirty} onClick={() => beginName('save')}>
-                <IconPlusOutlineMedium size={16} />
-              </button>
+              <AddEntryMenu
+                addLabel={t('epSaveAs')}
+                onAddForm={() => beginName('save')}
+                onStartChat={
+                  onStartChat === undefined
+                    ? undefined
+                    : () =>
+                        transition(() => {
+                          setManager(false)
+                          onStartChat(buildChatCreationPrompt(t, 'presets'))
+                        })
+                }
+                createByFormLabel={t('epSaveAs')}
+                createViaChatLabel={t('epCreateViaChat')}
+                busy={writes > 0 || savedDirty}
+              />
               <Menu
                 open={actionsOpen}
                 onClose={() => setActionsOpen(false)}
@@ -595,13 +610,15 @@ function SessionEntry({ sessionId, t, renderDetail, observer, useProjection }: E
       <DetailModal
         open={naming !== null}
         title={t(naming === 'rename' ? 'epRename' : 'epSave')}
-        closeLabel={t('epClose')}
+        closeLabel={t('epCancel')}
+        size="sm"
+        frame={false}
         onClose={() => {
           if (!writes) setNaming(null)
         }}
         actions={
           <>
-            <Button onClick={() => setNaming(null)} disabled={writes > 0}>
+            <Button variant="outline" onClick={() => setNaming(null)} disabled={writes > 0}>
               {t('epCancel')}
             </Button>
             <Button variant="primary" disabled={writes > 0 || !newName.trim() || duplicate} onClick={save}>
@@ -624,44 +641,50 @@ function SessionEntry({ sessionId, t, renderDetail, observer, useProjection }: E
         {duplicate && <p role="alert">{t('epDuplicate')}</p>}
         {feedback.startsWith(t('epFailed')) && <p role="alert">{feedback}</p>}
       </DetailModal>
-      <DetailModal
-        open={deletingId !== undefined}
-        title={t('epDelete')}
-        description={t('epDeleteConfirm')}
-        closeLabel={t('epClose')}
+      <ConfirmModal
+        state={
+          deletingId === undefined
+            ? undefined
+            : {
+                title: t('epDelete'),
+                description: t('epDeleteConfirm'),
+                onConfirm: () =>
+                  report(async () => {
+                    const next = await mutate('delete', { id: deletingId })
+                    if (deletingId === editing) loadEditor(next.library)
+                    else draftRevision.current = next.library.revision
+                    setDeletingId(undefined)
+                  })
+              }
+        }
+        confirmLabel={t('epDelete')}
+        cancelLabel={t('epCancel')}
+        busy={writes > 0}
         onClose={() => {
           if (!writes) setDeletingId(undefined)
         }}
-        actions={
-          <Button
-            disabled={writes > 0}
-            onClick={() =>
-              void report(async () => {
-                const next = await mutate('delete', { id: deletingId })
-                if (deletingId === editing) loadEditor(next.library)
-                else draftRevision.current = next.library.revision
-                setDeletingId(undefined)
-              })
-            }
-          >
-            {t('epDelete')}
-          </Button>
-        }
       />
       <DetailModal
         open={clipboard !== null}
         title={t(clipboard === 'copy' ? 'epCopy' : 'epPaste')}
         description={t(clipboard === 'copy' ? 'epCopyFallback' : 'epPasteHint')}
-        closeLabel={t('epClose')}
+        closeLabel={t(clipboard === 'paste' ? 'epCancel' : 'epClose')}
+        size="sm"
+        frame={false}
         onClose={() => {
           if (!writes) setClipboard(null)
         }}
         actions={
-          clipboard === 'paste' ? (
-            <Button disabled={writes > 0 || !clipText.trim()} onClick={() => importText(clipText)}>
-              {t('epImport')}
+          <>
+            <Button variant="outline" disabled={writes > 0} onClick={() => setClipboard(null)}>
+              {t(clipboard === 'paste' ? 'epCancel' : 'epClose')}
             </Button>
-          ) : undefined
+            {clipboard === 'paste' ? (
+              <Button variant="primary" disabled={writes > 0 || !clipText.trim()} onClick={() => importText(clipText)}>
+                {t('epImport')}
+              </Button>
+            ) : null}
+          </>
         }
       >
         <textarea
@@ -676,49 +699,41 @@ function SessionEntry({ sessionId, t, renderDetail, observer, useProjection }: E
         />
         {feedback && <p role="status">{feedback}</p>}
       </DetailModal>
-      <DetailModal
-        open={leave !== undefined}
-        title={t('epDiscard')}
-        description={t('epDiscardHint')}
-        closeLabel={t('epClose')}
-        onClose={() => setLeave(undefined)}
-        actions={
-          <>
-            <Button onClick={() => setLeave(undefined)}>{t('epCancel')}</Button>
-            <Button
-              variant="primary"
-              onClick={() => {
-                const action = leave?.action
-                setLeave(undefined)
-                setDirty(false)
-                action?.()
-              }}
-            >
-              {t('epDiscardContinue')}
-            </Button>
-          </>
-        }
-      />
-      <DetailModal
-        open={replacement !== undefined}
-        title={t('epReplace')}
-        description={t('epReplaceHint')}
-        closeLabel={t('epClose')}
-        onClose={() => setReplacement(undefined)}
-        actions={
-          <Button
-            disabled={writes > 0}
-            onClick={() => {
-              if (replacement) {
-                const presetId = replacement.presetId
-                setReplacement(undefined)
-                void applyPreset(presetId)
+      <ConfirmModal
+        state={
+          leave === undefined
+            ? undefined
+            : {
+                title: t('epDiscard'),
+                description: t('epDiscardHint'),
+                onConfirm: () => {
+                  const action = leave.action
+                  setDirty(false)
+                  action()
+                }
               }
-            }}
-          >
-            {t('epReplace')}
-          </Button>
         }
+        confirmLabel={t('epDiscardContinue')}
+        cancelLabel={t('epCancel')}
+        onClose={() => setLeave(undefined)}
+      />
+      <ConfirmModal
+        state={
+          replacement === undefined
+            ? undefined
+            : {
+                title: t('epReplace'),
+                description: t('epReplaceHint'),
+                onConfirm: () => {
+                  const presetId = replacement.presetId
+                  void applyPreset(presetId)
+                }
+              }
+        }
+        confirmLabel={t('epReplace')}
+        cancelLabel={t('epCancel')}
+        busy={writes > 0}
+        onClose={() => setReplacement(undefined)}
       />
       {assistantEnabled && suggesting
         ? h(AiSelectionModal, {

@@ -1,183 +1,33 @@
-# Subagent Recommendations
+# Agent Role (Subagent) Recommendations (DSH 0.3)
 
-Subagents are specialized agent instances that run in parallel, each with their own context window and tool access. They're ideal for focused reviews, analysis, or generation tasks.
+Agent role cards live under a plugin's `com.deepseek.harness/agents/*.md`, user `~/.agents/agents/*.md` (authored with `agent_plugins_author`), or project `.agents/agents/*.md` (when `scanProjectLayouts` is enabled). Invoke them via `subagent_role(agent: "<name>", prompt: "...", run_in_background: ...)`, or run ad-hoc parallel tasks with `subagent`.
 
-**Note**: These are common patterns. Design custom subagents based on the codebase's specific review and analysis needs.
+> **Important (`tools` / `disallowedTools` note):** In DSH, `tools` and `disallowedTools` frontmatter keys are preserved in the file for cross-tool portability, **but they are NOT enforced at runtime**. Enforce read-only behavior through explicit role instructions, host approval presets, and `extension_preset` scoping rather than relying on `tools:` filtering.
 
-## Code Review Agents
+## Recommended Agent Roles
 
-### code-reviewer
-**Best for**: Automated code quality checks on large codebases
+| Codebase Signal | Role Name | Purpose | Suggested `extension_preset` |
+|---|---|---|---|
+| Active code changes | `code-reviewer` *(in `toolkit`)* | Read-only diff review against `AGENTS.md` | Inherit or minimal |
+| Auth, payments, PII, secrets | `security-reviewer` *(in `engineering`)* | OWASP, auth boundary, and secret-exposure audit | `none` or read-only |
+| Low test coverage | `test-writer` | Generate unit/integration tests matching repo conventions | Default workspace preset |
+| REST / GraphQL APIs | `api-documenter` | Generate OpenAPI specs and endpoint docs | `none` |
+| DB-heavy / hot paths | `performance-analyzer` | Detect N+1 queries, allocations, and lock contention | `none` |
+| React/Vue/Angular UI | `ui-reviewer` | Accessibility, layout, and responsive UX review | Playwright preset |
 
-| Recommend When | Detection |
-|----------------|-----------|
-| Large codebase (>500 files) | File count |
-| Frequent code changes | Active development |
-| Team wants consistent review | Quality focus |
+## Frontmatter & Routing Reference
 
-**Value**: Runs code review in parallel while you continue working
-**Model**: inherit (balanced quality/speed)
-**Tools**: read, grep, glob, bash
-
+```yaml
 ---
-
-### security-reviewer
-**Best for**: Security-focused code review
-
-| Recommend When | Detection |
-|----------------|-----------|
-| Auth code present | `auth/`, `login`, `session` patterns |
-| Payment processing | `stripe`, `payment`, `billing` patterns |
-| User data handling | `user`, `profile`, `pii` patterns |
-| API keys in code | Environment variable patterns |
-
-**Value**: Catches OWASP vulnerabilities, auth issues, data exposure
-**Model**: inherit
-**Tools**: read, grep, glob (read-only for safety)
-
+name: security-reviewer
+description: Audit changes for auth, injection, and secret-handling issues.
+model: inherit
+reasoning_effort: high
+extension_preset: none
 ---
-
-### test-writer
-**Best for**: Generating comprehensive test coverage
-
-| Recommend When | Detection |
-|----------------|-----------|
-| Low test coverage | Few test files vs source files |
-| Test suite exists | `tests/`, `__tests__/` present |
-| Testing framework configured | jest, pytest, vitest in deps |
-
-**Value**: Generates tests matching project conventions
-**Model**: inherit
-**Tools**: read, write, grep, glob
-
----
-
-## Specialized Agents
-
-### api-documenter
-**Best for**: API documentation generation
-
-| Recommend When | Detection |
-|----------------|-----------|
-| REST endpoints | Express routes, FastAPI paths |
-| GraphQL schema | `.graphql` files |
-| OpenAPI exists | `openapi.yaml`, `swagger.json` |
-| Undocumented APIs | Routes without docs |
-
-**Value**: Generates OpenAPI specs, endpoint documentation
-**Model**: inherit
-**Tools**: read, write, grep, glob
-
----
-
-### performance-analyzer
-**Best for**: Finding performance bottlenecks
-
-| Recommend When | Detection |
-|----------------|-----------|
-| Database queries | ORM usage, raw SQL |
-| High-traffic code | API endpoints, hot paths |
-| Performance complaints | User reports slowness |
-| Complex algorithms | Nested loops, recursion |
-
-**Value**: Finds N+1 queries, O(n²) algorithms, memory leaks
-**Model**: inherit
-**Tools**: read, grep, glob, bash
-
----
-
-### ui-reviewer
-**Best for**: Frontend accessibility and UX review
-
-| Recommend When | Detection |
-|----------------|-----------|
-| React/Vue/Angular | Frontend framework detected |
-| Component library | `components/` directory |
-| User-facing UI | Not just API project |
-
-**Value**: Catches accessibility issues, UX problems, responsive design gaps
-**Model**: inherit
-**Tools**: read, grep, glob
-
----
-
-## Utility Agents
-
-### dependency-updater
-**Best for**: Safe dependency updates
-
-| Recommend When | Detection |
-|----------------|-----------|
-| Outdated deps | `npm outdated` has results |
-| Security advisories | `npm audit` warnings |
-| Major version behind | Significant version gaps |
-
-**Value**: Updates dependencies incrementally with testing
-**Model**: inherit
-**Tools**: read, write, bash, grep
-
----
-
-### migration-helper
-**Best for**: Framework/version migrations
-
-| Recommend When | Detection |
-|----------------|-----------|
-| Major upgrade needed | Framework version very old |
-| Breaking changes coming | Deprecation warnings |
-| Refactoring planned | Architectural changes |
-
-**Value**: Plans and executes migrations incrementally
-**Model**: inherit (complex reasoning needed)
-**Tools**: read, write, grep, glob, bash
-
----
-
-## Quick Reference: Detection → Recommendation
-
-| If You See | Recommend Subagent |
-|------------|-------------------|
-| Large codebase | code-reviewer |
-| Auth/payment code | security-reviewer |
-| Few tests | test-writer |
-| API routes | api-documenter |
-| Database heavy | performance-analyzer |
-| Frontend components | ui-reviewer |
-| Outdated packages | dependency-updater |
-| Old framework version | migration-helper |
-
----
-
-## Subagent Placement
-
-Subagents are agent role cards under a plugin's `com.deepseek.harness/agents/` or the project's `.agents/agents/`, delegated to with `subagent_run`:
-
-```
-.agents/
-└── agents/
-    ├── code-reviewer.md
-    ├── security-reviewer.md
-    └── test-writer.md
+You are a read-only security reviewer. Report concrete file:line evidence; never modify files.
 ```
 
----
-
-## Model Selection Guide
-
-Agent role cards inherit the session's route with `model: inherit` unless they pin an exact `provider` and `model`. Choose the depth of reasoning per card:
-
-| `reasoningEffort` | Best For | Trade-off |
-|-------------------|----------|-----------|
-| **low** | Simple, repetitive checks | Fast, cheap, less thorough |
-| **medium** | Most review/analysis tasks | Balanced (recommended default) |
-| **high** | Complex migrations, architecture | Thorough, slower, more expensive |
-
----
-
-## Tool Access Guide
-
-| Access Level | Tools | Use Case |
-|--------------|-------|----------|
-| Read-only | read, grep, glob | Reviews, analysis |
-| Writing | + write | Code generation, docs |
-| Full | + bash | Migrations, testing |
+- **Model routing**: Omit `model` or set `model: inherit` to follow the parent session. To pin a specific route, set **both** `provider` and `model` to valid DSH IDs (bare strings or Claude aliases like `sonnet` are ignored with a diagnostic).
+- **`reasoning_effort`**: `low` (fast checks), `medium` (balanced default), or `high` (deep architecture/security reviews).
+- **`extension_preset`**: Binds the child to a specific workspace/user preset ID or unique name (or `none` for zero managed plugins) instead of inheriting heavy MCP servers from the main session. Fails closed if the named preset is missing or ambiguous.

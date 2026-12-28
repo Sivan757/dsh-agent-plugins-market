@@ -1,543 +1,75 @@
 ---
 name: plugin-settings
-description: This skill should be used when the user asks about "plugin settings", "store plugin configuration", "user-configurable plugin", ".local.md files", "plugin state files", "read YAML frontmatter", "per-project plugin settings", or wants to make plugin behavior configurable. Documents the .agents/plugin-name.local.md pattern for storing plugin-specific configuration with YAML frontmatter and markdown content.
+description: This skill should be used when the user asks about "plugin settings", "store plugin configuration", "${PLUGIN_DATA}", ".local.md files", "read YAML frontmatter", "per-project plugin settings", or wants to persist plugin state across DeepSeek Harness sessions.
 ---
 
-# Plugin Settings Pattern for DeepSeek Harness Plugins
+# Plugin Settings & State for DeepSeek Harness
 
-## Overview
+DeepSeek Harness provides two distinct mechanisms for plugin state and configuration:
 
-Plugins can store user-configurable settings and state in `.agents/plugin-name.local.md` files within the project directory. This pattern uses YAML frontmatter for structured configuration and markdown content for prompts or additional context.
+1. **Managed plugin storage (`${PLUGIN_DATA}`)**: The built-in DSH directory (`$DSH_HOME/agent-plugins/data/<plugin>/`, exported to hook and MCP processes as `CLAUDE_PLUGIN_DATA`) for durable plugin state across upgrades.
+2. **Project-local `.agents/<plugin>.local.md` files**: A **plugin-local convention** (NOT a built-in host settings seam) where a plugin's own hooks or commands read per-project YAML frontmatter and Markdown instructions from the workspace.
 
-**Key characteristics:**
-- File location: `.agents/plugin-name.local.md` in project root
-- Structure: YAML frontmatter + markdown body
-- Purpose: Per-project plugin configuration and state
-- Usage: Read from hooks, commands, and agents
-- Lifecycle: User-managed (not in git, should be in `.gitignore`)
+For workspace-level plugin/hook/MCP toggling and preset selection, DSH provides the built-in **Extension Presets** and plugin switches (managed in UI or via `agent_plugins_manage`).
 
-## File Structure
+## Using `${PLUGIN_DATA}` (Host-Managed Plugin Data)
 
-### Basic Template
+Use `${PLUGIN_DATA}` (or `$CLAUDE_PLUGIN_DATA` inside scripts) for caches, SQLite/JSON state, or generated artifacts that belong to the plugin rather than a git repo:
 
-```markdown
----
-enabled: true
-setting1: value1
-setting2: value2
-numeric_setting: 42
-list_setting: ["item1", "item2"]
----
-
-# Additional Context
-
-This markdown body can contain:
-- Task descriptions
-- Additional instructions
-- Prompts to feed back to the agent
-- Documentation or notes
+```bash
+STATE_DIR="${CLAUDE_PLUGIN_DATA:-${TMPDIR:-/tmp}/my-plugin-data}"
+mkdir -p "$STATE_DIR"
 ```
 
-### Example: Plugin State File
+## The `.agents/<plugin>.local.md` Convention
 
-**.agents/my-plugin.local.md:**
+When users need per-project rules or toggles committed/ignored in a repository, store them in `.agents/<plugin-name>.local.md` (and add `.agents/*.local.md` to `.gitignore`):
+
 ```markdown
 ---
 enabled: true
 strict_mode: false
-max_retries: 3
-notification_level: info
-coordinator_session: team-leader
+max_file_size: 100000
 ---
 
-# Plugin Configuration
+# Project Rules
 
-This plugin is configured for standard validation mode.
-Contact @team-lead with questions.
+Prefer strict error checks for files under `src/core/`.
 ```
 
-## Reading Settings Files
+## Safe Parsing in Hook & Command Scripts
 
-### From Hooks (Bash Scripts)
-
-**Pattern: Check existence and parse frontmatter**
+Always extract **only the opening YAML frontmatter block** with `awk` (stopping at the second `---` so horizontal rules `---` in the Markdown body do not corrupt parsing), and guard optional `grep`s with `|| true` under `set -euo pipefail`:
 
 ```bash
 #!/bin/bash
 set -euo pipefail
 
-# Define state file path
-STATE_FILE=".agents/my-plugin.local.md"
+SETTINGS_FILE="${CLAUDE_PROJECT_DIR:-.}/.agents/my-plugin.local.md"
+[ -f "$SETTINGS_FILE" ] || exit 0
 
-# Quick exit if file doesn't exist
-if [[ ! -f "$STATE_FILE" ]]; then
-  exit 0  # Plugin not configured, skip
-fi
+FRONTMATTER=$(tr -d '\r' < "$SETTINGS_FILE" | awk '
+  NR==1 && $0=="---" { in_fm=1; next }
+  in_fm && $0~/^---[[:space:]]*$/ { exit }
+  in_fm { print }
+')
+[ -n "$FRONTMATTER" ] || exit 0
 
-# Parse YAML frontmatter (between --- markers)
-FRONTMATTER=$(sed -n '/^---$/,/^---$/{ /^---$/d; p; }' "$STATE_FILE")
-
-# Extract individual fields
-ENABLED=$(echo "$FRONTMATTER" | grep '^enabled:' | sed 's/enabled: *//' | sed 's/^"\(.*\)"$/\1/')
-STRICT_MODE=$(echo "$FRONTMATTER" | grep '^strict_mode:' | sed 's/strict_mode: *//' | sed 's/^"\(.*\)"$/\1/')
-
-# Check if enabled
-if [[ "$ENABLED" != "true" ]]; then
-  exit 0  # Disabled
-fi
-
-# Use configuration in hook logic
-if [[ "$STRICT_MODE" == "true" ]]; then
-  # Apply strict validation
-  # ...
-fi
+ENABLED=$(printf '%s\n' "$FRONTMATTER" | grep '^enabled:' | head -1 | sed 's/^enabled:[[:space:]]*//' | sed 's/^"\(.*\)"$/\1/; s/^'\''\(.*\)'\''$/\1/' || true)
+[ "$ENABLED" = "true" ] || exit 0
 ```
 
-See `examples/read-settings-hook.sh` for complete working example.
-
-### From Commands
-
-Commands can read settings files to customize behavior:
-
-```markdown
----
-description: Process data with plugin
-allowed-tools: ["Read", "Bash"]
----
-
-# Process Command
-
-Steps:
-1. Check if settings exist at `.agents/my-plugin.local.md`
-2. Read the configuration with the read tool
-3. Parse YAML frontmatter to extract settings
-4. Apply settings to processing logic
-5. Execute with configured behavior
-```
-
-### From Agents
-
-Agents can reference settings in their instructions:
-
-```markdown
----
-name: configured-agent
-description: Agent that adapts to project settings
----
-
-Check for plugin settings at `.agents/my-plugin.local.md`.
-If present, parse YAML frontmatter and adapt behavior according to:
-- enabled: Whether plugin is active
-- mode: Processing mode (strict, standard, lenient)
-- Additional configuration fields
-```
-
-## Parsing Techniques
-
-### Extract Frontmatter
+To read the Markdown body after the closing `---`:
 
 ```bash
-# Extract everything between --- markers
-FRONTMATTER=$(sed -n '/^---$/,/^---$/{ /^---$/d; p; }' "$FILE")
+BODY=$(tr -d '\r' < "$SETTINGS_FILE" | awk 'BEGIN{c=0} $0~/^---[[:space:]]*$/{c++; next} c>=2 {print}')
 ```
 
-### Read Individual Fields
+When blocking or asking from a `PreToolUse` hook, format JSON with `jq -n --arg ...` so special characters in settings values are safely escaped.
 
-**String fields:**
-```bash
-VALUE=$(echo "$FRONTMATTER" | grep '^field_name:' | sed 's/field_name: *//' | sed 's/^"\(.*\)"$/\1/')
-```
+## Utilities & Resources
 
-**Boolean fields:**
-```bash
-ENABLED=$(echo "$FRONTMATTER" | grep '^enabled:' | sed 's/enabled: *//')
-# Compare: if [[ "$ENABLED" == "true" ]]; then
-```
-
-**Numeric fields:**
-```bash
-MAX=$(echo "$FRONTMATTER" | grep '^max_value:' | sed 's/max_value: *//')
-# Use: if [[ $MAX -gt 100 ]]; then
-```
-
-### Read Markdown Body
-
-Extract content after second `---`:
-
-```bash
-# Get everything after closing ---
-BODY=$(awk '/^---$/{i++; next} i>=2' "$FILE")
-```
-
-## Common Patterns
-
-### Pattern 1: Temporarily Active Hooks
-
-Use settings file to control hook activation:
-
-```bash
-#!/bin/bash
-STATE_FILE=".agents/security-scan.local.md"
-
-# Quick exit if not configured
-if [[ ! -f "$STATE_FILE" ]]; then
-  exit 0
-fi
-
-# Read enabled flag
-FRONTMATTER=$(sed -n '/^---$/,/^---$/{ /^---$/d; p; }' "$STATE_FILE")
-ENABLED=$(echo "$FRONTMATTER" | grep '^enabled:' | sed 's/enabled: *//')
-
-if [[ "$ENABLED" != "true" ]]; then
-  exit 0  # Disabled
-fi
-
-# Run hook logic
-# ...
-```
-
-**Use case:** Enable/disable hooks without editing hooks.json (requires restart).
-
-### Pattern 2: Agent State Management
-
-Store agent-specific state and configuration:
-
-**.agents/multi-agent-swarm.local.md:**
-```markdown
----
-agent_name: auth-agent
-task_number: 3.5
-pr_number: 1234
-coordinator_session: team-leader
-enabled: true
-dependencies: ["Task 3.4"]
----
-
-# Task Assignment
-
-Implement JWT authentication for the API.
-
-**Success Criteria:**
-- Authentication endpoints created
-- Tests passing
-- PR created and CI green
-```
-
-Read from hooks to coordinate agents:
-
-```bash
-AGENT_NAME=$(echo "$FRONTMATTER" | grep '^agent_name:' | sed 's/agent_name: *//')
-COORDINATOR=$(echo "$FRONTMATTER" | grep '^coordinator_session:' | sed 's/coordinator_session: *//')
-
-# Send notification to coordinator
-tmux send-keys -t "$COORDINATOR" "Agent $AGENT_NAME completed task" Enter
-```
-
-### Pattern 3: Configuration-Driven Behavior
-
-**.agents/my-plugin.local.md:**
-```markdown
----
-validation_level: strict
-max_file_size: 1000000
-allowed_extensions: [".js", ".ts", ".tsx"]
-enable_logging: true
----
-
-# Validation Configuration
-
-Strict mode enabled for this project.
-All writes validated against security policies.
-```
-
-Use in hooks or commands:
-
-```bash
-LEVEL=$(echo "$FRONTMATTER" | grep '^validation_level:' | sed 's/validation_level: *//')
-
-case "$LEVEL" in
-  strict)
-    # Apply strict validation
-    ;;
-  standard)
-    # Apply standard validation
-    ;;
-  lenient)
-    # Apply lenient validation
-    ;;
-esac
-```
-
-## Creating Settings Files
-
-### From Commands
-
-Commands can create settings files:
-
-```markdown
-# Setup Command
-
-Steps:
-1. Ask user for configuration preferences
-2. Create `.agents/my-plugin.local.md` with YAML frontmatter
-3. Set appropriate values based on user input
-4. Inform user that settings are saved
-5. Remind user to restart DeepSeek Harness for hooks to recognize changes
-```
-
-### Template Generation
-
-Provide template in plugin README:
-
-```markdown
-## Configuration
-
-Create `.agents/my-plugin.local.md` in your project:
-
-\`\`\`markdown
----
-enabled: true
-mode: standard
-max_retries: 3
----
-
-# Plugin Configuration
-
-Your settings are active.
-\`\`\`
-
-After creating or editing, restart DeepSeek Harness for changes to take effect.
-```
-
-## Best Practices
-
-### File Naming
-
-✅ **DO:**
-- Use `.agents/plugin-name.local.md` format
-- Match plugin name exactly
-- Use `.local.md` suffix for user-local files
-
-❌ **DON'T:**
-- Use different directory (not `.agents/`)
-- Use inconsistent naming
-- Use `.md` without `.local` (might be committed)
-
-### Gitignore
-
-Always add to `.gitignore`:
-
-```gitignore
-.agents/*.local.md
-.agents/*.local.json
-```
-
-Document this in plugin README.
-
-### Defaults
-
-Provide sensible defaults when settings file doesn't exist:
-
-```bash
-if [[ ! -f "$STATE_FILE" ]]; then
-  # Use defaults
-  ENABLED=true
-  MODE=standard
-else
-  # Read from file
-  # ...
-fi
-```
-
-### Validation
-
-Validate settings values:
-
-```bash
-MAX=$(echo "$FRONTMATTER" | grep '^max_value:' | sed 's/max_value: *//')
-
-# Validate numeric range
-if ! [[ "$MAX" =~ ^[0-9]+$ ]] || [[ $MAX -lt 1 ]] || [[ $MAX -gt 100 ]]; then
-  echo "⚠️  Invalid max_value in settings (must be 1-100)" >&2
-  MAX=10  # Use default
-fi
-```
-
-### Restart Requirement
-
-**Important:** Settings changes require DeepSeek Harness restart.
-
-Document in your README:
-
-```markdown
-## Changing Settings
-
-After editing `.agents/my-plugin.local.md`:
-1. Save the file
-2. Exit DeepSeek Harness
-3. Restart: `dsh`
-4. New settings will be loaded
-```
-
-Hooks cannot be hot-swapped within a session.
-
-## Security Considerations
-
-### Sanitize User Input
-
-When writing settings files from user input:
-
-```bash
-# Escape quotes in user input
-SAFE_VALUE=$(echo "$USER_INPUT" | sed 's/"/\\"/g')
-
-# Write to file
-cat > "$STATE_FILE" <<EOF
----
-user_setting: "$SAFE_VALUE"
----
-EOF
-```
-
-### Validate File Paths
-
-If settings contain file paths:
-
-```bash
-FILE_PATH=$(echo "$FRONTMATTER" | grep '^data_file:' | sed 's/data_file: *//')
-
-# Check for path traversal
-if [[ "$FILE_PATH" == *".."* ]]; then
-  echo "⚠️  Invalid path in settings (path traversal)" >&2
-  exit 2
-fi
-```
-
-### Permissions
-
-Settings files should be:
-- Readable by user only (`chmod 600`)
-- Not committed to git
-- Not shared between users
-
-## Real-World Examples
-
-### multi-agent-swarm Plugin
-
-**.agents/multi-agent-swarm.local.md:**
-```markdown
----
-agent_name: auth-implementation
-task_number: 3.5
-pr_number: 1234
-coordinator_session: team-leader
-enabled: true
-dependencies: ["Task 3.4"]
-additional_instructions: Use JWT tokens, not sessions
----
-
-# Task: Implement Authentication
-
-Build JWT-based authentication for the REST API.
-Coordinate with auth-agent on shared types.
-```
-
-**Hook usage (agent-stop-notification.sh):**
-- Checks if file exists (line 15-18: quick exit if not)
-- Parses frontmatter to get coordinator_session, agent_name, enabled
-- Sends notifications to coordinator if enabled
-- Allows quick activation/deactivation via `enabled: true/false`
-
-### ralph-loop Plugin
-
-**.agents/ralph-loop.local.md:**
-```markdown
----
-iteration: 1
-max_iterations: 10
-completion_promise: "All tests passing and build successful"
----
-
-Fix all the linting errors in the project.
-Make sure tests pass after each fix.
-```
-
-**Hook usage (stop-hook.sh):**
-- Checks if file exists (line 15-18: quick exit if not active)
-- Reads iteration count and max_iterations
-- Extracts completion_promise for loop termination
-- Reads body as the prompt to feed back
-- Updates iteration count on each loop
-
-## Quick Reference
-
-### File Location
-
-```
-project-root/
-└── .agents/
-    └── plugin-name.local.md
-```
-
-### Frontmatter Parsing
-
-```bash
-# Extract frontmatter
-FRONTMATTER=$(sed -n '/^---$/,/^---$/{ /^---$/d; p; }' "$FILE")
-
-# Read field
-VALUE=$(echo "$FRONTMATTER" | grep '^field:' | sed 's/field: *//' | sed 's/^"\(.*\)"$/\1/')
-```
-
-### Body Parsing
-
-```bash
-# Extract body (after second ---)
-BODY=$(awk '/^---$/{i++; next} i>=2' "$FILE")
-```
-
-### Quick Exit Pattern
-
-```bash
-if [[ ! -f ".agents/my-plugin.local.md" ]]; then
-  exit 0  # Not configured
-fi
-```
-
-## Additional Resources
-
-### Reference Files
-
-For detailed implementation patterns:
-
-- **`references/parsing-techniques.md`** - Complete guide to parsing YAML frontmatter and markdown bodies
-- **`references/real-world-examples.md`** - Deep dive into multi-agent-swarm and ralph-loop implementations
-
-### Example Files
-
-Working examples in `examples/`:
-
-- **`read-settings-hook.sh`** - Hook that reads and uses settings
-- **`create-settings-command.md`** - Command that creates settings file
-- **`example-settings.md`** - Template settings file
-
-### Utility Scripts
-
-Development tools in `scripts/`:
-
-- **`validate-settings.sh`** - Validate settings file structure
-- **`parse-frontmatter.sh`** - Extract frontmatter fields
-
-## Implementation Workflow
-
-To add settings to a plugin:
-
-1. Design settings schema (which fields, types, defaults)
-2. Create template file in plugin documentation
-3. Add gitignore entry for `.agents/*.local.md`
-4. Implement settings parsing in hooks/commands
-5. Use quick-exit pattern (check file exists, check enabled field)
-6. Document settings in plugin README with template
-7. Remind users that changes require DeepSeek Harness restart
-
-Focus on keeping settings simple and providing good defaults when settings file doesn't exist.
+- `scripts/parse-frontmatter.sh <file.md> [field]` — Safely extract opening YAML frontmatter or a single field.
+- `scripts/validate-settings.sh <file.local.md>` — Validate `.local.md` frontmatter and structure.
+- `examples/read-settings-hook.sh`, `examples/example-settings.md`, `examples/create-settings-command.md` — Working hook, template, and setup command patterns.
+- `references/parsing-techniques.md` & `references/real-world-examples.md` — Safe parsing helpers and multi-field patterns.

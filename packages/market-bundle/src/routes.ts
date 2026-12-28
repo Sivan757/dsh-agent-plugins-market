@@ -16,7 +16,6 @@ import type { EnterprisePolicyBindInput } from '../../market-contracts/src/contr
 import { expandHome } from '../../market-catalog/src/index.js'
 import { sanitizeOverridePatch } from '../../market-mcp/src/index.js'
 import { routeFailurePayload, type RouteLogger } from './route-errors.js'
-import { fetchOnlineMarketHtml, normalizeOnlineMarketLang } from './platform/online-market-fetch.js'
 import type { MarketService } from '../../market-contracts/src/ports/queries.js'
 import type { SourcePatch } from '../../market-contracts/src/ports/ports.js'
 import type { SourceKind, SuiteSurfaceKey } from '../../market-contracts/src/model/types.js'
@@ -173,18 +172,6 @@ export function mountSuiteRoutes(
 
   get(MARKET_ROUTES.overview, async (_request, response) => {
     sendJson(response, 200, await manager.overview())
-  })
-
-  get(MARKET_ROUTES.onlineMarket, async (request, response) => {
-    const query = queryOf(request)
-    const lang = normalizeOnlineMarketLang(query.get('lang'))
-    const refresh = query.get('refresh') === '1'
-    try {
-      const html = await fetchOnlineMarketHtml(lang, refresh)
-      sendJson(response, 200, { ok: true, html })
-    } catch (error) {
-      sendJson(response, 502, routeFailurePayload(error, 'GET ' + MARKET_ROUTES.onlineMarket, host.logger))
-    }
   })
 
   get(MARKET_ROUTES.capabilities, (_request, response) => {
@@ -566,7 +553,8 @@ export function mountSuiteRoutes(
   post(MARKET_ROUTES.mcpReauthorize, async body => {
     const serverName = body['serverName']
     if (typeof serverName !== 'string' || serverName === '') throw new Error('serverName is required')
-    const authorization = await manager.reauthorizeMcpServer(serverName)
+    const reset = body['reset'] !== false
+    const authorization = await manager.reauthorizeMcpServer(serverName, reset)
     return { ...authorization }
   })
 

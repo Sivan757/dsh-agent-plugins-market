@@ -1,5 +1,55 @@
 /** Pure MCP status filtering: the predicate the shared renderer counts tabs through. */
 import type { McpStatusEntry } from '../../api.js'
+import type { Translate } from '../../i18n.js'
+import type { ResourceFilter } from '../../ui/ResourceSurface.js'
+
+export type McpProviderBucket = 'suite' | 'host' | 'user'
+
+/** Classify an MCP entry into Plugin, Host-managed, or non-host User direct. */
+export function mcpProviderBucket(entry: McpStatusEntry): McpProviderBucket {
+  if (entry.kind === 'plugin') return 'suite'
+  if (entry.managed === true) return 'user'
+  if (entry.hostManaged === true) return 'host'
+  return 'user'
+}
+
+/**
+ * Provider filter cuts for MCP Connectors: All / Plugin / Host, plus User only
+ * when non-host direct entries actually exist.
+ */
+export function mcpProviderCuts(entries: readonly McpStatusEntry[], t: Translate): ResourceFilter[] {
+  const byId = new Map(entries.map(entry => [entry.id, entry]))
+  const hasUser = entries.some(entry => mcpProviderBucket(entry) === 'user')
+  const cuts: ResourceFilter[] = [
+    {
+      id: 'suite',
+      label: t('mcpPlugin'),
+      match: entry => {
+        const row = byId.get(entry.id)
+        return row !== undefined && mcpProviderBucket(row) === 'suite'
+      }
+    },
+    {
+      id: 'host',
+      label: t('mcpHostTab'),
+      match: entry => {
+        const row = byId.get(entry.id)
+        return row !== undefined && mcpProviderBucket(row) === 'host'
+      }
+    }
+  ]
+  if (hasUser) {
+    cuts.push({
+      id: 'user',
+      label: t('panelSourceUser'),
+      match: entry => {
+        const row = byId.get(entry.id)
+        return row !== undefined && mcpProviderBucket(row) === 'user'
+      }
+    })
+  }
+  return cuts
+}
 
 /**
  * MCP status list filter.
@@ -59,6 +109,7 @@ export function nextConnectionRead(payload: { entries: readonly McpStatusEntry[]
   let moving = false
   let earliest: number | undefined
   for (const entry of payload.entries) {
+    if (entry.state === 'connecting' || entry.authorizationPending === true) moving = true
     const connection = entry.connection
     if (connection === undefined || (connection.phase !== 'reconnecting' && connection.phase !== 'connecting')) continue
     moving = true
@@ -94,11 +145,15 @@ export interface McpToolRow {
  * allow-list and deny list both read as suite-limited; the user's own denials
  * stay selectable.
  */
-export function mcpToolRows(entry: McpStatusEntry): McpToolRow[] {
+export function mcpToolRows(entry: McpStatusEntry, probedToolNames?: readonly string[]): McpToolRow[] {
   const allowedNames = entry.suiteEnabledTools
   const suiteDenied = new Set(entry.suiteDisabledTools ?? [])
   const userDenied = new Set(entry.userDisabledTools ?? [])
-  const names = new Set<string>([...entry.tools.map(tool => tool.name), ...(allowedNames ?? []), ...suiteDenied, ...userDenied])
+  const probed = probedToolNames?.filter(name => name !== '' && name !== 'load_tools') ?? []
+  const observedNames = entry.tools.map(tool => tool.name)
+  // When a live probe returned the server's actual tool list for an on-demand mount, hide the synthetic load_tools entry.
+  const baseObserved = probed.length > 0 ? observedNames.filter(name => name !== 'load_tools') : observedNames
+  const names = new Set<string>([...baseObserved, ...probed, ...(allowedNames ?? []), ...suiteDenied, ...userDenied])
   const observed = new Map(entry.tools.map(tool => [tool.name, tool]))
   return [...names].sort().map(name => {
     const suiteLimited = (allowedNames !== undefined && !allowedNames.includes(name)) || suiteDenied.has(name)

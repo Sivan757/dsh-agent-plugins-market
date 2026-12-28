@@ -5,6 +5,7 @@ export { applyOverride, loadSuiteOverrides, sanitizeOverridePatch } from './appl
 export type { McpServerOverride, McpSuiteOverrides } from './application/mcp/mcp-overrides.js'
 export { McpService } from './application/mcp-service.js'
 export { credentialRefsInServer, deriveServerName } from './application/mcp/mcp-config.js'
+export { loadUserMcpSuite, USER_MCP_SOURCE } from './application/mcp/mcp-direct-config.js'
 export { buildMcpStatus } from './application/mcp/mcp-status.js'
 export { deleteMcpAuthGrant } from './runtime/mcp/mcp-auth-record.js'
 export { toHostMcpSnapshot, hostStatusToConnectionObservation } from './runtime/mcp/host-mcp-status.js'

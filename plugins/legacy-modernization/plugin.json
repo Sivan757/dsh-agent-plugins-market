@@ -1,0 +1,23 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "legacy-modernization",
+  "version": "0.1.0",
+  "description": "Legacy system modernization suite for DeepSeek Harness: portfolio assessment, dependency topology mapping, business-rule extraction, security hardening, same-stack version uplift, strangler-fig transformation, and greenfield reimagining.",
+  "author": { "name": "dsh-agent-plugins contributors" },
+  "license": "Apache-2.0",
+  "keywords": [
+    "dsh",
+    "modernization",
+    "legacy",
+    "migration",
+    "uplift",
+    "topology",
+    "business-rules",
+    "security"
+  ],
+  "extensions": {
+    "com.deepseek.harness": {
+      "schemaVersion": "1.0.0"
+    }
+  }
+}

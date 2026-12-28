@@ -25,6 +25,8 @@ export interface LegacyPageModeOptions {
   isSettingsSurfaceAvailable: () => boolean
   /** Optional locale revision subscription supplied by newer hosts. */
   subscribeLocale?: (listener: () => void) => () => void
+  /** Optional conversational session launcher ("通过会话创建"). */
+  getStartChat?: () => ((prompt: string) => void) | undefined
 }
 
 const ACTIVE_ATTRIBUTE = 'data-dsh-agent-plugins-market-page'
@@ -86,7 +88,22 @@ export function mountLegacyPageMode(options: LegacyPageModeOptions): () => void 
 
   const renderView = (): void => {
     if (root === undefined) return
-    root.render(h(PluginWorkspace, { t: options.t, credentials: options.credentials, mode: 'page' }))
+    const starter = options.getStartChat?.()
+    root.render(
+      h(PluginWorkspace, {
+        t: options.t,
+        credentials: options.credentials,
+        mode: 'page',
+        ...(starter === undefined
+          ? {}
+          : {
+              onStartChat: (prompt: string) => {
+                removeView()
+                starter(prompt)
+              }
+            })
+      })
+    )
   }
 
   const updateEntryCopy = (): void => {

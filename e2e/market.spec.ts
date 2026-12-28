@@ -60,14 +60,16 @@ test('the view switch trades the grid for a list and back', async ({ market }) =
   await expect(collection).toHaveAttribute('data-resource-view', 'grid')
 })
 
-test('a card opens the suite detail, which closes again', async ({ market }) => {
+test('a card opens the suite detail, which closes again without redundant footer close buttons', async ({ market }) => {
   await refresh(market)
   await market.cards.first().locator('[data-card-open]').click()
   const detail = market.page.getByRole('dialog', { name: 'demo-suite' })
   await expect(detail).toBeVisible()
   await expect(detail).toContainText('Skills (1)')
   await expect(detail).toContainText('demo-skill')
-  await detail.getByRole('button', { name: 'Cancel' }).click()
+  await expect(detail.getByRole('button', { name: 'Done', exact: true })).toHaveCount(0)
+  await expect(detail.getByRole('button', { name: 'Close', exact: true })).toHaveCount(1)
+  await detail.getByRole('button', { name: 'Close', exact: true }).click()
   await expect(detail).toBeHidden()
 })
 
@@ -86,20 +88,16 @@ test('header action icons use uniform 16px sizing with Add and Refresh on the fa
   ])
 })
 
-test('discover online market modal opens cleanly and host route answers structured JSON offline', async ({ market }) => {
+test('discover button opens unified online store & link import dialog without embedded iframe', async ({ market }) => {
   await market.workspace.getByRole('button', { name: 'Discover plugins (Online Store)' }).click()
-  const dialog = market.page.getByRole('dialog', { name: 'Discover plugins' })
+  const dialog = market.page.getByRole('dialog', { name: 'Import source from link' })
   await expect(dialog).toBeVisible()
-  await expect(dialog.locator('iframe[title="Discover plugins"]')).toBeVisible()
+  await expect(dialog.locator('iframe')).toHaveCount(0)
+  await expect(dialog.getByRole('button', { name: 'Open store ↗' })).toBeVisible()
+  const input = dialog.getByLabel('Import link or repository URL')
+  await input.fill('dsh://agent-plugins/import?url=https://github.com/example/sample-repo')
+  await expect(dialog.getByText('https://github.com/example/sample-repo')).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Import source' })).toBeEnabled()
   await dialog.getByRole('button', { name: 'Cancel' }).last().click()
   await expect(dialog).toBeHidden()
-
-  const apiCheck = await market.page.evaluate(async () => {
-    const res = await fetch('/api/agent-plugins/online-market?lang=en')
-    const json = (await res.json()) as { ok?: boolean; error?: string }
-    return { status: res.status, ok: json.ok, hasError: typeof json.error === 'string' && json.error.length > 0 }
-  })
-  expect(apiCheck.status).toBe(502)
-  expect(apiCheck.ok).toBe(false)
-  expect(apiCheck.hasError).toBe(true)
 })

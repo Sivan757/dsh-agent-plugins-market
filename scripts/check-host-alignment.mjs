@@ -13,12 +13,11 @@
  *    align or audit.
  *
  * This gate resolves the host release line from the registry, then fails unless every declared
- * and referenced host dependency matches that one baseline. The harness family tags its
- * candidates by phase: a new line's alphas publish to `alpha` while `next` still names the
- * previous line's last rc, and every rc publishes to `next`. Resolving only one tag would pin
- * the gate to the older line for the whole alpha phase, so the default resolution reads both
- * candidate tags and takes the newest version; `latest` is ignored because it only moves at
- * stable releases and lags by whole candidate lines. The baseline is the `@deepseek-ai/dsh`
+ * and referenced host dependency matches that one baseline. By default the gate follows the
+ * `next` dist-tag (the active rc line shipped to desktop users); `alpha` publishes upcoming
+ * next-minor/major lines with breaking vendor ranges (e.g. cordis alpha) and can be opted into
+ * explicitly with `--channel alpha`, while `latest` is ignored because it lags behind active
+ * release candidates. The baseline is the `@deepseek-ai/dsh`
  * version chosen this way: it is the package a consumer installs, and the only family member
  * whose tags track the release line. The capability packages publish in lockstep, while their
  * own `latest` tags still sit on early placeholders, so they cannot decide the baseline.
@@ -49,8 +48,8 @@
  *
  * Options:
  *   --host-version <v>   Pin the baseline explicitly; skips registry resolution.
- *   --channel <tag>      Registry dist-tag to resolve; repeatable. Defaults to `next` and
- *                        `alpha`, and the newest version among them wins.
+ *   --channel <tag>      Registry dist-tag to resolve; repeatable. Defaults to `next`; when
+ *                        multiple channels are given, the newest version among them wins.
  *   --fix                Rewrite package.json and pnpm-workspace.yaml into alignment.
  *   --json               Emit a machine-readable report.
  *   --offline            Resolve from the local dist-tag cache only.
@@ -98,8 +97,8 @@ const option = (name, fallback) => {
   return index === -1 || argv[index + 1] === undefined ? fallback : argv[index + 1]
 }
 
-/** Every tag a candidate line may sit on; the newest version among them is the baseline. */
-const DEFAULT_CHANNELS = ['next', 'alpha']
+/** Default channel follows the active rc line (`next`); pass `--channel alpha` to target an upcoming alpha line. */
+const DEFAULT_CHANNELS = ['next']
 /** The tags given on the command line, in order; the default pair when none were given. */
 const channels = argv.flatMap((argument, index) => (argument === '--channel' && argv[index + 1] !== undefined ? [argv[index + 1]] : []))
 const resolvedChannels = channels.length === 0 ? DEFAULT_CHANNELS : channels
@@ -277,9 +276,8 @@ async function resolveDistTags(names) {
  * The one baseline every host package must carry: the newest anchor version among the candidate
  * tags.
  *
- * `next` alone names the previous line while a new line's `alpha` candidates publish (2026-11-23:
- * `next` was 0.2.2-rc.5 while `alpha` was 0.2.3-alpha.2), so the gate reads both and takes the
- * greater version. `latest` is ignored: it only moves at stable releases.
+ * Defaults to `next` so an upcoming `alpha` line does not silently break the current rc support
+ * window; passing `--channel alpha` opts into the newest version across the requested tags.
  * @param tags - dist-tags per candidate package.
  * @returns the winning version and the channel it came from.
  */

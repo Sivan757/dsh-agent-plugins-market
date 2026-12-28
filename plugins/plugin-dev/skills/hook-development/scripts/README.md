@@ -14,11 +14,11 @@ Validates `hooks.json` configuration files for correct structure and common issu
 **Checks:**
 - Valid JSON syntax
 - Required fields present
-- Valid hook event names
-- Proper hook types (command/prompt)
+- Valid hook event names (10 DSH events)
+- Proper hook type (`command`)
 - Timeout values in valid ranges
-- Hardcoded path detection
-- Prompt hook event compatibility
+- Hardcoded path detection (`${PLUGIN_ROOT}`)
+- Tool-event matcher validation
 
 **Example:**
 ```bash
@@ -53,11 +53,10 @@ Tests individual hook scripts with sample input before deploying to DeepSeek Har
 ```
 
 **Features:**
-- Sets up proper environment variables (DSH_PROJECT_DIR, PLUGIN_ROOT)
+- Sets up proper environment variables (`CLAUDE_PROJECT_DIR`, `CLAUDE_PLUGIN_ROOT`, `CLAUDE_PLUGIN_DATA`)
 - Measures execution time
-- Validates output JSON
+- Validates stdout JSON separately from stderr diagnostics
 - Shows exit codes and their meanings
-- Captures environment file output
 
 ## hook-linter.sh
 

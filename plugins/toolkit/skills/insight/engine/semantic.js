@@ -491,7 +491,7 @@ export function submitBatch(store, run, id, value) {
     }
     cache = {
       ...m.cache,
-      written,
+      written: (m.cache.written || 0) + written,
       invalidations: (m.cache.invalidations || 0) + cacheStore.stats.invalidations,
       deleted: (m.cache.deleted || 0) + cacheStore.stats.deleted,
       write_errors: (m.cache.write_errors || 0) + cacheStore.stats.write_errors,
@@ -653,6 +653,7 @@ export function prepareAggregate(store, run) {
         'task_family_totals',
         'projects',
         'friction_signals',
+        'capability_health',
       ].map((k) => [k, report[k]]),
     ),
     facets,
@@ -805,7 +806,13 @@ export function finalize(store, run, fallback = false) {
           : '基于支持任务族继续小范围试行。',
       })),
     }
-    report.recommendations = value.recommendations.map((i) => ({
+    const healthKeys = new Set(
+      Object.keys(rules.CAPABILITY_HEALTH_RECOMMENDATIONS || {}),
+    )
+    const deterministicHealthRecs = Array.isArray(report.recommendations)
+      ? report.recommendations.filter((r) => healthKeys.has(r.feature))
+      : []
+    const semanticRecs = value.recommendations.map((i) => ({
       id: 'semantic-' + hash('dsh\0' + i.recommendation_key).slice(0, 12),
       feature: i.recommendation_key,
       title: i.title,
@@ -818,6 +825,11 @@ export function finalize(store, run, fallback = false) {
       evidence_refs: i.evidence_refs,
       singleton_observation: i.singleton_observation === true,
     }))
+    const seenFeatures = new Set(semanticRecs.map((r) => r.feature))
+    report.recommendations = [
+      ...semanticRecs,
+      ...deterministicHealthRecs.filter((r) => !seenFeatures.has(r.feature)),
+    ]
   }
   if (reason) {
     report.warnings.push(reason)

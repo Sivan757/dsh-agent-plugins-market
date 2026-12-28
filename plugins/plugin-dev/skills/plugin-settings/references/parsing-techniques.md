@@ -29,14 +29,13 @@ It's useful for prompts, documentation, or additional context.
 #!/bin/bash
 FILE=".agents/my-plugin.local.md"
 
-# Extract everything between --- markers (excluding the markers themselves)
-FRONTMATTER=$(sed -n '/^---$/,/^---$/{ /^---$/d; p; }' "$FILE")
+# Extract ONLY the opening YAML frontmatter block (stop at second ---)
+FRONTMATTER=$(tr -d '\r' < "$FILE" | awk 'NR==1 && $0=="---" {in_fm=1; next} in_fm && $0~/^---[[:space:]]*$/ {exit} in_fm {print}')
 ```
 
 **How it works:**
-- `sed -n` - Suppress automatic printing
-- `/^---$/,/^---$/` - Range from first `---` to second `---`
-- `{ /^---$/d; p; }` - Delete the `---` lines, print everything else
+- `NR==1 && $0=="---"` enters frontmatter only at line 1
+- `in_fm && $0~/^---[[:space:]]*$/ {exit}` stops at the closing `---` so horizontal rules (`---`) in the Markdown body are ignored
 
 ### Extract Individual Fields
 
@@ -381,13 +380,13 @@ echo "Message: $MESSAGE"  # Quoted!
 If reading settings multiple times:
 
 ```bash
-# Parse once
-FRONTMATTER=$(sed -n '/^---$/,/^---$/{ /^---$/d; p; }' "$FILE")
+# Parse once (stop at second ---)
+FRONTMATTER=$(tr -d '\r' < "$FILE" | awk 'NR==1 && $0=="---" {in_fm=1; next} in_fm && $0~/^---[[:space:]]*$/ {exit} in_fm {print}')
 
-# Extract multiple fields from cached frontmatter
-FIELD1=$(echo "$FRONTMATTER" | grep '^field1:' | sed 's/field1: *//')
-FIELD2=$(echo "$FRONTMATTER" | grep '^field2:' | sed 's/field2: *//')
-FIELD3=$(echo "$FRONTMATTER" | grep '^field3:' | sed 's/field3: *//')
+# Extract multiple fields from cached frontmatter (guard with || true under set -euo pipefail)
+FIELD1=$(printf '%s\n' "$FRONTMATTER" | grep '^field1:' | head -1 | sed 's/^field1:[[:space:]]*//' || true)
+FIELD2=$(printf '%s\n' "$FRONTMATTER" | grep '^field2:' | head -1 | sed 's/^field2:[[:space:]]*//' || true)
+FIELD3=$(printf '%s\n' "$FRONTMATTER" | grep '^field3:' | head -1 | sed 's/^field3:[[:space:]]*//' || true)
 ```
 
 **Don't:** Re-parse file for each field.
@@ -402,7 +401,7 @@ input=$(cat)
 
 # Quick checks first (no file I/O)
 tool_name=$(echo "$input" | jq -r '.tool_name')
-if [[ "$tool_name" != "Write" ]]; then
+if [[ "$tool_name" != "write" ]]; then
   exit 0  # Not a write operation, skip
 fi
 
@@ -426,11 +425,11 @@ FILE=".agents/my-plugin.local.md"
 if [[ -f "$FILE" ]]; then
   echo "Settings file found" >&2
 
-  FRONTMATTER=$(sed -n '/^---$/,/^---$/{ /^---$/d; p; }' "$FILE")
+  FRONTMATTER=$(tr -d '\r' < "$FILE" | awk 'NR==1 && $0=="---" {in_fm=1; next} in_fm && $0~/^---[[:space:]]*$/ {exit} in_fm {print}')
   echo "Frontmatter:" >&2
   echo "$FRONTMATTER" >&2
 
-  ENABLED=$(echo "$FRONTMATTER" | grep '^enabled:' | sed 's/enabled: *//')
+  ENABLED=$(printf '%s\n' "$FRONTMATTER" | grep '^enabled:' | head -1 | sed 's/^enabled:[[:space:]]*//' || true)
   echo "Enabled: $ENABLED" >&2
 fi
 ```
@@ -458,7 +457,7 @@ For complex YAML, consider using `yq`:
 # Install: brew install yq
 
 # Parse YAML properly
-FRONTMATTER=$(sed -n '/^---$/,/^---$/{ /^---$/d; p; }' "$FILE")
+FRONTMATTER=$(tr -d '\r' < "$FILE" | awk 'NR==1 && $0=="---" {in_fm=1; next} in_fm && $0~/^---[[:space:]]*$/ {exit} in_fm {print}')
 
 # Extract fields with yq
 ENABLED=$(echo "$FRONTMATTER" | yq '.enabled')
@@ -499,17 +498,17 @@ if [[ ! -f "$SETTINGS_FILE" ]]; then
   MODE=standard
   MAX_SIZE=1000000
 else
-  # Parse frontmatter
-  FRONTMATTER=$(sed -n '/^---$/,/^---$/{ /^---$/d; p; }' "$SETTINGS_FILE")
+  # Parse opening frontmatter block safely
+  FRONTMATTER=$(tr -d '\r' < "$SETTINGS_FILE" | awk 'NR==1 && $0=="---" {in_fm=1; next} in_fm && $0~/^---[[:space:]]*$/ {exit} in_fm {print}')
 
-  # Extract fields with defaults
-  ENABLED=$(echo "$FRONTMATTER" | grep '^enabled:' | sed 's/enabled: *//')
+  # Extract fields with defaults (|| true avoids aborting under set -euo pipefail)
+  ENABLED=$(printf '%s\n' "$FRONTMATTER" | grep '^enabled:' | head -1 | sed 's/^enabled:[[:space:]]*//' || true)
   ENABLED=${ENABLED:-true}
 
-  MODE=$(echo "$FRONTMATTER" | grep '^mode:' | sed 's/mode: *//' | sed 's/^"\(.*\)"$/\1/')
+  MODE=$(printf '%s\n' "$FRONTMATTER" | grep '^mode:' | head -1 | sed 's/^mode:[[:space:]]*//' | sed 's/^"\(.*\)"$/\1/' || true)
   MODE=${MODE:-standard}
 
-  MAX_SIZE=$(echo "$FRONTMATTER" | grep '^max_size:' | sed 's/max_size: *//')
+  MAX_SIZE=$(printf '%s\n' "$FRONTMATTER" | grep '^max_size:' | head -1 | sed 's/^max_size:[[:space:]]*//' || true)
   MAX_SIZE=${MAX_SIZE:-1000000}
 
   # Validate values

@@ -19,7 +19,6 @@ export type HostLocaleKey =
   | 'commandNotSelected'
   | 'commandMissingArguments'
   | 'userCommandSourceLabel'
-  | 'feedbackToolCardTitle'
   | 'mcpServerDegraded'
   | 'mcpServerStopped'
   | 'mcpServerRecovered'
@@ -34,7 +33,6 @@ const zh: Record<HostLocaleKey, string> = {
   commandNotSelected: '/{command} 未在当前会话启用',
   commandMissingArguments: '/{command} 以下已声明的参数没有取到值，按空值处理：{arguments}',
   userCommandSourceLabel: '用户命令',
-  feedbackToolCardTitle: '提交市场体验反馈',
   mcpServerDegraded: 'MCP 服务器 {server}{origin} 连接已断开，正在重连（第 {attempt}/{max} 次），约 {delay} 秒后重试{failure}',
   mcpServerStopped: 'MCP 服务器 {server}{origin} 已停止重连；它提供的工具在重新挂载前不可用{failure}',
   mcpServerRecovered: 'MCP 服务器 {server} 已恢复连接，它提供的工具重新可用。',
@@ -50,7 +48,6 @@ const en: Record<HostLocaleKey, string> = {
   commandNotSelected: '/{command} is not enabled in this session',
   commandMissingArguments: '/{command} did not receive these declared arguments, left empty: {arguments}',
   userCommandSourceLabel: 'user command',
-  feedbackToolCardTitle: 'File market feedback',
   mcpServerDegraded: 'MCP server {server}{origin} lost its connection and is reconnecting (attempt {attempt}/{max}), retrying in about {delay}s{failure}',
   mcpServerStopped: 'MCP server {server}{origin} stopped reconnecting; its tools stay unavailable until the mount is retried{failure}',
   mcpServerRecovered: 'MCP server {server} is connected again and its tools are available.',

@@ -118,7 +118,7 @@ Modify hook behavior based on project configuration:
 
 ```bash
 #!/bin/bash
-cd "$DSH_PROJECT_DIR" || exit 1
+cd "${CLAUDE_PROJECT_DIR:-$(pwd)}" || exit 1
 
 # Read project-specific config
 if [ -f ".agents/hooks-config.json" ]; then
@@ -407,9 +407,9 @@ Create test scenarios that exercise the full hook workflow:
 #!/bin/bash
 
 # Set up test environment
-export DSH_PROJECT_DIR="/tmp/test-project"
-export PLUGIN_ROOT="$(pwd)"
-mkdir -p "$DSH_PROJECT_DIR"
+export CLAUDE_PROJECT_DIR="/tmp/test-project"
+export CLAUDE_PLUGIN_ROOT="$(pwd)"
+mkdir -p "$CLAUDE_PROJECT_DIR"
 
 # Test SessionStart hook
 echo '{}' | bash hooks/session-start.sh
@@ -420,7 +420,7 @@ else
 fi
 
 # Clean up
-rm -rf "$DSH_PROJECT_DIR"
+rm -rf "$CLAUDE_PROJECT_DIR"
 ```
 
 ## Best Practices for Advanced Hooks

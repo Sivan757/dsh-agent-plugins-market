@@ -280,11 +280,13 @@ function parseHarnessNamespace(value: unknown, notes: string[]): HarnessNamespac
       const disabledTools = optionalStringArray(policy['disabledTools'], `extensions.${EXTENSION_NAMESPACE}.mcpServers.${name}.disabledTools`, notes)
       const startupTimeoutMs = optionalPositiveNumber(policy['startupTimeoutMs'], `extensions.${EXTENSION_NAMESPACE}.mcpServers.${name}.startupTimeoutMs`, notes)
       const toolCallTimeoutMs = optionalPositiveNumber(policy['toolCallTimeoutMs'], `extensions.${EXTENSION_NAMESPACE}.mcpServers.${name}.toolCallTimeoutMs`, notes)
+      const toolLoading = optionalToolLoading(policy['toolLoading'], `extensions.${EXTENSION_NAMESPACE}.mcpServers.${name}.toolLoading`, notes)
       policies[name] = {
         ...(enabledTools === undefined ? {} : { enabledTools }),
         ...(disabledTools === undefined ? {} : { disabledTools }),
         ...(startupTimeoutMs === undefined ? {} : { startupTimeoutMs }),
         ...(toolCallTimeoutMs === undefined ? {} : { toolCallTimeoutMs }),
+        ...(toolLoading === undefined ? {} : { toolLoading }),
         ...(auth === undefined || !isRecord(auth) ? {} : { auth: { enabled: auth['enabled'] !== false, ...(typeof auth['scope'] === 'string' ? { scope: auth['scope'] } : {}) } })
       }
     }
@@ -305,6 +307,15 @@ function optionalPositiveNumber(value: unknown, label: string, notes: string[]):
   if (value === undefined) return undefined
   if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
     notes.push(`${label}: must be a positive number; ignored`)
+    return undefined
+  }
+  return value
+}
+
+function optionalToolLoading(value: unknown, label: string, notes: string[]): 'eager' | 'on-demand' | undefined {
+  if (value === undefined) return undefined
+  if (value !== 'eager' && value !== 'on-demand') {
+    notes.push(`${label}: must be "eager" or "on-demand"; ignored`)
     return undefined
   }
   return value

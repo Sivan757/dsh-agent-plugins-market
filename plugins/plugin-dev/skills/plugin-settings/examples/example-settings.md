@@ -122,9 +122,9 @@ if [[ ! -f ".agents/my-plugin.local.md" ]]; then
   exit 0  # Not configured, skip hook
 fi
 
-# Read settings
-FRONTMATTER=$(sed -n '/^---$/,/^---$/{ /^---$/d; p; }' ".agents/my-plugin.local.md")
-ENABLED=$(echo "$FRONTMATTER" | grep '^enabled:' | sed 's/enabled: *//')
+# Read settings (extract ONLY the opening YAML frontmatter block)
+FRONTMATTER=$(tr -d '\r' < ".agents/my-plugin.local.md" | awk 'NR==1 && $0=="---" {in_fm=1; next} in_fm && $0~/^---[[:space:]]*$/ {exit} in_fm {print}')
+ENABLED=$(printf '%s\n' "$FRONTMATTER" | grep '^enabled:' | head -1 | sed 's/^enabled:[[:space:]]*//' || true)
 
 # Apply settings
 if [[ "$ENABLED" == "true" ]]; then

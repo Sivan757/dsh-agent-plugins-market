@@ -154,6 +154,8 @@ export interface McpStatusEntry {
   /** Whether this server advertised zero tools at observation time. Zero-tool
    *  servers are legitimate, so the panel never treats `degraded` as broken. */
   advertisedTools?: boolean
+  /** Total tools the host MCP client reported in its connected generation (accurate even under on-demand loading). */
+  advertisedToolCount?: number
   /** Whether a failed server will be retried automatically. */
   retryable?: boolean
   /** The live connection's phase while a supervisor watches this server. */

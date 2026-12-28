@@ -1,27 +1,29 @@
 /**
- * Maps one validated suite `mcp.json` onto self-built bridge config rows.
+ * Maps one validated suite `mcp.json` onto host MCP mount config rows
+ * (`@deepseek-ai/dsh-mcp-manager` / `@deepseek-ai/dsh-mcp-client`).
  *
  * The portable format is translated, not executed directly: stdio commands
  * resolve against the suite root (spec §7.2.1), `${PLUGIN_ROOT}` /
  * `${PLUGIN_DATA}` expand against the suite root and its data directory, and
  * the child environment carries both variables (§9.1) with the data directory
- * created before launch. Legacy HTTP+SSE servers are supported by the
- * market's own bridge (the host client had no such transport); unrecognized
- * shapes are still skipped with a per-server reason.
+ * created before launch. Legacy SSE transports are skipped with a per-server
+ * diagnostic because the host MCP runtime supports `stdio` and `streamable-http`.
  *
  * Placeholder discipline follows the package's origin. A suite mounted from
  * the portable v1 format (`portable: true`) is package data: §9.2 forbids any
  * expansion beyond the two built-in variables, and per-server client policy
  * (OAuth, tool lists, timeouts) comes from the `com.deepseek.harness`
  * namespace instead of the `mcp.json` body. Dialect-native files and
- * user-owned config keep the credential seam: every `${NAME}` — including
- * ones inside a streamable-http `url` — expands through the optional DSH
- * credentials resolver at mount time, and missing references fail closed per
- * server instead of becoming empty strings.
+ * project-native config keep the credential seam: when mounting through host
+ * `ctx.mcpManager` with `ctx.credentials`, plain `${NAME}` tokens translate
+ * into host-native `${credential:NAME}` templates so the host owns runtime
+ * resolution, secret redaction, and credential-rotation reconnects. Fallbacks
+ * (`${NAME:-default}`) and scoped mounts resolve locally and fail closed.
  */
 import { createHash } from 'node:crypto'
-import type { Config } from './mcp-bridge-config.js'
+import { hasNonCredentialTemplate, type Config } from './mcp-bridge-config.js'
 import { DEFAULT_STARTUP_TIMEOUT_MS, DEFAULT_TOOL_CALL_TIMEOUT_MS } from './mcp-bridge-config.js'
+import { isUserMcpSuite } from './mcp-direct-config.js'
 import { resolveCwd } from '../../../../market-catalog/src/index.js'
 import { qualifiedSuiteId, suiteDataDir } from '../../../../market-catalog/src/index.js'
 import { applyOverride, type McpServerOverride, type McpSuiteOverrides } from './mcp-overrides.js'
@@ -32,6 +34,7 @@ import { PLUGIN_ROOT_VARIABLES, PLUGIN_DATA_VARIABLES } from '../../../../market
 /** The max length the bridge accepts for a serverName. */
 const SERVER_NAME_MAX = 32
 const BUILTIN_PLACEHOLDERS = new Set([...PLUGIN_ROOT_VARIABLES, ...PLUGIN_DATA_VARIABLES])
+const HOST_CREDENTIAL_REF_TOKEN = /\$\{credential:([A-Za-z_][A-Za-z0-9_]*)\}/g
 
 /** One `${NAME}` or `${NAME:-fallback}` reference found in a value. */
 interface PlaceholderMatch {
@@ -176,6 +179,12 @@ export interface McpCredentialResolver {
   resolve(ref: string): Promise<{ value: string; source?: string } | undefined>
 }
 
+/** Optional mount-building flags controlling host-native template delegation. */
+export interface McpMountBuildOptions {
+  /** Translate plain `${NAME}` tokens into host-native `${credential:NAME}` templates instead of pre-expanding secrets. */
+  preserveCredentialTemplates?: boolean
+}
+
 /**
  * Build one mount request per supported mcp.json server, expanding built-in
  * variables (and, for user-owned data, `${NAME}` credential references)
@@ -193,7 +202,8 @@ export async function toMcpMounts(
   suite: Suite,
   pluginDataRoot: string,
   overrides: McpSuiteOverrides = {},
-  resolver: McpCredentialResolver = { resolve: async () => undefined }
+  resolver: McpCredentialResolver = { resolve: async () => undefined },
+  options: McpMountBuildOptions = {}
 ): Promise<{ mounts: McpMountRequest[]; failures: McpMountFailure[]; credentialRefs: string[] }> {
   if (suite.mcp === undefined) return { mounts: [], failures: [], credentialRefs: [] }
   const mounts: McpMountRequest[] = []
@@ -204,7 +214,7 @@ export async function toMcpMounts(
     for (const ref of row.credentialRefs) credentialRefs.add(ref)
     try {
       const target = suite.mcp.root === undefined ? suite : { ...suite, root: suite.mcp.root }
-      const result = await toResolvedMount(target, row.serverKey, row.server, pluginDataRoot, resolver)
+      const result = await toResolvedMount(target, row.serverKey, row.server, pluginDataRoot, resolver, options)
       if (result.failure !== undefined) failures.push(result.failure)
       if (result.request !== undefined) mounts.push(result.request)
     } catch {
@@ -216,9 +226,10 @@ export async function toMcpMounts(
 
 /**
  * Whether a suite's MCP declarations are package data under the portable
- * format. Installed v1 suites are; the user's own `~/.agents/mcp.json`,
- * project-native config, and every dialect-native file are user-owned data
- * where `${NAME}` credential references stay resolvable.
+ * format. Installed v1 suites are; project-native config and every
+ * dialect-native file are user-owned data where `${NAME}` credential
+ * references stay resolvable. Personal standalone MCP servers belong to Host
+ * Settings (`Plugins / Connectors`).
  */
 export function isPortableMcp(suite: Suite): boolean {
   return suite.dimension !== 'user' && suite.manifest.layout === 'agent-plugin-v1'
@@ -348,7 +359,14 @@ function applyMcpPolicy<T extends McpServer>(server: T, policy: ResolvedMcpPolic
  */
 function applyNamespaceAuth<T extends McpServer>(server: T, policy: HarnessMcpPolicy | undefined): T {
   if (policy?.auth === undefined || server.type === 'stdio') return server
-  return { ...server, auth: { enabled: policy.auth.enabled, ...(policy.auth.scope === undefined ? {} : { scope: policy.auth.scope }) } }
+  return {
+    ...server,
+    auth: {
+      enabled: policy.auth.enabled,
+      ...(policy.auth.scope === undefined ? {} : { scope: policy.auth.scope }),
+      ...(policy.auth.clientId === undefined ? {} : { clientId: policy.auth.clientId })
+    }
+  }
 }
 
 /** Deduplicate a tool-name list, preserving declaration order; an empty result is absent. */
@@ -373,6 +391,9 @@ export function credentialRefsInServer(server: McpServer): string[] {
     for (const match of placeholderMatches(value)) {
       if (!BUILTIN_PLACEHOLDERS.has(match.name)) refs.add(match.name)
     }
+    for (const match of value.matchAll(HOST_CREDENTIAL_REF_TOKEN)) {
+      if (match[1] !== undefined) refs.add(match[1])
+    }
   }
   return [...refs].sort()
 }
@@ -382,7 +403,8 @@ async function toResolvedMount(
   serverKey: string,
   server: McpServer,
   pluginDataRoot: string,
-  resolver: McpCredentialResolver
+  resolver: McpCredentialResolver,
+  options: McpMountBuildOptions
 ): Promise<{ request?: McpMountRequest; failure?: McpMountFailure }> {
   const portable = isPortableMcp(suite)
   const dataDir = suiteDataDir(pluginDataRoot, suite.sourceId, suite.id)
@@ -395,7 +417,7 @@ async function toResolvedMount(
       }
     }
   }
-  const expand = expander(suite, dataDir, resolver, portable)
+  const expand = expander(suite, dataDir, resolver, portable, options.preserveCredentialTemplates === true)
   const serverName = deriveServerName(suite, serverKey)
   if (server.type === 'stdio') {
     const args = await expand.all(server.args ?? [])
@@ -403,22 +425,26 @@ async function toResolvedMount(
     const cwd = server.cwd === undefined ? { value: suite.root, missing: [] as string[] } : await expand.one(server.cwd)
     const missing = unique([...args.missing, ...env.missing, ...cwd.missing])
     if (missing.length > 0) return { failure: missingFailure(serverKey, missing) }
+    const config: Config = {
+      transport: 'stdio',
+      serverName,
+      command: server.command.startsWith('./') ? joinInside(suite.root, server.command.slice(2)) : server.command,
+      args: args.values,
+      // §9.1: configured env overlays the base, then the client sets
+      // PLUGIN_ROOT and PLUGIN_DATA, replacing same-name entries.
+      env: { ...env.values, PLUGIN_ROOT: suite.root, PLUGIN_DATA: dataDir },
+      cwd: resolveCwd(cwd.value, suite.root, dataDir),
+      ...bridgePolicy(server),
+      failOnStartupError: true
+    }
+    if (options.preserveCredentialTemplates === true && !portable && hasNonCredentialTemplate(config)) {
+      return toResolvedMount(suite, serverKey, server, pluginDataRoot, resolver, { preserveCredentialTemplates: false })
+    }
     return {
       request: {
         suiteId: qualifiedSuiteId(suite.sourceId, suite.id),
         serverKey,
-        config: {
-          transport: 'stdio',
-          serverName,
-          command: server.command.startsWith('./') ? joinInside(suite.root, server.command.slice(2)) : server.command,
-          args: args.values,
-          // §9.1: configured env overlays the base, then the client sets
-          // PLUGIN_ROOT and PLUGIN_DATA, replacing same-name entries.
-          env: { ...env.values, PLUGIN_ROOT: suite.root, PLUGIN_DATA: dataDir },
-          cwd: resolveCwd(cwd.value, suite.root, dataDir),
-          ...bridgePolicy(server),
-          failOnStartupError: true
-        }
+        config
       }
     }
   }
@@ -426,19 +452,23 @@ async function toResolvedMount(
   const headers = await expand.map(server.headers ?? {})
   const missing = unique([...url.missing, ...headers.missing])
   if (missing.length > 0) return { failure: missingFailure(serverKey, missing) }
+  const config: Config = {
+    transport: 'streamable-http',
+    serverName,
+    url: url.value,
+    headers: headers.values,
+    ...(server.auth === undefined ? {} : { auth: mapAuth(server.auth) }),
+    ...bridgePolicy(server),
+    failOnStartupError: true
+  }
+  if (options.preserveCredentialTemplates === true && !portable && hasNonCredentialTemplate(config)) {
+    return toResolvedMount(suite, serverKey, server, pluginDataRoot, resolver, { preserveCredentialTemplates: false })
+  }
   return {
     request: {
       suiteId: qualifiedSuiteId(suite.sourceId, suite.id),
       serverKey,
-      config: {
-        transport: 'streamable-http',
-        serverName,
-        url: url.value,
-        headers: headers.values,
-        ...(server.auth === undefined ? {} : { auth: mapAuth(server.auth) }),
-        ...bridgePolicy(server),
-        failOnStartupError: true
-      }
+      config
     }
   }
 }
@@ -449,10 +479,11 @@ async function toResolvedMount(
  * while `enabled: true` (or a bare declaration) requests the default-on
  * flow, optionally with a scope.
  */
-function mapAuth(auth: { enabled: boolean; scope?: string }): { enabled: boolean; scope?: string } {
+function mapAuth(auth: { enabled: boolean; scope?: string; clientId?: string }): { enabled: boolean; scope?: string; clientId?: string } {
   return {
     enabled: auth.enabled !== false,
-    ...(auth.scope === undefined ? {} : { scope: auth.scope })
+    ...(auth.scope === undefined ? {} : { scope: auth.scope }),
+    ...(auth.clientId === undefined ? {} : { clientId: auth.clientId })
   }
 }
 
@@ -475,7 +506,7 @@ function bridgePolicy(server: McpServer) {
  * keeps the `${NAME}` seam, with `${NAME:-default}` fallbacks and missing
  * references reported.
  */
-function expander(suite: Suite, pluginData: string, resolver: McpCredentialResolver, portable: boolean) {
+function expander(suite: Suite, pluginData: string, resolver: McpCredentialResolver, portable: boolean, preserveCredentialTemplates: boolean) {
   // Promise-valued cache: concurrent expansions of the same reference share
   // one in-flight lookup, so a config using a token twice resolves it once.
   const inflight = new Map<string, Promise<{ value: string; source?: string } | undefined>>()
@@ -496,6 +527,7 @@ function expander(suite: Suite, pluginData: string, resolver: McpCredentialResol
       let replacement: string | undefined
       if (PLUGIN_ROOT_VARIABLES.has(name)) replacement = suite.root
       else if (PLUGIN_DATA_VARIABLES.has(name)) replacement = pluginData
+      else if (!portable && preserveCredentialTemplates && fallback === undefined) replacement = `\${credential:${name}}`
       else if (!portable) replacement = (await lookup(name))?.value
       if (replacement === undefined || replacement === '') {
         if (fallback !== undefined && fallback !== '') replacement = fallback
@@ -589,13 +621,14 @@ function sanitizeToken(raw: string): string {
  * suite/server pair are the same server for the model, so the second mount
  * is skipped with a `duplicate-mount` diagnostic instead of registering a
  * shadow copy under a mangled name.
- *
- * The user's own declaration file is the exception. Its servers are the
- * user's, not a package's, so each mounts under its own server key alone —
- * the model reads `mcp__<serverKey>__<tool>`, the same name that declaration
- * carries in every other MCP client.
  */
 export function deriveServerName(suite: Pick<Suite, 'sourceId' | 'id'>, serverKey: string): string {
+  if (isUserMcpSuite(suite)) {
+    const direct = sanitizeToken(serverKey)
+    if (direct.length <= SERVER_NAME_MAX) return direct
+    const hash = createHash('sha256').update(serverKey).digest('hex').slice(0, 12)
+    return `${direct.slice(0, SERVER_NAME_MAX - 13)}-${hash}`
+  }
   const candidate = `${sanitizeToken(suite.id)}__${sanitizeToken(serverKey)}`
   if (candidate.length <= SERVER_NAME_MAX) return candidate
   const hash = createHash('sha256').update(`${suite.id}\u0000${serverKey}`).digest('hex').slice(0, 12)

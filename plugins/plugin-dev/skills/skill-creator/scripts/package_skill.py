@@ -3,18 +3,23 @@
 Skill Packager - Creates a distributable .skill file of a skill folder
 
 Usage:
-    python utils/package_skill.py <path/to/skill-folder> [output-directory]
+    python3 scripts/package_skill.py <path/to/skill-folder> [output-directory]
 
 Example:
-    python utils/package_skill.py skills/public/my-skill
-    python utils/package_skill.py skills/public/my-skill ./dist
+    python3 scripts/package_skill.py ~/.agents/skills/my-skill
+    python3 scripts/package_skill.py ~/.agents/skills/my-skill ./dist
 """
 
 import fnmatch
 import sys
 import zipfile
 from pathlib import Path
-from scripts.quick_validate import validate_skill
+
+try:
+    from scripts.quick_validate import validate_skill
+except ImportError:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from quick_validate import validate_skill
 
 # Patterns to exclude when packaging skills.
 EXCLUDE_DIRS = {"__pycache__", "node_modules"}
@@ -110,10 +115,10 @@ def package_skill(skill_path, output_dir=None):
 
 def main():
     if len(sys.argv) < 2:
-        print("Usage: python utils/package_skill.py <path/to/skill-folder> [output-directory]")
+        print("Usage: python3 scripts/package_skill.py <path/to/skill-folder> [output-directory]")
         print("\nExample:")
-        print("  python utils/package_skill.py skills/public/my-skill")
-        print("  python utils/package_skill.py skills/public/my-skill ./dist")
+        print("  python3 scripts/package_skill.py ~/.agents/skills/my-skill")
+        print("  python3 scripts/package_skill.py ~/.agents/skills/my-skill ./dist")
         sys.exit(1)
 
     skill_path = sys.argv[1]

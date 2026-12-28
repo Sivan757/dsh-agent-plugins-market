@@ -60,7 +60,7 @@ const intentSchema = z
   .strict()
 type Intent = z.infer<typeof intentSchema>
 export const EXTENSION_INTENT_SOURCE = 'market-extension-intent'
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@deepseek-ai/dsh-llm/types' {
   interface MessageSourceMap {
     'market-extension-selection': { kind: 'market-extension-selection'; form: 'context'; binding: Binding }
     'market-extension-wake': { kind: 'market-extension-wake'; form: 'context' }
@@ -243,6 +243,25 @@ export class ExtensionSessionState {
           if (decision.kind !== 'enter') return decision
           return { ...decision, messages: decision.messages.filter(message => !isPluginMetadata(message.source.kind)) }
         }
+        // A parked turn needs someone who will bring this session back: an
+        // initialization in flight, a busy attach that retries on idle, or a
+        // failure the person can see and start. A governed agent that reached
+        // this point with none of them has no state, no error and no attempt
+        // running, and nothing else calls initialize for an agent that existed
+        // before this service mounted. Start that missing attempt here and
+        // wake the stranded input when it succeeds.
+        if (
+          !this.disposed &&
+          !this.initializing.has(event.agent) &&
+          !this.states.has(event.agent) &&
+          (this.errors.get(event.agent) === undefined || this.errors.get(event.agent) === 'extension-session-busy')
+        ) {
+          this.errors.delete(event.agent)
+          void this.initialize(event.agent, 'legacy').then(
+            () => this.wake(event.agent),
+            () => {}
+          )
+        }
         // The host claims input before this hook; reject alone would discard it.
         const { agent } = event
         const pendingIds = new Set([...agent.inbox.nextStep, ...agent.inbox.nextTurn].map(message => message.id))
@@ -373,6 +392,13 @@ export class ExtensionSessionState {
       const retry = Promise.race([agent.whenIdle(), disposed]).then(async () => {
         stop()
         if (this.disposed || this.ctx.agents.get(agent.id) !== agent) return
+        // The pre-step handler may have started the missing attempt while this
+        // retry waited for idle. Once that published, attaching again would
+        // only repeat it; offer the wake to the state that is already ready.
+        if (this.states.has(agent) && !this.unavailable.has(agent)) {
+          this.wake(agent)
+          return
+        }
         this.errors.delete(agent)
         await this.attach(agent)
         // A failed retry leaves the session unavailable, and wake() refuses that

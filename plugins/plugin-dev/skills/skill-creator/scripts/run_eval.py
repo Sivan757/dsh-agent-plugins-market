@@ -43,6 +43,51 @@ def dsh_home() -> pathlib.Path:
     return pathlib.Path(os.environ.get("DSH_HOME", pathlib.Path.home() / ".dsh"))
 
 
+def _decompress_zstd(log_path: pathlib.Path, raw: bytes) -> tuple[bytes, str | None]:
+    """Decompress zstd session logs using Python stdlib/zstandard, zstd CLI, or Node."""
+    try:
+        from compression import zstd as py_zstd  # Python 3.14+
+        return py_zstd.decompress(raw), None
+    except ImportError:
+        pass
+    except Exception as exc:
+        return b"", f"python zstd failed for {log_path}: {exc}"
+
+    try:
+        import zstandard  # type: ignore
+        return zstandard.ZstdDecompressor().decompress(raw), None
+    except ImportError:
+        pass
+    except Exception as exc:
+        return b"", f"zstandard failed for {log_path}: {exc}"
+
+    try:
+        proc = subprocess.run(["zstd", "-dc", str(log_path)],
+                              capture_output=True, check=False)
+        if proc.returncode == 0:
+            return proc.stdout, None
+        return b"", f"zstd failed for {log_path}: {proc.stderr.decode()[:200]}"
+    except FileNotFoundError:
+        pass
+
+    node_script = (
+        "const fs=require('fs'),zlib=require('zlib');"
+        "if(typeof zlib.zstdDecompressSync!=='function')process.exit(2);"
+        "process.stdout.write(zlib.zstdDecompressSync(fs.readFileSync(process.argv[1])));"
+    )
+    try:
+        proc = subprocess.run(["node", "-e", node_script, str(log_path)],
+                              capture_output=True, check=False)
+        if proc.returncode == 0:
+            return proc.stdout, None
+        err = proc.stderr.decode()[:200].strip()
+        return b"", f"node zstd failed for {log_path}: {err or f'exit {proc.returncode}'}"
+    except FileNotFoundError:
+        pass
+
+    return b"", f"cannot decompress zstd log {log_path}: neither zstd, node, nor python zstd is available"
+
+
 def read_session(session_id: str) -> tuple[list[dict], str | None]:
     """Return (events, error) for one session id, searching every workspace."""
     root = dsh_home() / "sessions"
@@ -58,11 +103,9 @@ def read_session(session_id: str) -> tuple[list[dict], str | None]:
 
     raw = logs[-1].read_bytes()
     if raw[:4] == ZSTD_MAGIC:
-        proc = subprocess.run(["zstd", "-dc", str(logs[-1])],
-                              capture_output=True, check=False)
-        if proc.returncode != 0:
-            return [], f"zstd failed for {logs[-1]}: {proc.stderr.decode()[:200]}"
-        raw = proc.stdout
+        raw, err = _decompress_zstd(logs[-1], raw)
+        if err:
+            return [], err
 
     events = []
     for line in raw.decode("utf-8", "replace").splitlines():
@@ -109,11 +152,27 @@ def is_triggered(events: list[dict], skill: str) -> tuple[bool, dict | None]:
 def session_cost(events: list[dict]) -> dict:
     """Wall duration and summed per-request usage for one run."""
     times = [e.get("time") for e in events if isinstance(e.get("time"), (int, float))]
-    tokens = sum(((e.get("data") or {}).get("usage") or {}).get("totalTokens", 0) or 0
-                 for e in events if e.get("type") == "assistant/message")
+    total_tokens = 0
+    output_tokens = 0
+    for e in events:
+        if e.get("type") != "assistant/message":
+            continue
+        usage = (e.get("data") or {}).get("usage") or {}
+        out = usage.get("outputTokens") or 0
+        tot = usage.get("totalTokens")
+        if tot is None:
+            tot = (
+                (usage.get("inputTokens") or 0)
+                + (usage.get("cacheReadTokens") or 0)
+                + (usage.get("cacheWriteTokens") or 0)
+                + out
+            )
+        output_tokens += out
+        total_tokens += tot or 0
     return {
         "seconds": round((max(times) - min(times)) / 1000, 1) if times else None,
-        "total_tokens": tokens,
+        "total_tokens": total_tokens,
+        "output_tokens": output_tokens,
         "tool_calls": sum(1 for e in events if e.get("type") == "tool/call"),
     }
 
@@ -126,25 +185,55 @@ def _save(path: str, data: object) -> None:
     pathlib.Path(path).write_text(json.dumps(data, ensure_ascii=False, indent=2))
 
 
+def _ensure_ids(items: list[dict]) -> list[dict]:
+    """Return shallow-copied items guaranteeing each entry has a unique 'id'."""
+    used = {q["id"] for q in items if q.get("id") not in (None, "")}
+    next_id = 1
+    normalized: list[dict] = []
+    for q in items:
+        item = dict(q)
+        if item.get("id") in (None, ""):
+            while next_id in used or str(next_id) in used:
+                next_id += 1
+            item["id"] = next_id
+            used.add(next_id)
+            next_id += 1
+        normalized.append(item)
+    return normalized
+
+
+def _id_sort_key(q: dict) -> tuple[int, int | str]:
+    qid = q["id"]
+    return (0, qid) if isinstance(qid, int) else (1, str(qid))
+
+
 def split_eval_set(items: list[dict], holdout: float, seed: int = 42) -> tuple[list[dict], list[dict]]:
     """Split an eval set into (train, test), stratified by should_trigger.
 
     Stratifying keeps both halves carrying positives and negatives, which is what
-    makes the held-out score meaningful for a binary trigger decision.
+    makes the held-out score meaningful for a binary trigger decision. Keeps train
+    non-empty on tiny splits.
     """
+    normalized = _ensure_ids(items)
     rng = random.Random(seed)
-    positives = [q for q in items if q.get("should_trigger")]
-    negatives = [q for q in items if not q.get("should_trigger")]
+    positives = [q for q in normalized if q.get("should_trigger")]
+    negatives = [q for q in normalized if not q.get("should_trigger")]
     rng.shuffle(positives)
     rng.shuffle(negatives)
-    n_p = max(1, round(len(positives) * holdout))
-    n_n = max(1, round(len(negatives) * holdout))
+
+    def _holdout_count(n: int) -> int:
+        if n <= 1 or holdout <= 0:
+            return 0
+        return max(1, min(n - 1, round(n * holdout)))
+
+    n_p = _holdout_count(len(positives))
+    n_n = _holdout_count(len(negatives))
     return positives[n_p:] + negatives[n_n:], positives[:n_p] + negatives[:n_n]
 
 
 def _write_split(out: pathlib.Path, label: str, group: list[dict],
                  skill: str | None, threshold: float) -> None:
-    group = sorted(group, key=lambda q: q["id"])
+    group = sorted(group, key=_id_sort_key)
     _save(str(out / f"{label}-eval-set.json"),
           [{"id": q["id"], "query": q["query"],
             "should_trigger": bool(q["should_trigger"])} for q in group])
@@ -205,7 +294,7 @@ def cmd_score(args: argparse.Namespace) -> int:
     threshold = args.threshold if args.threshold is not None else data.get("threshold", 0.5)
 
     rows, tp, tn, fp, fn = [], 0, 0, 0, 0
-    seconds = tokens = 0
+    seconds = tokens = output_tokens = 0
     for q in data["queries"]:
         hits, errors = 0, []
         for sid in q["sessions"]:
@@ -216,6 +305,7 @@ def cmd_score(args: argparse.Namespace) -> int:
             cost = session_cost(events)
             seconds += cost["seconds"] or 0
             tokens += cost["total_tokens"]
+            output_tokens += cost["output_tokens"]
             triggered, _ = is_triggered(events, skill)
             hits += 1 if triggered else 0
         total = len(q["sessions"]) - len(errors)
@@ -249,7 +339,9 @@ def cmd_score(args: argparse.Namespace) -> int:
         "false_positive": fp, "false_negative": fn,
         "precision": round(tp / (tp + fp), 4) if (tp + fp) else None,
         "recall": round(tp / (tp + fn), 4) if (tp + fn) else None,
-        "total_seconds": round(seconds, 1), "total_tokens": tokens,
+        "total_seconds": round(seconds, 1),
+        "total_tokens": tokens,
+        "total_output_tokens": output_tokens,
         "failures": [r for r in rows if r["verdict"].startswith("FALSE")],
         "results": rows,
     }

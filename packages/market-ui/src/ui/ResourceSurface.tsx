@@ -167,6 +167,8 @@ export interface ResourceSurfaceProps {
   toGridLabel?: string
   /** Shown when nothing matches. */
   emptyText: string
+  /** Optional structured onboarding/empty view rendered when the unfiltered list is empty. */
+  emptyContent?: ReactNode
   /** Opens one entry. Required: the card's click always means "open", never "toggle". */
   onOpen: (id: string) => void
   /** Called when an entry's switch changes; required when `capabilities.toggle` is set. */
@@ -314,14 +316,16 @@ export function ResourceSurface(props: ResourceSurfaceProps): ReactNode {
       // controls sit lower than every other tab's.
       notice,
       shown.length === 0
-        ? // The panel's empty sentence answers "there is nothing here". A search that matched
-          // nothing is a different fact about a list that does have rows, so it says that
-          // instead of claiming the collection is empty.
-          h(
-            'p',
-            { className: surface.empty, ...(entries.length > 0 ? { 'data-empty-match': '' } : {}) },
-            entries.length > 0 ? t('resultsNoMatch', { total: String(entries.length) }) : emptyText
-          )
+        ? entries.length === 0 && props.emptyContent !== undefined
+          ? props.emptyContent
+          : // The panel's empty sentence answers "there is nothing here". A search that matched
+            // nothing is a different fact about a list that does have rows, so it says that
+            // instead of claiming the collection is empty.
+            h(
+              'p',
+              { className: surface.empty, ...(entries.length > 0 ? { 'data-empty-match': '' } : {}) },
+              entries.length > 0 ? t('resultsNoMatch', { total: String(entries.length) }) : emptyText
+            )
         : h(
             ResourceCollection,
             { view },
@@ -331,10 +335,12 @@ export function ResourceSurface(props: ResourceSurfaceProps): ReactNode {
               // Each slot is a named grid area, so a card never auto-places a slot into
               // another's cell when the surface renders fewer pieces than its neighbours.
               const actions: ReactNode[] = []
-              // Secondary icon actions first, then the entry's primary action,
-              // then the switch — the one control that always reads last.
+              const secondaryActions: ReactNode[] = []
+              // Secondary icon actions group into a fade plate on hover in grid view
+              // so card titles keep full horizontal space at rest; primary action and
+              // switch always stay in flow.
               for (const action of entry.actions ?? []) {
-                actions.push(
+                secondaryActions.push(
                   h(
                     'button',
                     {
@@ -352,6 +358,32 @@ export function ResourceSurface(props: ResourceSurfaceProps): ReactNode {
                     action.icon
                   )
                 )
+              }
+              // An entry can withhold its editor (a foreign mount, a row this
+              // surface cannot write) and can be busy right now; both are the
+              // entry's facts, not the surface's.
+              if (props.onEdit !== undefined && entry.canEdit !== false) {
+                secondaryActions.push(
+                  h(
+                    'button',
+                    {
+                      key: 'edit',
+                      type: 'button',
+                      className: `${card.iconBtn} ${card.revealOnHover}`,
+                      'aria-label': t('panelEdit') + ' ' + entry.name,
+                      title: t('panelEdit'),
+                      disabled: entry.editDisabled === true,
+                      onClick: (event: { stopPropagation(): void }) => {
+                        event.stopPropagation()
+                        props.onEdit?.(entry.id)
+                      }
+                    },
+                    '✎'
+                  )
+                )
+              }
+              if (secondaryActions.length > 0) {
+                actions.push(h('span', { key: 'hover-plate', className: card.hoverActionsPlate }, ...secondaryActions))
               }
               if (entry.primary !== undefined) {
                 const primary = entry.primary
@@ -376,29 +408,6 @@ export function ResourceSurface(props: ResourceSurfaceProps): ReactNode {
                       },
                       primary.label
                     )
-                  )
-                )
-              }
-              // An entry can withhold its editor (a foreign mount, a row this
-              // surface cannot write) and can be busy right now; both are the
-              // entry's facts, not the surface's.
-              if (props.onEdit !== undefined && entry.canEdit !== false) {
-                actions.push(
-                  h(
-                    'button',
-                    {
-                      key: 'edit',
-                      type: 'button',
-                      className: `${card.iconBtn} ${card.revealOnHover}`,
-                      'aria-label': t('panelEdit') + ' ' + entry.name,
-                      title: t('panelEdit'),
-                      disabled: entry.editDisabled === true,
-                      onClick: (event: { stopPropagation(): void }) => {
-                        event.stopPropagation()
-                        props.onEdit?.(entry.id)
-                      }
-                    },
-                    '✎'
                   )
                 )
               }

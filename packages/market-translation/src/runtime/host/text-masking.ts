@@ -45,7 +45,12 @@ const MASK_RULES: readonly MaskRule[] = [
   { letter: 'U', pattern: /https?:\/\/\S+/g },
   { letter: 'V', pattern: /\$\{[A-Z_][A-Z0-9_]*\}/g },
   { letter: 'H', pattern: /[<>&]/g },
-  { letter: 'K', pattern: /\b(?:MCP|LSP|DSH|CLI|API|JSON|HTTP|URL|SDK)\b/g }
+  {
+    letter: 'B',
+    pattern:
+      /\b(?:DeepSeek Harness|Claude Code|Claude|Codex|Cursor|Kimi|ToolBay|ego-browser|ego-lite|Ego Lite|Aikido|AI Agents?|OpenAPI|OWASP|SAST|IaC|GitHub|GitLab|Playwright|Chromium|Node\.js|TypeScript|JavaScript|PostgreSQL|Kafka|OpenSearch|ClickHouse|Airtable|Airwallex)\b/g
+  },
+  { letter: 'K', pattern: /\b(?:MCP|LSP|DSH|CLI|API|JSON|HTTP|URL|SDK|YAML|SSE|OAuth2?)\b/g }
 ]
 
 /** The placeholder shape: a category letter and a 1-based index between U+27E6 and U+27E7. */

@@ -72,10 +72,12 @@ export interface PluginWorkspaceProps {
   sessionId?: string
   /** The host surface controls only outer spacing; data and actions stay shared. */
   mode?: 'settings' | 'page'
+  /** Launches a DSH conversation prefilled with a creation prompt ("通过会话创建"). */
+  onStartChat?: ((prompt: string) => void) | undefined
 }
 
 /** One page, one tab row per `WORKSPACE_TAB_KEYS`; state is local so switching is instant. */
-export function PluginWorkspace({ t, credentials, mode = 'settings', sessionId }: PluginWorkspaceProps): ReactNode {
+export function PluginWorkspace({ t, credentials, mode = 'settings', sessionId, onStartChat }: PluginWorkspaceProps): ReactNode {
   const [active, setActive] = useState<WorkspaceTab>('market')
   const [pendingImport, setPendingImport] = useState<{ seq: number; raw: string; intent: MarketImportIntent } | undefined>(undefined)
   const [pendingPolicy, setPendingPolicy] = useState<{ seq: number; intent: PolicyLinkIntent } | undefined>(undefined)
@@ -305,6 +307,7 @@ export function PluginWorkspace({ t, credentials, mode = 'settings', sessionId }
           credentials,
           mode,
           sessionId,
+          onStartChat,
           pendingImport,
           () => setPendingImport(undefined),
           pendingPolicy,
@@ -335,6 +338,7 @@ function renderTab(
   credentials: CredentialApi | undefined,
   mode: 'settings' | 'page',
   sessionId: string | undefined,
+  onStartChat: ((prompt: string) => void) | undefined,
   pendingImport: { seq: number; raw: string; intent: MarketImportIntent } | undefined,
   onConsumeImport: () => void,
   pendingPolicy: { seq: number; intent: PolicyLinkIntent } | undefined,
@@ -345,30 +349,31 @@ function renderTab(
       return h(MarketSection, {
         t,
         mode,
+        onStartChat,
         ...(pendingImport === undefined ? {} : { pendingImport }),
         onConsumeImport,
         ...(pendingPolicy === undefined ? {} : { pendingPolicy }),
         onConsumePolicy
       })
     case 'instructions':
-      return h(InstructionsPanel, { t, sessionId })
+      return h(InstructionsPanel, { t, sessionId, onStartChat })
     case 'outputStyles':
-      return h(OutputStylesPanel, { t, sessionId })
+      return h(OutputStylesPanel, { t, sessionId, onStartChat })
     case 'skills':
-      return h(UserPanelSurface, { t, kind: 'skills' })
+      return h(UserPanelSurface, { t, kind: 'skills', onStartChat })
     case 'commands':
-      return h(UserPanelSurface, { t, kind: 'commands' })
+      return h(UserPanelSurface, { t, kind: 'commands', onStartChat })
     case 'personas':
-      return h(UserPanelSurface, { t, kind: 'agents' })
+      return h(UserPanelSurface, { t, kind: 'agents', onStartChat })
     case 'mcp':
-      return h(McpStatusPanel, { t, credentials })
+      return h(McpStatusPanel, { t, credentials, onStartChat })
     case 'lsp':
-      return h(LspStatusPanel, { t })
+      return h(LspStatusPanel, { t, onStartChat })
     case 'hooks':
       // Both dictionaries are registered under this one namespace, so the
       // translator already answers the preset keys; the declared split is a
       // typing boundary, reconciled here as the entry point does.
-      return h(HooksStatusPanel, { t: t as ExtensionTranslate })
+      return h(HooksStatusPanel, { t: t as ExtensionTranslate, onStartChat })
     default:
       return unreachableTab(tab)
   }

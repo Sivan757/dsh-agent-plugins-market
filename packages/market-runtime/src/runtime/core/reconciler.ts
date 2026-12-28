@@ -139,6 +139,21 @@ export class RuntimeReconciler {
     return this.mcp.toolOwnership()
   }
 
+  /** Live MCP server identities owned by the shared runtime mount registry. */
+  mcpServerOwners(): import('../host/extension-tool-gates.js').ExtensionMcpServerOwner[] {
+    return this.mcp.serverOwners?.() ?? []
+  }
+
+  /** Whether one public MCP tool name is permitted by the shared mount's tool filter policy. */
+  allowsMcpTool(toolName: string): boolean {
+    return this.mcp.allowsToolName?.(toolName) ?? true
+  }
+
+  /** Probe one plugin server mounted through the direct `McpClientHost` fallback. */
+  probeMcpServer(serverName: string): Promise<Record<string, unknown> | undefined> {
+    return this.mcp.probe?.(serverName) ?? Promise.resolve(undefined)
+  }
+
   /** The LSP mount registry, consumed by the LSP status surface. */
   get lsp(): LspMountPort {
     return this.lspRegistry
@@ -479,17 +494,24 @@ export class RuntimeReconciler {
     const epoch = this.authorityEpoch
     const ids = new Set([...this.committed.values(), ...[...this.staged.values()].filter(row => row.ready).map(row => row.ids)].flatMap(set => [...set]))
     const projected = this.project(ids)
+    const mcpAllowed = this.gates?.allows('mcp') !== false
+    const lspAllowed = this.gates?.allows('lsp') !== false
     this.demandedMcp = new Map()
-    this.demandedLsp = new Set([...ids].filter(id => id.startsWith('lsp:direct/')).map(id => id.slice(4)))
+    this.demandedLsp = new Set(lspAllowed ? [...ids].filter(id => id.startsWith('lsp:direct/')).map(id => id.slice(4)) : [])
     for (const row of projected) {
       const key = suiteKey(row)
-      const mcp = Object.keys(row.mcp?.servers ?? {})
-      if (mcp.length) this.demandedMcp.set(key, new Set(mcp))
-      for (const spec of Object.values(row.lsp?.servers ?? {})) this.demandedLsp.add(key + '/' + spec.key)
+      if (mcpAllowed) {
+        const mcp = Object.keys(row.mcp?.servers ?? {})
+        if (mcp.length) this.demandedMcp.set(key, new Set(mcp))
+      }
+      if (lspAllowed) {
+        for (const spec of Object.values(row.lsp?.servers ?? {})) this.demandedLsp.add(key + '/' + spec.key)
+      }
     }
     const policy = this.policyFilterProvider?.()
     const forSurface = (face: 'mcp' | 'lsp'): Suite[] => {
-      const global = this.gates?.allows(face) === false ? [] : this.globalSuites
+      if (this.gates?.allows(face) === false) return []
+      const global = this.globalSuites
       const rows = new Map<string, Suite>()
       for (const base of global) {
         if (!base.activeSurfaces[face]) continue

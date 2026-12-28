@@ -3,7 +3,13 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from './support/market.js'
 
-const SCREENSHOT_DIR = process.env.POLICY_SCREENSHOT_DIR ?? '/Users/sivan/.gemini/antigravity-cli/brain/bbaef59e-4a39-40b0-a9aa-2bbe7f3a46d4'
+const SCREENSHOT_DIR = process.env.POLICY_SCREENSHOT_DIR
+
+async function capturePolicyScreenshot(page: import('@playwright/test').Page, filename: string): Promise<void> {
+  if (SCREENSHOT_DIR === undefined || SCREENSHOT_DIR === '') return
+  mkdirSync(SCREENSHOT_DIR, { recursive: true })
+  await page.screenshot({ path: join(SCREENSHOT_DIR, filename) })
+}
 
 async function startPolicyServer(handler: () => { status: number; body: unknown; requireToken?: string }): Promise<{ url: string; close: () => Promise<void> }> {
   const server: Server = createServer((req, res) => {
@@ -46,13 +52,12 @@ async function setColorScheme(page: import('@playwright/test').Page, scheme: 'li
 }
 
 test('inline policy v2 bind shows governance posture and trust message on non-managed install', async ({ market }) => {
-  mkdirSync(SCREENSHOT_DIR, { recursive: true })
   try {
     await market.workspace.getByRole('button', { name: 'Team Policy' }).click()
     const dialog = market.page.getByRole('dialog', { name: 'Team & Organization Policy' })
     await expect(dialog).toBeVisible()
 
-    await dialog.getByRole('button', { name: 'Paste / Upload JSON' }).click()
+    await dialog.getByRole('tab', { name: 'Paste / Upload JSON' }).click()
     const inlinePolicy = {
       schemaVersion: '2.0.0',
       orgId: 'acme-corp',
@@ -96,7 +101,7 @@ test('inline policy v2 bind shows governance posture and trust message on non-ma
     await expect(trustBanner).toBeVisible()
     await expect(trustBanner).toContainText('Organization trust notice')
     await expect(trustBanner).toContainText('Verify community plugins carefully before installing.')
-    await market.page.screenshot({ path: join(SCREENSHOT_DIR, 'policy-trust-banner-light.png') })
+    await capturePolicyScreenshot(market.page, 'policy-trust-banner-light.png')
 
     await installDialog.getByRole('button', { name: 'Cancel' }).last().click()
     await expect(installDialog).toBeHidden()
@@ -106,7 +111,6 @@ test('inline policy v2 bind shows governance posture and trust message on non-ma
 })
 
 test('URL policy bind with Bearer token, High-Risk approval, Doctor diagnostics, and fail-closed warning', async ({ market }) => {
-  mkdirSync(SCREENSHOT_DIR, { recursive: true })
   let failRemote = false
   const remotePolicy = {
     schemaVersion: '2.0.0',
@@ -150,7 +154,7 @@ test('URL policy bind with Bearer token, High-Risk approval, Doctor diagnostics,
     await expect(dialog).not.toContainText('secret-e2e-token')
 
     await setColorScheme(market.page, 'light')
-    await market.page.screenshot({ path: join(SCREENSHOT_DIR, 'policy-modal-overview-light.png') })
+    await capturePolicyScreenshot(market.page, 'policy-modal-overview-light.png')
 
     await dialog.getByRole('tab', { name: 'Doctor' }).click()
     await expect(dialog).toContainText('Winning layer')
@@ -176,7 +180,7 @@ test('URL policy bind with Bearer token, High-Risk approval, Doctor diagnostics,
     await expect(dialog).toContainText('Structured diagnostics (2)')
     await expect(dialog).toContainText('Remote policy sync failed while forceRemoteRefresh is enabled.')
     await setColorScheme(market.page, 'dark')
-    await market.page.screenshot({ path: join(SCREENSHOT_DIR, 'policy-modal-doctor-dark.png') })
+    await capturePolicyScreenshot(market.page, 'policy-modal-doctor-dark.png')
     await setColorScheme(market.page, 'light')
     await dialog.getByRole('button', { name: 'Cancel' }).last().click()
     await expect(dialog).toBeHidden()

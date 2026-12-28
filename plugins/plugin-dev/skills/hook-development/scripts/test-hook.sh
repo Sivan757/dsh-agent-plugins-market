@@ -1,10 +1,9 @@
 #!/bin/bash
 # Hook Testing Helper
-# Tests a hook with sample input and shows output
+# Tests a DSH command hook with sample JSON input and keeps stdout/stderr separate
 
 set -euo pipefail
 
-# Usage
 show_usage() {
   echo "Usage: $0 [options] <hook-script> <test-input.json>"
   echo ""
@@ -22,7 +21,6 @@ show_usage() {
   exit 0
 }
 
-# Create sample input
 create_sample() {
   event_type="$1"
 
@@ -31,11 +29,10 @@ create_sample() {
       cat <<'EOF'
 {
   "session_id": "test-session",
-  "transcript_path": "/tmp/transcript.txt",
   "cwd": "/tmp/test-project",
-  "permission_mode": "ask",
   "hook_event_name": "PreToolUse",
-  "tool_name": "Write",
+  "tool_name": "write",
+  "tool_use_id": "call_1",
   "tool_input": {
     "file_path": "/tmp/test.txt",
     "content": "Test content"
@@ -47,24 +44,50 @@ EOF
       cat <<'EOF'
 {
   "session_id": "test-session",
-  "transcript_path": "/tmp/transcript.txt",
   "cwd": "/tmp/test-project",
-  "permission_mode": "ask",
   "hook_event_name": "PostToolUse",
-  "tool_name": "Bash",
-  "tool_result": "Command executed successfully"
+  "tool_name": "bash",
+  "tool_use_id": "call_2",
+  "tool_input": {
+    "command": "echo ok"
+  },
+  "tool_response": "ok"
 }
 EOF
       ;;
-    Stop|SubagentStop)
+    PostToolUseFailure)
       cat <<'EOF'
 {
   "session_id": "test-session",
-  "transcript_path": "/tmp/transcript.txt",
   "cwd": "/tmp/test-project",
-  "permission_mode": "ask",
+  "hook_event_name": "PostToolUseFailure",
+  "tool_name": "bash",
+  "tool_use_id": "call_3",
+  "tool_input": {
+    "command": "false"
+  },
+  "error": "Command exited with status 1"
+}
+EOF
+      ;;
+    Stop)
+      cat <<'EOF'
+{
+  "session_id": "test-session",
+  "cwd": "/tmp/test-project",
   "hook_event_name": "Stop",
-  "reason": "Task appears complete"
+  "stop_hook_active": false
+}
+EOF
+      ;;
+    SubagentStart|SubagentStop)
+      cat <<EOF
+{
+  "session_id": "test-session",
+  "cwd": "/tmp/test-project",
+  "hook_event_name": "$event_type",
+  "agent_id": "subagent_1",
+  "agent_type": "general-purpose"
 }
 EOF
       ;;
@@ -72,34 +95,83 @@ EOF
       cat <<'EOF'
 {
   "session_id": "test-session",
-  "transcript_path": "/tmp/transcript.txt",
   "cwd": "/tmp/test-project",
-  "permission_mode": "ask",
   "hook_event_name": "UserPromptSubmit",
-  "user_prompt": "Test user prompt"
+  "prompt": "Test user prompt"
 }
 EOF
       ;;
-    SessionStart|SessionEnd)
+    SessionStart)
       cat <<'EOF'
 {
   "session_id": "test-session",
-  "transcript_path": "/tmp/transcript.txt",
   "cwd": "/tmp/test-project",
-  "permission_mode": "ask",
-  "hook_event_name": "SessionStart"
+  "hook_event_name": "SessionStart",
+  "source": "startup"
+}
+EOF
+      ;;
+    SessionEnd)
+      cat <<'EOF'
+{
+  "session_id": "test-session",
+  "cwd": "/tmp/test-project",
+  "hook_event_name": "SessionEnd",
+  "reason": "other"
+}
+EOF
+      ;;
+    PreCompact)
+      cat <<'EOF'
+{
+  "session_id": "test-session",
+  "cwd": "/tmp/test-project",
+  "hook_event_name": "PreCompact",
+  "trigger": "auto",
+  "custom_instructions": ""
 }
 EOF
       ;;
     *)
-      echo "Unknown event type: $event_type"
-      echo "Valid types: PreToolUse, PostToolUse, Stop, SubagentStop, UserPromptSubmit, SessionStart, SessionEnd"
+      echo "Unknown event type: $event_type" >&2
+      echo "Valid types: PreToolUse, PostToolUse, PostToolUseFailure, UserPromptSubmit, Stop, SubagentStart, SubagentStop, SessionStart, SessionEnd, PreCompact" >&2
       exit 1
       ;;
   esac
 }
 
-# Parse arguments
+run_with_timeout() {
+  local seconds="$1"
+  local input_file="$2"
+  local stdout_file="$3"
+  local stderr_file="$4"
+  shift 4
+
+  if command -v timeout >/dev/null 2>&1; then
+    timeout "$seconds" "$@" < "$input_file" > "$stdout_file" 2> "$stderr_file"
+    return $?
+  elif command -v gtimeout >/dev/null 2>&1; then
+    gtimeout "$seconds" "$@" < "$input_file" > "$stdout_file" 2> "$stderr_file"
+    return $?
+  elif command -v python3 >/dev/null 2>&1; then
+    python3 -c '
+import subprocess, sys
+timeout_s, inp, out_p, err_p = int(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4]
+cmd = sys.argv[5:]
+with open(inp, "rb") as fin, open(out_p, "wb") as fout, open(err_p, "wb") as ferr:
+    try:
+        proc = subprocess.run(cmd, stdin=fin, stdout=fout, stderr=ferr, timeout=timeout_s)
+        sys.exit(proc.returncode)
+    except subprocess.TimeoutExpired:
+        sys.exit(124)
+' "$seconds" "$input_file" "$stdout_file" "$stderr_file" "$@"
+    return $?
+  else
+    "$@" < "$input_file" > "$stdout_file" 2> "$stderr_file"
+    return $?
+  fi
+}
+
 VERBOSE=false
 TIMEOUT=60
 
@@ -117,6 +189,10 @@ while [ $# -gt 0 ]; do
       shift 2
       ;;
     --create-sample)
+      if [ $# -lt 2 ]; then
+        echo "Error: --create-sample requires an event type" >&2
+        exit 1
+      fi
       create_sample "$2"
       exit 0
       ;;
@@ -127,7 +203,7 @@ while [ $# -gt 0 ]; do
 done
 
 if [ $# -ne 2 ]; then
-  echo "Error: Missing required arguments"
+  echo "Error: Missing required arguments" >&2
   echo ""
   show_usage
 fi
@@ -135,25 +211,30 @@ fi
 HOOK_SCRIPT="$1"
 TEST_INPUT="$2"
 
-# Validate inputs
-if [ ! -f "$HOOK_SCRIPT" ]; then
-  echo "❌ Error: Hook script not found: $HOOK_SCRIPT"
+if ! command -v jq >/dev/null 2>&1; then
+  echo "❌ Error: jq is required" >&2
   exit 1
 fi
 
-if [ ! -x "$HOOK_SCRIPT" ]; then
-  echo "⚠️  Warning: Hook script is not executable. Attempting to run with bash..."
-  HOOK_SCRIPT="bash $HOOK_SCRIPT"
+if [ ! -f "$HOOK_SCRIPT" ]; then
+  echo "❌ Error: Hook script not found: $HOOK_SCRIPT" >&2
+  exit 1
+fi
+
+if [ -x "$HOOK_SCRIPT" ]; then
+  CMD=("$HOOK_SCRIPT")
+else
+  echo "⚠️  Warning: Hook script is not executable. Running with bash..."
+  CMD=(bash "$HOOK_SCRIPT")
 fi
 
 if [ ! -f "$TEST_INPUT" ]; then
-  echo "❌ Error: Test input not found: $TEST_INPUT"
+  echo "❌ Error: Test input not found: $TEST_INPUT" >&2
   exit 1
 fi
 
-# Validate test input JSON
 if ! jq empty "$TEST_INPUT" 2>/dev/null; then
-  echo "❌ Error: Test input is not valid JSON"
+  echo "❌ Error: Test input is not valid JSON" >&2
   exit 1
 fi
 
@@ -167,34 +248,36 @@ if [ "$VERBOSE" = true ]; then
   echo ""
 fi
 
-# Set up environment
-export DSH_PROJECT_DIR="${DSH_PROJECT_DIR:-/tmp/test-project}"
-export PLUGIN_ROOT="${PLUGIN_ROOT:-$(pwd)}"
-export DSH_ENV_FILE="${DSH_ENV_FILE:-/tmp/test-env-$$}"
+export CLAUDE_PROJECT_DIR="${CLAUDE_PROJECT_DIR:-/tmp/test-project}"
+export CLAUDE_PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(pwd)}"
+export CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA:-/tmp/test-plugin-data-$$}"
 
 if [ "$VERBOSE" = true ]; then
   echo "Environment:"
-  echo "  DSH_PROJECT_DIR=$DSH_PROJECT_DIR"
-  echo "  PLUGIN_ROOT=$PLUGIN_ROOT"
-  echo "  DSH_ENV_FILE=$DSH_ENV_FILE"
+  echo "  CLAUDE_PROJECT_DIR=$CLAUDE_PROJECT_DIR"
+  echo "  CLAUDE_PLUGIN_ROOT=$CLAUDE_PLUGIN_ROOT"
+  echo "  CLAUDE_PLUGIN_DATA=$CLAUDE_PLUGIN_DATA"
   echo ""
 fi
 
-# Run the hook
+stdout_file=$(mktemp)
+stderr_file=$(mktemp)
+trap 'rm -f "$stdout_file" "$stderr_file"' EXIT
+
 echo "▶️  Running hook (timeout: ${TIMEOUT}s)..."
 echo ""
 
 start_time=$(date +%s)
-
 set +e
-output=$(timeout "$TIMEOUT" bash -c "cat '$TEST_INPUT' | $HOOK_SCRIPT" 2>&1)
+run_with_timeout "$TIMEOUT" "$TEST_INPUT" "$stdout_file" "$stderr_file" "${CMD[@]}"
 exit_code=$?
 set -e
-
 end_time=$(date +%s)
 duration=$((end_time - start_time))
 
-# Analyze results
+stdout_content=$(cat "$stdout_file")
+stderr_content=$(cat "$stderr_file")
+
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 echo "Results:"
 echo ""
@@ -218,32 +301,28 @@ case $exit_code in
 esac
 
 echo ""
-echo "Output:"
-if [ -n "$output" ]; then
-  echo "$output"
+echo "Stdout:"
+if [ -n "$stdout_content" ]; then
+  printf '%s\n' "$stdout_content"
   echo ""
-
-  # Try to parse as JSON
-  if echo "$output" | jq empty 2>/dev/null; then
-    echo "Parsed JSON output:"
-    echo "$output" | jq .
+  if printf '%s\n' "$stdout_content" | jq empty 2>/dev/null; then
+    echo "Parsed stdout JSON:"
+    printf '%s\n' "$stdout_content" | jq .
   fi
 else
-  echo "(no output)"
+  echo "(empty)"
 fi
 
-# Check for environment file
-if [ -f "$DSH_ENV_FILE" ]; then
+if [ -n "$stderr_content" ]; then
   echo ""
-  echo "Environment file created:"
-  cat "$DSH_ENV_FILE"
-  rm -f "$DSH_ENV_FILE"
+  echo "Stderr:"
+  printf '%s\n' "$stderr_content"
 fi
 
 echo ""
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 
-if [ $exit_code -eq 0 ] || [ $exit_code -eq 2 ]; then
+if [ "$exit_code" -eq 0 ] || [ "$exit_code" -eq 2 ]; then
   echo "✅ Test completed successfully"
   exit 0
 else

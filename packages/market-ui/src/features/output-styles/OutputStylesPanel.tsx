@@ -7,16 +7,19 @@
  * the reader can also open in an editor.
  * @module features/output-styles/OutputStylesPanel
  */
-import { useEffect, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { createElement as h } from 'react'
 import { Button, IconTrashOutlineMedium, Tag } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { OutputStyleRow, OutputStylesPayload } from '../../../../market-contracts/src/contracts/output-styles.js'
 import { deleteUserOutputStyle, fetchOutputStyles, saveUserOutputStyle, selectOutputStyle } from '../../api.js'
 import type { Translate } from '../../i18n.js'
+import { buildChatCreationPrompt } from '../../ui/chat-prompts.js'
 import { clientErrorMessage } from '../../ui/error-message.js'
 import { CodeEditor } from '../../ui/CodeEditor.js'
 import { buildFaceEntry } from '../../ui/face-entry.js'
 import { DetailModal, FormDialog } from '../../ui/DetailModal.js'
+import { MarkdownDocument } from '../../ui/MarkdownDocument.js'
+import { StatusBand } from '../../ui/StatusBand.js'
 import formCss from '../../ui/form.module.css'
 import { ConfirmModal, PanelActions, PanelHeader, ReadFailed, type PanelConfirmState } from '../../ui/panel.js'
 import { ResourceSurface } from '../../ui/ResourceSurface.js'
@@ -30,6 +33,7 @@ interface OutputStylesPanelProps {
   t: Translate
   /** The live session whose workspace this selection belongs to. */
   sessionId?: string
+  onStartChat?: ((prompt: string) => void) | undefined
 }
 
 /** The one style document the page is drafting. */
@@ -41,10 +45,11 @@ interface EditorState {
 }
 
 /** The output-style surface. */
-export function OutputStylesPanel({ t, sessionId }: OutputStylesPanelProps): ReactNode {
+export function OutputStylesPanel({ t, sessionId, onStartChat }: OutputStylesPanelProps): ReactNode {
   const [payload, setPayload] = useState<OutputStylesPayload | undefined>(undefined)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | undefined>(undefined)
+  const [editorError, setEditorError] = useState<string | undefined>(undefined)
   const [notice, setNotice] = useState<string | undefined>(undefined)
   const [busyStyle, setBusyStyle] = useState<string | undefined>(undefined)
   const [editor, setEditor] = useState<EditorState | undefined>(undefined)
@@ -78,12 +83,13 @@ export function OutputStylesPanel({ t, sessionId }: OutputStylesPanelProps): Rea
   }
 
   const save = async (draft: EditorState): Promise<boolean> => {
+    setEditorError(undefined)
     try {
       setPayload(await saveUserOutputStyle({ name: draft.name.trim(), description: draft.description, body: draft.body }, sessionId))
       setEditor(undefined)
       return true
     } catch (caught) {
-      setError(clientErrorMessage(t, caught))
+      setEditorError(clientErrorMessage(t, caught))
       return false
     }
   }
@@ -116,7 +122,17 @@ export function OutputStylesPanel({ t, sessionId }: OutputStylesPanelProps): Rea
       subtitle: t('outputStylesSubtitle'),
       actions: h(PanelActions, {
         addLabel: t('outputStylesCreate'),
-        onAdd: () => setEditor({ name: '', description: '', body: '', exists: false }),
+        onAdd: () => {
+          setEditorError(undefined)
+          setEditor({ name: '', description: '', body: '', exists: false })
+        },
+        ...(onStartChat === undefined
+          ? {}
+          : {
+              onStartChat: () => onStartChat(buildChatCreationPrompt(t, 'outputStyles')),
+              createByFormLabel: t('createByForm'),
+              createViaChatLabel: t('createViaChat')
+            }),
         refreshLabel: t('refresh'),
         onRefresh: refresh,
         busy: loading
@@ -171,6 +187,7 @@ export function OutputStylesPanel({ t, sessionId }: OutputStylesPanelProps): Rea
           // The switch is a choice, not an on/off: the verb says so. Without a verb a screen
           // reader hears the style's own name twice, once for the row and once for the control.
           toggleLabel: t('outputStylesSelect'),
+          canEdit: row.source === 'user' && userName !== undefined,
           // A style the person wrote is theirs to remove; a suite's or the workspace's is
           // not. The icon opens the panel's existing confirmation, never the removal.
           ...(row.source === 'user' && userName !== undefined
@@ -193,7 +210,13 @@ export function OutputStylesPanel({ t, sessionId }: OutputStylesPanelProps): Rea
         }
       }),
       emptyText: error !== undefined ? t('statusUnreadable') : loading ? t('loading') : t('outputStylesEmpty'),
-      onOpen: id => setDetail(styles.find(row => row.id === id))
+      onOpen: id => setDetail(styles.find(row => row.id === id)),
+      onEdit: id => {
+        const row = styles.find(item => item.id === id)
+        if (row === undefined || row.source !== 'user') return
+        setEditorError(undefined)
+        setEditor({ name: userNameOf(row) ?? '', description: row.description, body: row.body, exists: true })
+      }
     }),
     detail === undefined
       ? null
@@ -208,6 +231,7 @@ export function OutputStylesPanel({ t, sessionId }: OutputStylesPanelProps): Rea
             setDetail(undefined)
           },
           onEdit: () => {
+            setEditorError(undefined)
             setEditor({ name: userNameOf(detail) ?? '', description: detail.description, body: detail.body, exists: true })
             setDetail(undefined)
           },
@@ -217,7 +241,7 @@ export function OutputStylesPanel({ t, sessionId }: OutputStylesPanelProps): Rea
           },
           onClose: () => setDetail(undefined)
         }),
-    editor === undefined ? null : h(StyleEditor, { t, draft: editor, error, onChange: setEditor, onClose: () => setEditor(undefined), onSave: save }),
+    editor === undefined ? null : h(StyleEditor, { t, draft: editor, error: editorError, onChange: setEditor, onClose: () => setEditor(undefined), onSave: save }),
     h(ConfirmModal, { state: confirm, confirmLabel: t('panelDelete'), cancelLabel: t('cancel'), onClose: () => setConfirm(undefined) })
   )
 }
@@ -296,22 +320,24 @@ function StyleEditor(props: {
 }
 
 /** One style's detail: its text, what the prompt would carry, and the actions it allows. */
-function StyleDetail(props: {
+export function StyleDetail(props: {
   t: Translate
   row: OutputStyleRow
   selected: boolean
   injected: string
-  busy: boolean
-  onSelect: () => void
-  onEdit: () => void
-  onDelete: () => void
+  busy?: boolean
+  note?: string
+  onSelect?: () => void
+  onEdit?: () => void
+  onDelete?: () => void
   onClose: () => void
 }): ReactNode {
-  const { t, row, selected, injected, busy, onSelect, onEdit, onDelete, onClose } = props
+  const { t, row, selected, injected, busy = false, note, onSelect, onEdit, onDelete, onClose } = props
   const userStyle = row.source === 'user'
   // A selected style shows the bytes the prompt receives; another style shows its own
   // text, because that is what selecting it would send.
   const shown = selected && injected !== '' ? injected : row.body
+  const filePath = row.file ?? (row.source === 'user' ? `output-styles/${userNameOf(row) ?? row.label}.md` : sourceMetaOf(row) || undefined)
   return h(
     DetailModal,
     {
@@ -319,24 +345,46 @@ function StyleDetail(props: {
       size: 'lg',
       onClose,
       title: row.label,
-      closeLabel: t('cancel'),
+      closeLabel: t('mcpClose'),
       actions: [
-        userStyle ? h(Button, { key: 'edit', variant: 'outline', disabled: busy, onClick: onEdit }, t('panelEdit')) : null,
-        userStyle ? h(Button, { key: 'delete', variant: 'ghost', disabled: busy, onClick: onDelete }, t('panelDelete')) : null,
-        h(Button, { key: 'select', variant: 'primary', disabled: busy || selected, onClick: onSelect }, t('outputStylesSelect'))
+        userStyle && onDelete !== undefined ? h(Button, { key: 'delete', variant: 'ghost', disabled: busy, onClick: onDelete }, t('panelDelete')) : null,
+        userStyle && onEdit !== undefined ? h(Button, { key: 'edit', variant: 'outline', disabled: busy, onClick: onEdit }, t('panelEdit')) : null,
+        onSelect === undefined ? null : h(Button, { key: 'select', variant: 'primary', disabled: busy || selected, onClick: onSelect }, t('outputStylesSelect'))
       ]
     },
     h(
       'div',
-      { className: formCss.editorStack },
-      // The state reads in the body with the style it describes; the footer
-      // row carries buttons only.
-      selected ? h(Tag, { tone: 'success' }, t('outputStylesSelected')) : null,
-      h('p', { className: css.rowDescription }, row.description),
-      // The block head every detail section uses: 11px, uppercase, its own bottom
-      // margin. This one was 12px sentence case with the margin on the other side.
-      h('h4', { className: panelCss.blockHead }, t('outputStylesPreviewTitle')),
-      shown === '' ? h('p', { className: panelCss.empty }, t('outputStylesPreviewEmpty')) : h('pre', { className: css.previewText, 'data-output-style-preview': true }, shown)
+      { className: panelCss.detailStack },
+      h(StatusBand, {
+        t,
+        dot: selected ? 'done' : 'idle',
+        tone: selected ? 'success' : 'neutral',
+        labels: h(
+          Fragment,
+          null,
+          selected ? h(Tag, { tone: 'success' }, t('outputStylesSelected')) : null,
+          h(Tag, null, t(groupLocaleKey(row.source))),
+          row.suiteName === undefined ? null : h(Tag, { tone: 'quiet' }, row.suiteName)
+        ),
+        mono: filePath
+      }),
+      note === undefined || note === '' ? null : h('p', { className: panelCss.detailProse }, note),
+      row.description === ''
+        ? null
+        : h(
+            'div',
+            { className: panelCss.block },
+            h('h4', { className: panelCss.blockHead }, t('detailDescriptionLabel')),
+            h('p', { className: panelCss.detailProse }, row.description)
+          ),
+      h(
+        'div',
+        { className: panelCss.block },
+        h('h4', { className: panelCss.blockHead }, t('outputStylesPreviewTitle')),
+        shown === ''
+          ? h('p', { className: panelCss.empty }, t('outputStylesPreviewEmpty'))
+          : h('div', { 'data-output-style-preview': true }, h(MarkdownDocument, { text: shown, t }))
+      )
     )
   )
 }

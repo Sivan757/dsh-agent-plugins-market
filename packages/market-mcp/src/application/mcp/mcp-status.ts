@@ -1,6 +1,7 @@
 import type { TranslationFields } from '../../../../market-contracts/src/contracts/translation.js'
 import type { McpSuiteOverrides } from './mcp-overrides.js'
 import { credentialRefsInServer, effectiveMcpServers, deriveServerName } from './mcp-config.js'
+import { isUserMcpSuite } from './mcp-direct-config.js'
 import type {
   HostMcpServerSnapshot,
   McpConnectionObservation,
@@ -119,8 +120,12 @@ export function buildMcpStatus(
     for (const { serverKey, server: effective, override, enabled, credentialRefs: refs, policy } of effectiveMcpServers(suite, overrides.get(suiteKey))) {
       const serverName = deriveServerName(suite, serverKey)
       const tools = observedByServer.get(serverName) ?? []
-      claimedServers.add(serverName)
       const diagnostic = diagnosticsByKey.get(`${suiteKey}\u0000${serverKey}`)
+      const hostView = hostByServer.get(serverName)
+      // When a personal ~/.agents/mcp.json server is superseded by a same-named Host Connectors row,
+      // yield cleanly to the host-managed row instead of rendering duplicate cards.
+      if (isUserMcpSuite(suite) && diagnostic?.code === 'foreign-mount' && hostView !== undefined) continue
+      claimedServers.add(serverName)
       const credentialRefs = [...new Set([...refs, ...(diagnostic?.credentialRefs ?? [])])].sort()
       // The declaration stays on the inventory when an override disables it:
       // the panel shows what the suite ships and how the user changed it.
@@ -141,9 +146,10 @@ export function buildMcpStatus(
       // would otherwise read as connected with stale tools. A mount diagnostic
       // still wins — that row never came up at all.
       const connection = diagnostic === undefined && !orphaned && !disabled ? connectionByServer.get(serverName) : undefined
-      const hostView = hostByServer.get(serverName)
       const hostStatus = diagnostic === undefined && !orphaned && !disabled ? hostView?.status : undefined
-      const connectionLost = connection !== undefined && connection.phase !== 'connected'
+      const effectiveConnection: McpConnectionObservation | undefined =
+        connection ?? (hostStatus?.state === 'connecting' ? { serverName, phase: 'connecting', since: Date.now(), attempt: hostStatus.attempt, maxAttempts: 0 } : undefined)
+      const connectionLost = effectiveConnection !== undefined && effectiveConnection.phase !== 'connected'
       const authorizationPending = hostStatus?.state === 'waiting-authorization'
       const authorizationUrl = hostView?.authorization?.authorizationUrl
       const state: McpStatusState =
@@ -158,9 +164,9 @@ export function buildMcpStatus(
                 : hostStatus?.state === 'connected'
                   ? 'connected'
                   : connectionLost
-                    ? connection.phase === 'connecting'
+                    ? effectiveConnection.phase === 'connecting'
                       ? 'connecting'
-                      : connection.phase === 'reconnecting'
+                      : effectiveConnection.phase === 'reconnecting'
                         ? 'degraded'
                         : 'failed'
                     : orphaned
@@ -196,14 +202,14 @@ export function buildMcpStatus(
           : hostStatus?.state === 'reconnecting' || hostStatus?.state === 'failed'
             ? hostStatus.lastError
             : undefined
-      const reason = hostReason ?? (connectionLost ? connection.error : (orphanNote ?? presetDemandNote ?? diagnostic?.reason ?? overrideNote))
+      const reason = hostReason ?? (connectionLost ? effectiveConnection.error : (orphanNote ?? presetDemandNote ?? diagnostic?.reason ?? overrideNote))
       // A first connect is not a retry: it carries no retry code and nothing to
       // retry, so the panel shows the row as starting instead of offering it a
       // repair.
       const code: McpStatusCode | undefined = connectionLost
-        ? connection.phase === 'connecting'
+        ? effectiveConnection.phase === 'connecting'
           ? undefined
-          : connection.phase === 'failed'
+          : effectiveConnection.phase === 'failed'
             ? 'reconnect-stopped'
             : 'reconnecting'
         : orphanNote !== undefined
@@ -231,11 +237,15 @@ export function buildMcpStatus(
         tools: disabled && !orphaned && !presetDemand ? [] : observedTools(tools, serverName, localization === undefined ? undefined : localize),
         ...(localization === undefined ? {} : localize(serverName, { name: serverName })),
         advertisedTools: hostStatus?.state === 'connected' ? hostStatus.toolCount > 0 : tools.length > 0,
+        ...(hostStatus?.state === 'connected' ? { advertisedToolCount: hostStatus.toolCount } : {}),
         // A bridge that is still starting has nothing to retry: it is not an
         // outage, and the row clears by itself once the handshake lands.
         retryable:
-          diagnostic?.code === 'mount-failed' || diagnostic?.code === 'unmount-failed' || hostStatus?.state === 'failed' || (connectionLost && connection.phase !== 'connecting'),
-        ...(connectionLost ? { connection } : {}),
+          diagnostic?.code === 'mount-failed' ||
+          diagnostic?.code === 'unmount-failed' ||
+          hostStatus?.state === 'failed' ||
+          (connectionLost && effectiveConnection.phase !== 'connecting'),
+        ...(connectionLost ? { connection: effectiveConnection } : {}),
         ...(effective.type === 'stdio' || effective.auth !== undefined ? {} : { oauthDefault: true }),
         ...(policy.enabledTools === undefined ? {} : { suiteEnabledTools: policy.enabledTools }),
         ...(policy.suiteDisabledTools === undefined ? {} : { suiteDisabledTools: policy.suiteDisabledTools }),
@@ -267,7 +277,7 @@ export function buildMcpStatus(
       transport: 'host',
       tools: observedTools(tools, hostEntry.name, localization === undefined ? undefined : localize),
       ...(localization === undefined ? {} : localize(hostEntry.name, { name: hostEntry.name })),
-      ...(hostEntry.status.state === 'connected' ? { advertisedTools: hostEntry.status.toolCount > 0 } : {}),
+      ...(hostEntry.status.state === 'connected' ? { advertisedTools: hostEntry.status.toolCount > 0, advertisedToolCount: hostEntry.status.toolCount } : {}),
       ...(hostEntry.status.state === 'waiting-authorization' ? { authorizationPending: true } : {}),
       ...(authUrl === undefined ? {} : { authorizationUrl: authUrl }),
       ...(hostEntry.authorization !== undefined || hostEntry.status.state === 'waiting-authorization' ? { canReauthorize: true } : {}),

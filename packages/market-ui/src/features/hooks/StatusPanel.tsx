@@ -5,9 +5,10 @@
  * for the switch this surface has no right to carry.
  */
 import { createElement as h, useEffect, useState, type ReactNode } from 'react'
-import type { ExtensionTranslate } from '../../i18n.js'
+import type { ExtensionTranslate, Translate } from '../../i18n.js'
 import { fetchHooksOverview } from '../../api.js'
 import type { ExtensionDetail, ExtensionResource } from '../../../../market-contracts/src/contracts/extension-presets.js'
+import { buildChatCreationPrompt } from '../../ui/chat-prompts.js'
 import { PanelHeader, PanelActions, ReadFailed } from '../../ui/panel.js'
 import { ResourceSurface } from '../../ui/ResourceSurface.js'
 import { buildFaceEntry } from '../../ui/face-entry.js'
@@ -55,7 +56,7 @@ function scriptNameOf(command: string): string {
 }
 
 /** The configured command hooks of both sources, grouped by event, read-only. */
-export function HooksStatusPanel({ t }: { t: ExtensionTranslate }): ReactNode {
+export function HooksStatusPanel({ t, onStartChat }: { t: ExtensionTranslate; onStartChat?: ((prompt: string) => void) | undefined }): ReactNode {
   const [rows, setRows] = useState<ExtensionResource[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | undefined>(undefined)
@@ -90,6 +91,13 @@ export function HooksStatusPanel({ t }: { t: ExtensionTranslate }): ReactNode {
       actions: h(PanelActions, {
         addLabel: t('hooksCreateTitle'),
         onAdd: () => setCreating(true),
+        ...(onStartChat === undefined
+          ? {}
+          : {
+              onStartChat: () => onStartChat(buildChatCreationPrompt(t as Translate, 'hooks')),
+              createByFormLabel: (t as Translate)('createByForm'),
+              createViaChatLabel: (t as Translate)('createViaChat')
+            }),
         refreshLabel: t('refresh'),
         onRefresh: refresh,
         busy: loading
