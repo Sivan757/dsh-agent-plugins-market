@@ -25,7 +25,7 @@ export interface SubagentCatalogSource {
   guidanceHash?: string
 }
 
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@deepseek-ai/dsh-llm/types' {
   interface MessageSourceMap {
     'subagent-catalog': SubagentCatalogSource
   }

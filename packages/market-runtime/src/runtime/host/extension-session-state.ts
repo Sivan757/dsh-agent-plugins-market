@@ -60,7 +60,7 @@ const intentSchema = z
   .strict()
 type Intent = z.infer<typeof intentSchema>
 export const EXTENSION_INTENT_SOURCE = 'market-extension-intent'
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@deepseek-ai/dsh-llm/types' {
   interface MessageSourceMap {
     'market-extension-selection': { kind: 'market-extension-selection'; form: 'context'; binding: Binding }
     'market-extension-wake': { kind: 'market-extension-wake'; form: 'context' }

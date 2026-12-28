@@ -2272,6 +2272,51 @@ async function main() {
           rmSync(dir, { recursive: true, force: true })
         }
       }
+    ],
+    [
+      'timer-seat: prefers 0.4 std:timer and falls back to legacy 0.3 timer service key',
+      async () => {
+        const timerSeat = await importLib('packages/market-runtime/src/runtime/core/timer-seat.js')
+        const called = []
+        const makeSeat = label => ({
+          interval: (cb, ms) => {
+            called.push([label, 'interval', ms])
+            return () => {}
+          },
+          timeout: (cb, ms) => {
+            called.push([label, 'timeout', ms])
+            cb()
+            return () => {}
+          },
+          debounce: (cb, ms) => {
+            called.push([label, 'debounce', ms])
+            const fn = () => {}
+            fn.dispose = () => {}
+            return fn
+          }
+        })
+        let stdEnabled = true
+        const host = {
+          get: name => (name === 'std:timer' && stdEnabled ? makeSeat('std') : name === 'timer' ? makeSeat('legacy') : undefined)
+        }
+        let fired = 0
+        timerSeat.defer(
+          host,
+          () => {
+            fired += 1
+          },
+          1
+        )
+        stdEnabled = false
+        timerSeat.defer(
+          host,
+          () => {
+            fired += 1
+          },
+          1
+        )
+        return fired === 2 && called.some(c => c[0] === 'std' && c[1] === 'timeout') && called.some(c => c[0] === 'legacy' && c[1] === 'timeout')
+      }
     ]
   ]
 

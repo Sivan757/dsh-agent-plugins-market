@@ -4,8 +4,9 @@
  *
  * The suite drives the plugin's Web UI inside the host every user runs, so it
  * needs a real host rather than a mock. This script provisions one isolated
- * `DSH_HOME` under `node_modules/.cache/e2e`, pins the host CLI to the support
- * floor published in `scripts/host-support-window.mjs`, installs the profile
+ * `DSH_HOME` under `node_modules/.cache/e2e`, pins the host CLI to the dev
+ * baseline (or `DSH_E2E_HOST_VERSION` for a compatibility pass such as the
+ * support floor in `scripts/host-support-window.mjs`), installs the profile
  * that links this checkout, and prints the authenticated URL.
  *
  * Two caches make reruns cheap: the CLI is installed once per floor version,
@@ -18,17 +19,22 @@
  *                  binary running this script.
  *   DSH_E2E_HOME   cache root; defaults to `node_modules/.cache/e2e`.
  *   DSH_E2E_PORT   port to bind; defaults to 43125.
+ *   DSH_E2E_HOST_VERSION  @deepseek-ai/dsh version to boot (default: the
+ *                  devDependencies baseline from package.json).
  *
  * Usage: `node e2e/host.mjs` (Playwright starts it as its web server).
  */
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { HOST_SUPPORT_FLOOR } from '../scripts/host-support-window.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const MANIFEST = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
+/** The exact host line this checkout builds against (dev mirror), or the support floor as fallback. */
+const TEST_HOST_VERSION = process.env.DSH_E2E_HOST_VERSION || MANIFEST.devDependencies?.['@deepseek-ai/dsh-agent'] || HOST_SUPPORT_FLOOR
 const CACHE = resolve(process.env.DSH_E2E_HOME ?? join(ROOT, 'node_modules', '.cache', 'e2e'))
 const HOME = join(CACHE, 'home')
 const PROFILE = 'market'
@@ -63,12 +69,12 @@ async function ensureCli() {
   const prefix = join(CACHE, 'cli')
   const marker = join(prefix, 'version')
   const entry = join(prefix, 'node_modules', '@deepseek-ai', 'dsh', 'lib', 'bin.js')
-  if (existsSync(marker) && (await readFile(marker, 'utf8')).trim() === HOST_SUPPORT_FLOOR && existsSync(entry)) return entry
+  if (existsSync(marker) && (await readFile(marker, 'utf8')).trim() === TEST_HOST_VERSION && existsSync(entry)) return entry
   await rm(prefix, { recursive: true, force: true })
   await mkdir(prefix, { recursive: true })
   await writeFile(join(prefix, 'package.json'), `${JSON.stringify({ name: 'dsh-e2e-host', private: true }, null, 2)}\n`)
-  run('npm', ['install', '--no-audit', '--no-fund', `@deepseek-ai/dsh@${HOST_SUPPORT_FLOOR}`], { cwd: prefix })
-  await writeFile(marker, `${HOST_SUPPORT_FLOOR}\n`)
+  run('npm', ['install', '--no-audit', '--no-fund', `@deepseek-ai/dsh@${TEST_HOST_VERSION}`], { cwd: prefix })
+  await writeFile(marker, `${TEST_HOST_VERSION}\n`)
   return entry
 }
 
@@ -80,7 +86,7 @@ async function ensureProfileManifest() {
     name: 'dsh-profile-market-e2e',
     private: true,
     dependencies: {
-      '@deepseek-ai/dsh-web-app': HOST_SUPPORT_FLOOR,
+      '@deepseek-ai/dsh-web-app': TEST_HOST_VERSION,
       'dsh-agent-plugins-market': `link:${ROOT}`
     },
     dsh: {

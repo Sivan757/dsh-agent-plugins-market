@@ -32,7 +32,7 @@ export interface PluginMarketHealthSource {
   summary: string
 }
 
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@deepseek-ai/dsh-llm/types' {
   interface MessageSourceMap {
     'plugin-market': PluginMarketSource
     'plugin-market-mcp': PluginMarketHealthSource

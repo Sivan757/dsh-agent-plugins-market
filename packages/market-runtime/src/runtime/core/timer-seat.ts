@@ -2,6 +2,7 @@
  * The fiber's timer seat, with a fallback for contexts that carry none.
  *
  * The host mounts `@deepseek-ai/cordis-plugin-timer`, the service named `timer`
+ * (`std:timer` since host 0.4.0-rc.1 / Cordis 4.3, legacy `timer` through 0.3.x)
  * whose helpers a callback is scheduled through: the timer is cancelled when
  * the fiber that created it disposes, so a plugin cannot leak one past its own
  * teardown. That is the scheduling this module prefers. The service also mixes
@@ -24,7 +25,9 @@ interface TimerSeat {
 }
 
 function seatOf(ctx: Context): TimerSeat | undefined {
-  const seat = ctx.get('timer') as Partial<TimerSeat> | undefined
+  // Host 0.4.0-rc.1 moved the timer service to the `std:` namespace; keep the
+  // legacy key as fallback so one build serves both 0.3.x and 0.4.x hosts.
+  const seat = (ctx.get('std:timer') ?? ctx.get('timer')) as Partial<TimerSeat> | undefined
   if (seat === undefined) return undefined
   return typeof seat.interval === 'function' && typeof seat.timeout === 'function' && typeof seat.debounce === 'function' ? (seat as TimerSeat) : undefined
 }

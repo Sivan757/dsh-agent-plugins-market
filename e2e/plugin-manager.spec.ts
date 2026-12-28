@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { readHostTarget } from './support/host-target.js'
-import { dismissHostPrompts } from './support/market.js'
+import { clickDismissingHostPrompts } from './support/market.js'
 
 /**
  * Host Plugin Manager integration for `dsh-agent-plugins-market`:
@@ -14,16 +14,21 @@ test('plugin manager shows hero detail, 6 decoupled components, folded row confi
   const baseUrl = readHostTarget().url
   await page.goto(baseUrl)
   await page.waitForLoadState('load')
-  await dismissHostPrompts(page)
 
   // Open Plugins panel from left navigation rail.
-  await page.getByRole('button', { name: 'Plugins' }).first().click()
+  await clickDismissingHostPrompts(page, page.getByRole('button', { name: 'Plugins' }).first())
   const pkgCard = page.locator('[data-plugin-package="dsh-agent-plugins-market"]')
   await expect(pkgCard).toBeVisible()
   await pkgCard.locator('button').first().click()
 
   const bundleDetail = page.locator('[data-plugin-detail="dsh-agent-plugins-market"]')
   await expect(bundleDetail).toBeVisible()
+
+  // Host 0.4.0-rc.1 splits the detail into Settings and Overview tabs; earlier hosts
+  // show both hero and component list at once. Select the tab when it exists.
+  const overviewTab = bundleDetail.getByRole('tab', { name: 'Overview' })
+  const hasDetailTabs = (await overviewTab.count()) > 0
+  if (hasDetailTabs) await overviewTab.click()
 
   await test.step('renders hero image instead of full README and has no top-level bundle config', async () => {
     const heroImg = bundleDetail.locator('img[src*="preview"]')
@@ -34,6 +39,8 @@ test('plugin manager shows hero detail, 6 decoupled components, folded row confi
     await expect(bundleDetail.getByText('What it is', { exact: true })).toHaveCount(0)
     await expect(bundleDetail.locator('[data-plugin-config]')).toHaveCount(0)
   })
+
+  if (hasDetailTabs) await bundleDetail.getByRole('tab', { name: 'Settings' }).click()
 
   const rowsSection = bundleDetail.locator('[data-plugin-rows]')
 
