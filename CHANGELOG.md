@@ -9,6 +9,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 <!-- The 0.5.0 section will be created by the first release-please PR, -->
 <!-- covering all commits after the v0.4.5 bootstrap-sha. -->
 
+## [0.19.0](https://github.com/Sivan757/dsh-agent-plugins-market/compare/dsh-agent-plugins-market-v0.18.0...dsh-agent-plugins-market-v0.19.0) (2026-12-29)
+
+
+### ⚠ BREAKING CHANGES
+
+* **host:** Support for the DSH 0.3.x host line is removed; the plugin now requires @deepseek-ai/dsh >=0.4.0-rc.1 <0.5.0-0. Self-provisioned LSP and hook packages carry exact host peer dependencies per release line, so cross-line peer ranges install mismatched packages on 0.3.x hosts.
+
+### Features
+
+* **host:** drop 0.3.x support and align strictly to 0.4.0-rc.1 ([0e719a1](https://github.com/Sivan757/dsh-agent-plugins-market/commit/0e719a12714986136997faa95ac823754af9673b))
+
 ## [0.18.0](https://github.com/Sivan757/dsh-agent-plugins-market/compare/dsh-agent-plugins-market-v0.17.0...dsh-agent-plugins-market-v0.18.0) (2026-12-28)
 
 
