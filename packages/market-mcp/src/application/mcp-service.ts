@@ -5,7 +5,8 @@
  *
  * Server configuration is edited through saved overrides — a suite's own
  * `mcp.json` stays source-owned and is never rewritten. Personal standalone MCP
- * configuration belongs to Host Settings (`Plugins / Connectors`).
+ * configuration is owned by this plugin in `~/.agents/mcp.json` and edited in
+ * place; only its policy/enable switches live in overrides.
  */
 import { qualifiedSuiteId, SWITCH_SETTLE_MS } from '../../../market-catalog/src/index.js'
 import { isDirectory } from '../../../market-catalog/src/index.js'
@@ -17,7 +18,7 @@ import type { McpBackend, McpMountDiagnostic } from '../../../market-contracts/s
 import { probeHostMcpClient } from './mcp/mcp-backend.js'
 import { proxyMismatchFor } from './mcp/proxy-hint.js'
 import { declaredMcpPolicy, namespaceMcpPolicy, resolveMcpPolicy, type ResolvedMcpPolicy } from './mcp/mcp-config.js'
-import { loadUserMcpSuite, USER_MCP_SOURCE, USER_MCP_SUITE } from './mcp/mcp-direct-config.js'
+import { addUserMcpServer, assertUserMcpServerName, loadUserMcpSuite, removeUserMcpServer, saveUserMcpServer, USER_MCP_SOURCE, USER_MCP_SUITE } from './mcp/mcp-direct-config.js'
 import {
   applyOverride,
   loadSuiteOverrides,
@@ -115,23 +116,60 @@ export class McpService {
     return payload
   }
 
-  /** Validate a complete replacement before writing a per-server override; plugin checkouts remain untouched. */
+  /** Validate one personal MCP declaration without persisting it. */
+  async validatePersonalServer(name: string, config: unknown): Promise<void> {
+    assertUserMcpServerName(name)
+    await validateServerMcp(this.context.agentsRoot, name, config, { userOwned: true })
+  }
+
+  /** Add one personal MCP server to `~/.agents/mcp.json` without replacing its siblings. */
+  async addServer(name: string, config: unknown): Promise<void> {
+    return this.context.enqueue(async () => {
+      assertUserMcpServerName(name)
+      const server = await validateServerMcp(this.context.agentsRoot, name, config, { userOwned: true })
+      const existing = await loadUserMcpSuite(this.context.agentsRoot)
+      if (existing.errors.length > 0) throw new Error(existing.errors.join('; '))
+      if (Object.hasOwn(existing.mcp.servers, name)) throw new Error(`MCP server "${name}" already exists in ~/.agents/mcp.json`)
+      await addUserMcpServer(this.context.agentsRoot, name, server)
+      await this.context.notifyChanged()
+    })
+  }
+
+  /** Remove one personal MCP server from `~/.agents/mcp.json` and drop its stored policy. */
+  async removeServer(name: string): Promise<void> {
+    return this.context.enqueue(async () => {
+      await removeUserMcpServer(this.context.agentsRoot, name)
+      const suiteKey = qualifiedSuiteId(USER_MCP_SOURCE, USER_MCP_SUITE)
+      const overrides = await loadSuiteOverrides(this.context.dataRoot, suiteKey)
+      if (Object.hasOwn(overrides, name)) {
+        delete overrides[name]
+        await saveSuiteOverrides(this.context.dataRoot, suiteKey, overrides)
+      }
+      await this.context.notifyChanged()
+    })
+  }
+
+  /** Validate a complete replacement before writing; plugin checkouts remain untouched. */
   async saveServerConfig(id: string, config: unknown, policy?: unknown): Promise<void> {
     return this.context.enqueue(async () => {
       const current = await this.resolveServerConfig(id)
       const value = withSplitCommand(restoreRedactedConfig(config, current.value)) as Record<string, unknown>
       const patch = parseMcpPolicyPatch(policy)
-      const server = await validateServerMcp(current.root, current.key, value)
+      const userDirect = current.suiteKey === qualifiedSuiteId(USER_MCP_SOURCE, USER_MCP_SUITE)
+      const server = await validateServerMcp(current.root, current.key, value, userDirect ? { userOwned: true } : undefined)
       const overrides = await loadSuiteOverrides(this.context.dataRoot, current.suiteKey)
       const existing = overrides[current.key] ?? {}
-      const next: McpServerOverride = { config: server }
+      // Personal declarations live in ~/.agents/mcp.json; an old override config must not mask a later file edit.
+      if (userDirect) await saveUserMcpServer(this.context.agentsRoot, current.key, server)
+      const next: McpServerOverride = userDirect ? {} : { config: server }
       if (existing.enabled !== undefined) next.enabled = existing.enabled
       applyAuth(next, patch.auth, existing.auth)
       applyToolList(next, patch.disabledTools, existing.disabledTools)
       applyTimeout(next, 'toolCallTimeoutMs', patch.toolCallTimeoutMs, existing.toolCallTimeoutMs)
       applyTimeout(next, 'startupTimeoutMs', patch.startupTimeoutMs, existing.startupTimeoutMs)
       applyToolLoading(next, patch.toolLoading, existing.toolLoading)
-      overrides[current.key] = next
+      if (Object.keys(next).length > 0) overrides[current.key] = next
+      else delete overrides[current.key]
       await saveSuiteOverrides(this.context.dataRoot, current.suiteKey, overrides)
       await this.context.notifyChanged()
     })

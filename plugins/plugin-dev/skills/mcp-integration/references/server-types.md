@@ -55,9 +55,9 @@ DSH 0.3 supports two MCP transports in portable `mcp.json`: **`stdio`** and **`s
 
 **Rules:**
 - Always use `https://` in distributable plugins.
-- Portable `mcp.json` keeps `${VAR}` literal (only `${PLUGIN_ROOT}` and `${PLUGIN_DATA}` expand). Put secret references (`${credential:REF}`) in MCP panel overrides, Host Connectors, or `com.deepseek.harness` configuration.
+- Portable `mcp.json` keeps `${VAR}` literal (only `${PLUGIN_ROOT}` and `${PLUGIN_DATA}` expand). Put secret references (`${credential:REF}`) in MCP panel overrides or `com.deepseek.harness` configuration.
 - Per-server `auth`, `enabledTools`, `disabledTools`, `startupTimeoutMs`, and `toolCallTimeoutMs` belong in `plugin.json` -> `extensions["com.deepseek.harness"].mcpServers`.
 
 ## Standalone User MCP Servers
 
-Personal servers that do not belong to a plugin belong in **Host Settings (`Plugins / Connectors`)** (or local `~/.agents/mcp.json`), where they mount as `mcp__<server>__<tool>` without a plugin prefix.
+Personal servers that do not belong to a plugin live in `~/.agents/mcp.json` (maintained from the Agent Plugins MCP panel), where they mount as `mcp__<server>__<tool>` without a plugin prefix.

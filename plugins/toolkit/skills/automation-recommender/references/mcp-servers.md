@@ -4,7 +4,7 @@ MCP (Model Context Protocol) servers connect DeepSeek Harness to external APIs, 
 
 ## Where MCP Servers Are Configured in DSH 0.3
 
-1. **Personal standalone MCP servers**: Configure in **Host Settings (`Plugins -> Connectors`)**. They appear read-only in the Agent Plugins MCP tab for status/retry/probe/OAuth. (Do **not** instruct users to hand-edit `~/.agents/mcp.json` for personal standalone servers.)
+1. **Personal standalone MCP servers**: Stored in `~/.agents/mcp.json` and maintained by the Agent Plugins extension (MCP panel, or `agent_plugins_author(action: "mcp", subAction: "add_direct" / "delete_direct" / "save_override", ...)`). The panel lists them with status, retry, probe, and OAuth controls.
 2. **Plugin-bundled MCP servers**: Declared in a plugin's `mcp.json` (`stdio` or `streamable-http`; legacy `sse` fails closed with `unsupported-transport`). DSH mounts global plugin MCP servers with **`toolLoading: 'on-demand'` by default** so only `load_tools` enters context until needed.
    - Store secrets via **`${credential:REF}`** overrides (`agent_plugins_author(action: "mcp", subAction: "save_override", ...)` or the MCP editor's Credential configuration), never raw tokens in `mcp.json`.
    - Manage per-server enablement, tool allow/deny lists, probes, and OAuth restarts via `agent_plugins_author(action: "mcp", ...)`.

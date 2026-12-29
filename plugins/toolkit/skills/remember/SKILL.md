@@ -59,7 +59,7 @@ Before proposing a write, **always read the target file first** (`agent_plugins_
 - **Counterfactual present-tense proposition**:
   - Write **1 crisp bullet**: `` - `<trigger/scope>`: <required or forbidden action>; otherwise <consequence>. ``
   - Never record session narration (`"today we discovered..."`, `"used to fail..."`, `"in session X"`).
-  - Never store credentials, tokens, or secrets (`${credential:REF}` belongs in Host Connectors/overrides).
+  - Never store credentials, tokens, or secrets (`${credential:REF}` belongs in MCP overrides/credentials).
 - Keep the DSH instruction chain well under the 65,536-byte cap; if the target file already feels cluttered, suggest `/agents-md-audit`.
 
 ## 5. Non-Intrusive Preview & Confirmation Protocol

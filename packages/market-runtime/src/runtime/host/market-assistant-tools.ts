@@ -957,19 +957,19 @@ export function mountMarketAssistantTools(ctx: Context, ports: MarketAssistantPo
 }
 
 const AGENT_PLUGINS_SKILL_DESCRIPTION =
-  'Search and install agent plugins, manage sources/presets, or author and troubleshoot skills, agents, commands, output styles, instructions, hooks, MCP overrides, and LSP servers.'
+  'Search and install agent plugins, manage sources/presets, or author and troubleshoot skills, agents, commands, output styles, instructions, hooks, MCP servers, and LSP servers.'
 
 const AGENT_PLUGINS_SKILL_CONTENT = [
   'Use the built-in plugin marketplace tools to inspect, install, author, or troubleshoot extensions safely.',
   '',
   '## Tool routing',
   '- **`agent_plugins_manage`**: marketplace overview/search (`overview`, `search`), plugin detail/install/enable (`get`, `plugin`), source add/sync/update/remove (`source`), resource inventory (`inventory`), and workspace presets (`preset`).',
-  '- **`agent_plugins_author`**: personal/user markdown resources (`upsert_markdown` for `skills`, `agents`, `commands`, `output_styles`), workspace instructions (`instruction` on `AGENTS.md`/`CLAUDE.md`), safe hook management (`hook`), MCP status/probe/config/overrides (`mcp`), and LSP server management (`lsp`).',
+  '- **`agent_plugins_author`**: personal/user markdown resources (`upsert_markdown` for `skills`, `agents`, `commands`, `output_styles`), workspace instructions (`instruction` on `AGENTS.md`/`CLAUDE.md`), safe hook management (`hook`), MCP status/probe/add/edit/delete (`mcp`, personal servers in `~/.agents/mcp.json`), and LSP server management (`lsp`).',
   '',
   '## Guardrails',
   '- **Confirm before mutating**: inspect or run a dry-run preview (`confirm: false` / omitted) first and get explicit confirmation before calling a write action with `confirm: true`.',
   '- **Secrets**: never invent or inline raw secret tokens; use `${credential:REF}` references.',
-  '- **Standalone personal MCP servers**: do not write standalone personal MCPs through plugin overrides; guide the user to Host Settings (`Plugins -> Connectors`).'
+  '- **Personal MCP servers**: they live in `~/.agents/mcp.json` and are maintained through `mcp` `add_direct`, `save_override`, and `delete_direct`; host-managed MCP servers stay read-only.'
 ].join('\n')
 
 /** Register the user-only `/agent-plugins` routing skill on `ctx.skills` when available. */

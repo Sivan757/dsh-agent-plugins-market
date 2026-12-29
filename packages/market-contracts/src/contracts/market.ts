@@ -53,6 +53,8 @@ export const MARKET_ROUTES = {
   setMcpOverride: `${MARKET_API_PREFIX}set-mcp-override`,
   setMcpServerEnabled: `${MARKET_API_PREFIX}set-mcp-server-enabled`,
   setMcpServerTool: `${MARKET_API_PREFIX}set-mcp-server-tool`,
+  addMcpServer: `${MARKET_API_PREFIX}mcp-servers/add`,
+  removeMcpServer: `${MARKET_API_PREFIX}mcp-servers/delete`,
   mcpRetry: `${MARKET_API_PREFIX}mcp-retry`,
   mcpRestart: `${MARKET_API_PREFIX}mcp-restart`,
   mcpProbe: `${MARKET_API_PREFIX}mcp-probe`,

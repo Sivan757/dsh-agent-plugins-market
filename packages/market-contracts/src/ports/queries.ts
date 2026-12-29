@@ -66,6 +66,10 @@ export interface MarketMutations {
   setMcpServerEnabled(suiteKey: string, serverKey: string, enabled: boolean): Promise<void>
   /** Allow or deny one tool of a declared MCP server by its source-qualified suite id. */
   setMcpServerToolEnabled(suiteKey: string, serverKey: string, tool: string, enabled: boolean): Promise<void>
+  /** Add one personal MCP server to `~/.agents/mcp.json` without replacing its siblings. */
+  addMcpServer(name: string, config: unknown): Promise<void>
+  /** Remove one personal MCP server from `~/.agents/mcp.json` and drop its stored policy. */
+  removeMcpServer(name: string): Promise<void>
   /** Validate and persist the user's direct LSP server table. */
   setLspServers(raw: unknown): Promise<LspServerTable>
   setLspServerEnabled(id: string, enabled: boolean): Promise<void>

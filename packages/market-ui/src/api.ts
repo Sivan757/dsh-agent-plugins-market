@@ -429,6 +429,20 @@ export async function setMcpServerEnabled(suiteId: string, serverKey: string, en
   })
 }
 
+/** Add one personal MCP server to `~/.agents/mcp.json` without replacing its siblings. */
+export async function addMcpServer(name: string, config: Record<string, unknown>): Promise<void> {
+  return withBusyOperation(async () => {
+    await postAction('mcp-servers/add', { name, config })
+  })
+}
+
+/** Remove one personal MCP server from `~/.agents/mcp.json`. */
+export async function removeMcpServer(name: string): Promise<void> {
+  return withBusyOperation(async () => {
+    await postAction('mcp-servers/delete', { name })
+  })
+}
+
 /**
  * Allow or deny one tool of a declared MCP server.
  *

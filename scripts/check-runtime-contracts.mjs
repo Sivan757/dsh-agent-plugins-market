@@ -1604,10 +1604,13 @@ async function main() {
       }
     ],
     [
-      'agent_plugins_author: deferLoading, redaction, strict instruction matching, hook dry-run, mcp.probe, host-managed-mcp guidance, and lsp fail-closed validation',
+      'agent_plugins_author: deferLoading, redaction, strict instruction matching, hook dry-run, personal MCP add/delete, host-managed read-only, and lsp fail-closed validation',
       async () => {
         let registeredTool = null
-        const authorCalls = { saveInstruction: 0, appendHook: 0, runHookDryRun: 0, addLsp: 0, removeLsp: 0, saveOutputStyle: 0 }
+        const authorCalls = { saveInstruction: 0, appendHook: 0, runHookDryRun: 0, addLsp: 0, removeLsp: 0, addMcp: 0, removeMcp: 0, saveOutputStyle: 0 }
+        const directMcp = {
+          kuboard: { type: 'stdio', command: 'npx', args: ['-y', 'kuboard-mcp'] }
+        }
         const directLsp = {
           ts: { command: 'typescript-language-server', args: ['--stdio'], extensionToLanguage: { '.ts': 'typescript' } }
         }
@@ -1670,7 +1673,17 @@ async function main() {
             return { cwd: '/tmp/workspace', exitCode: 0, stdout: 'ok', stderr: '', durationMs: 5, timedOut: false, truncated: false }
           },
           mcpStatus: async () => ({
-            entries: [],
+            entries: Object.entries(directMcp).map(([name, config]) => ({
+              id: `plugin:@user-mcp/user-mcp/${name}`,
+              name,
+              kind: 'plugin',
+              managed: true,
+              state: 'connected',
+              suiteId: '@user-mcp/user-mcp',
+              serverKey: name,
+              transport: config.type,
+              tools: []
+            })),
             totals: { all: 0, connected: 0, degraded: 0, failed: 0, needsCredentials: 0, orphaned: 0, disabled: 0, foreign: 0 },
             backend: 'host'
           }),
@@ -1686,6 +1699,20 @@ async function main() {
             }
           }),
           saveServerConfig: async () => {},
+          validateMcpServer: async (name, config) => {
+            if (config === null || typeof config !== 'object' || Array.isArray(config)) throw new Error('configuration must be an object')
+            if (config.type === 'stdio' && (typeof config.command !== 'string' || config.command.trim() === '')) {
+              throw new Error(`server "${name}" requires a command`)
+            }
+          },
+          addMcpServer: async (name, config) => {
+            authorCalls.addMcp += 1
+            directMcp[name] = config
+          },
+          removeMcpServer: async name => {
+            authorCalls.removeMcp += 1
+            delete directMcp[name]
+          },
           setMcpOverride: async () => {},
           setMcpServerEnabled: async () => {},
           setMcpServerToolEnabled: async () => {},
@@ -1737,11 +1764,23 @@ async function main() {
         const hookRunDry = await run({ action: 'hook', subAction: 'dry_run', event: 'PreToolUse', sourceId: 'official', suiteId: 'demo', hookIndex: 0 })
         const hookNoSideEffects = authorCalls.appendHook === 0 && authorCalls.runHookDryRun === 0
 
-        const mcpStandalone = await run({ action: 'mcp', subAction: 'save_override', standalone: true, config: { command: 'npx' } })
         const mcpHostPrefixed = await run({ action: 'mcp', subAction: 'save_override', id: 'host:corp__srv', config: { command: 'npx' } })
         const mcpHostGet = await run({ action: 'get', kind: 'mcp', idOrName: 'host:corp__srv' })
         const mcpProbe = await run({ action: 'mcp', subAction: 'probe', serverName: 'demo__srv' })
         const mcpProbeConcurrencySafe = registeredTool?.isConcurrencySafe?.({ action: 'mcp', subAction: 'probe', serverName: 'demo__srv' }) === true
+        const mcpAddBad = await run({ action: 'mcp', subAction: 'add_direct', name: 'note', config: { type: 'stdio', command: '' } })
+        const mcpAddDry = await run({ action: 'mcp', subAction: 'add_direct', name: 'note', config: { type: 'stdio', command: 'npx', args: ['-y', 'mcp-note'] } })
+        const mcpAddNoWrite = Object.hasOwn(directMcp, 'note') === false
+        const mcpAddConfirm = await run({
+          action: 'mcp',
+          subAction: 'add_direct',
+          name: 'note',
+          config: { type: 'stdio', command: 'npx', args: ['-y', 'mcp-note'] },
+          confirm: true
+        })
+        const mcpDeleteDry = await run({ action: 'mcp', subAction: 'delete_direct', name: 'kuboard' })
+        const mcpDeleteNoWrite = Object.hasOwn(directMcp, 'kuboard')
+        const mcpDeleteConfirm = await run({ action: 'mcp', subAction: 'delete_direct', name: 'kuboard', confirm: true })
 
         const lspBadName = await run({ action: 'lsp', subAction: 'add_direct', name: '../evil', config: { command: 'pyright', extensionToLanguage: { '.py': 'python' } } })
         const lspBadConfig = await run({ action: 'lsp', subAction: 'add_direct', name: 'pyright', config: { command: '', extensionToLanguage: { '.py': 'python' } } })
@@ -1784,8 +1823,6 @@ async function main() {
           hookRunDry.ok === true &&
           hookRunDry.dryRun === true &&
           hookNoSideEffects &&
-          mcpStandalone.ok === false &&
-          mcpStandalone.code === 'host-managed-mcp' &&
           mcpHostPrefixed.ok === false &&
           mcpHostPrefixed.code === 'host-managed-mcp' &&
           mcpHostGet.ok === false &&
@@ -1794,6 +1831,19 @@ async function main() {
           mcpProbe.subAction === 'probe' &&
           mcpProbe.result?.ok === true &&
           mcpProbeConcurrencySafe &&
+          mcpAddBad.ok === false &&
+          mcpAddDry.ok === true &&
+          mcpAddDry.dryRun === true &&
+          mcpAddNoWrite &&
+          mcpAddConfirm.ok === true &&
+          authorCalls.addMcp === 1 &&
+          mcpDeleteDry.ok === true &&
+          mcpDeleteDry.dryRun === true &&
+          mcpDeleteNoWrite &&
+          mcpDeleteConfirm.ok === true &&
+          authorCalls.removeMcp === 1 &&
+          directMcp.note?.command === 'npx' &&
+          directMcp.kuboard === undefined &&
           lspBadName.ok === false &&
           lspBadConfig.ok === false &&
           lspAddDry.ok === true &&
@@ -1829,6 +1879,11 @@ async function main() {
           { name: marketTools.AGENT_PLUGINS_MANAGE_TOOL_NAME, arguments: { action: 'preset', subAction: 'delete', id: 'p1', confirm: true } },
           { name: marketAuthor.AGENT_PLUGINS_AUTHOR_TOOL_NAME, arguments: { action: 'hook', subAction: 'append', event: 'PreToolUse', command: 'echo 1', confirm: true } },
           { name: marketAuthor.AGENT_PLUGINS_AUTHOR_TOOL_NAME, arguments: { action: 'mcp', subAction: 'save_override', id: 'plugin:a/b/c', config: {}, confirm: true } },
+          {
+            name: marketAuthor.AGENT_PLUGINS_AUTHOR_TOOL_NAME,
+            arguments: { action: 'mcp', subAction: 'add_direct', name: 'note', config: { type: 'stdio', command: 'npx' }, confirm: true }
+          },
+          { name: marketAuthor.AGENT_PLUGINS_AUTHOR_TOOL_NAME, arguments: { action: 'mcp', subAction: 'delete_direct', name: 'kuboard', confirm: true } },
           { name: marketAuthor.AGENT_PLUGINS_AUTHOR_TOOL_NAME, arguments: { action: 'lsp', subAction: 'add_direct', name: 'pyright', config: {}, confirm: true } },
           { name: marketAuthor.AGENT_PLUGINS_AUTHOR_TOOL_NAME, arguments: { action: 'lsp', subAction: 'delete_direct', name: 'pyright', confirm: true } },
           { name: marketAuthor.AGENT_PLUGINS_AUTHOR_TOOL_NAME, arguments: { action: 'delete_markdown', kind: 'skills', name: 'demo', confirm: true } },
@@ -2225,7 +2280,7 @@ async function main() {
       }
     ],
     [
-      'user-mcp-compat: loadUserMcpSuite isolates malformed entries, keeps top-level serverName, and yields cleanly when Host Connectors owns the same name',
+      'user-mcp-store: loadUserMcpSuite isolates malformed entries, keeps top-level names, and does not let a same-named host server hide a personal entry',
       async () => {
         const dir = mkdtempSync(join(tmpdir(), 'dsh-user-mcp-compat-'))
         try {
@@ -2263,10 +2318,86 @@ async function main() {
             kuboardName === 'kuboard' &&
             signozName === 'signoz' &&
             kuboardRows.length === 1 &&
-            kuboardRows[0].id === 'host:kuboard' &&
+            kuboardRows[0].id === 'plugin:@user-mcp/user-mcp/kuboard' &&
+            kuboardRows[0].state === 'foreign' &&
             signozRows.length === 1 &&
             signozRows[0].suiteId === '@user-mcp/user-mcp' &&
-            signozRows[0].advertisedToolCount === 8
+            signozRows[0].hostManaged === undefined &&
+            signozRows[0].advertisedToolCount === undefined
+          )
+        } finally {
+          rmSync(dir, { recursive: true, force: true })
+        }
+      }
+    ],
+    [
+      'user-mcp-store: add/save/remove personal servers in ~/.agents/mcp.json preserves siblings and unknown fields, writes edits to the file, and clears stored config overrides',
+      async () => {
+        const dir = mkdtempSync(join(tmpdir(), 'dsh-user-mcp-write-'))
+        try {
+          const agentsRoot = join(dir, 'agents')
+          const dataRoot = join(dir, 'data')
+          const overridesDir = join(dataRoot, 'overrides')
+          mkdirSync(agentsRoot, { recursive: true })
+          mkdirSync(overridesDir, { recursive: true })
+          const file = join(agentsRoot, 'mcp.json')
+          const overrideFile = join(overridesDir, '_user-mcp_user-mcp.json')
+          writeFileSync(
+            file,
+            JSON.stringify({
+              $schema: 'https://agent-plugins.org/schemas/1.0.0/mcp.schema.json',
+              customTop: 'keep-me',
+              mcpServers: {
+                kuboard: { type: 'streamable-http', url: 'https://kuboard.example.com/mcp', headers: { Authorization: 'Bearer old' } },
+                signoz: { type: 'streamable-http', url: 'https://signoz.example.com/mcp' }
+              }
+            })
+          )
+          writeFileSync(
+            overrideFile,
+            JSON.stringify({
+              kuboard: { config: { type: 'streamable-http', url: 'https://stale.example.com/mcp' }, enabled: false },
+              note: { disabledTools: ['blocked'] }
+            })
+          )
+          const service = new marketMcp.McpService(
+            {
+              agentsRoot,
+              dataRoot,
+              enqueue: fn => fn(),
+              notifyChanged: async () => {},
+              refreshSettled: async () => {},
+              snapshots: { readUserCatalog: async () => ({ suites: [] }), readInstalledCatalog: async () => ({ suites: [] }) }
+            },
+            { localePreference: () => 'en', mcpBackend: async () => 'host' },
+            {},
+            (_kind, _id, fields) => ({ pending: 0, fields })
+          )
+          await service.addServer('note', { type: 'stdio', command: 'npx', args: ['-y', 'mcp-note'], env: { TOKEN: '${TOKEN}' } })
+          const afterAdd = JSON.parse(readFileSync(file, 'utf8'))
+          await service.saveServerConfig('plugin:@user-mcp/user-mcp/kuboard', {
+            type: 'streamable-http',
+            url: 'https://kuboard.example.com/v2/mcp',
+            headers: { Authorization: 'Bearer new' }
+          })
+          const afterSave = JSON.parse(readFileSync(file, 'utf8'))
+          const overridesAfterSave = JSON.parse(readFileSync(overrideFile, 'utf8'))
+          await service.removeServer('note')
+          const afterRemove = JSON.parse(readFileSync(file, 'utf8'))
+          const overridesAfterRemove = JSON.parse(readFileSync(overrideFile, 'utf8'))
+          return (
+            afterAdd.customTop === 'keep-me' &&
+            Object.keys(afterAdd.mcpServers).sort().join(',') === 'kuboard,note,signoz' &&
+            afterAdd.mcpServers.note.command === 'npx' &&
+            afterSave.customTop === 'keep-me' &&
+            afterSave.mcpServers.kuboard.url === 'https://kuboard.example.com/v2/mcp' &&
+            afterSave.mcpServers.signoz.url === 'https://signoz.example.com/mcp' &&
+            overridesAfterSave.kuboard?.config === undefined &&
+            overridesAfterSave.kuboard?.enabled === false &&
+            afterRemove.customTop === 'keep-me' &&
+            Object.keys(afterRemove.mcpServers).sort().join(',') === 'kuboard,signoz' &&
+            overridesAfterRemove.note === undefined &&
+            overridesAfterRemove.kuboard?.enabled === false
           )
         } finally {
           rmSync(dir, { recursive: true, force: true })

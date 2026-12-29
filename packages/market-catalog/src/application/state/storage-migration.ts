@@ -137,7 +137,7 @@ export async function migratePluginStorage(config: { userRoot?: string; dataRoot
   await rmdir(join(dataRoot, 'user')).catch(() => {})
   await rmdir(join(userRoot, 'user')).catch(() => {})
   // Hand-written LSP declarations moved from data files to Agent-layout files;
-  // personal standalone MCP servers belong to Host Connectors (`Import MCP servers`).
+  // personal MCP declarations stay in the Agent-layout file managed by this plugin.
   await mergeStorageTree(join(dataRoot, 'lsp-servers.json'), join(agentsRoot, 'lsp.json'), result)
   return result
 }

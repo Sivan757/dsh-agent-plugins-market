@@ -3,7 +3,16 @@ import { createElement as h } from 'react'
 import { PanelActions, PanelHeader, ReadFailed } from '../../ui/panel.js'
 import type { Translate } from '../../i18n.js'
 import type { CredentialApi } from '../../credentials.js'
-import { fetchMcpStatus, probeMcpServer, reauthorizeMcpServer, restartMcpServer, setMcpServerEnabled, type McpStatusEntry, type McpStatusPayload } from '../../api.js'
+import {
+  fetchMcpStatus,
+  probeMcpServer,
+  reauthorizeMcpServer,
+  removeMcpServer,
+  restartMcpServer,
+  setMcpServerEnabled,
+  type McpStatusEntry,
+  type McpStatusPayload
+} from '../../api.js'
 import { ResourceSurface } from '../../ui/ResourceSurface.js'
 import { buildFaceEntry, type FaceRowFacts } from '../../ui/face-entry.js'
 import { mcpRuntimeState } from '../../../../market-contracts/src/contracts/mcp-status.js'
@@ -39,6 +48,7 @@ export function McpStatusPanel({ t, credentials, onStartChat }: McpStatusPanelPr
   const [error, setError] = useState<string | undefined>(undefined)
   const [selected, setSelected] = useState<McpStatusEntry | undefined>(undefined)
   const [editing, setEditing] = useState<McpStatusEntry>()
+  const [editorOpen, setEditorOpen] = useState(false)
   // One reading mode for the whole panel: the switch lifts to this surface so a
   // single click re-reads every card and the detail dialog under it.
   const [showOriginal, setShowOriginal] = useState(false)
@@ -69,6 +79,13 @@ export function McpStatusPanel({ t, credentials, onStartChat }: McpStatusPanelPr
       }
       const entry = await observe(id)
       return { entry, ...(auth.authorizationUrl === undefined ? {} : { authorizationUrl: auth.authorizationUrl }) }
+    })
+  const remove = (entry: McpStatusEntry): Promise<void> =>
+    withBusyOperation(async () => {
+      if (entry.serverKey === undefined) throw new Error(t('mcpEntryGone'))
+      await removeMcpServer(entry.serverKey)
+      const refreshed = await fetchMcpStatus()
+      setPayload(refreshed)
     })
 
   // One settle poll at a time: every refresh restarts it, and the effect's
@@ -242,13 +259,15 @@ export function McpStatusPanel({ t, credentials, onStartChat }: McpStatusPanelPr
     h(PanelHeader, {
       subtitle: t('mcpStatusSubtitle'),
       actions: h(PanelActions, {
+        addLabel: t('mcpAddConnector'),
+        onAdd: () => setEditorOpen(true),
         ...(onStartChat === undefined
           ? {}
           : {
-              addLabel: t('mcpAddConnector'),
               onStartChat: () => onStartChat(buildChatCreationPrompt(t, 'mcp')),
+              createByFormLabel: t('createByForm'),
               createViaChatLabel: t('createViaChat'),
-              chatMenuHint: t('mcpHostConnectorsMenuHint')
+              chatMenuHint: t('mcpAddMenuHint')
             }),
         refreshLabel: t('refresh'),
         onRefresh: refresh,
@@ -305,6 +324,7 @@ export function McpStatusPanel({ t, credentials, onStartChat }: McpStatusPanelPr
           onRetry: () => retry(selected),
           onReauthorize: reauthorize,
           onProbe: probeMcpServer,
+          onDelete: remove,
           onRefresh: observe
         }),
     // The editor opens from the card's own edit action rather than from inside the detail report.
@@ -316,7 +336,18 @@ export function McpStatusPanel({ t, credentials, onStartChat }: McpStatusPanelPr
           credentials,
           onClose: () => setEditing(undefined),
           onSaved: refresh
+        }),
+    editorOpen
+      ? h(McpConfigModal, {
+          t,
+          credentials,
+          onClose: () => setEditorOpen(false),
+          onSaved: () => {
+            setEditorOpen(false)
+            refresh()
+          }
         })
+      : null
   )
 }
 

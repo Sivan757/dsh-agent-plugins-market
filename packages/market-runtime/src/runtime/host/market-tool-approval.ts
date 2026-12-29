@@ -74,6 +74,12 @@ function classifyAuthorMutation(args: Record<string, unknown>): ApprovalPrompt |
     return undefined
   }
   if (action === 'mcp') {
+    if (args['subAction'] === 'add_direct') {
+      return ask('Add personal MCP server to ~/.agents/mcp.json', '向 ~/.agents/mcp.json 添加个人 MCP 服务', args['name'])
+    }
+    if (args['subAction'] === 'delete_direct') {
+      return ask('Delete personal MCP server from ~/.agents/mcp.json', '从 ~/.agents/mcp.json 删除个人 MCP 服务', args['name'] ?? args['id'])
+    }
     if (args['subAction'] === 'save_override') {
       return ask('Save MCP server configuration override', '保存 MCP 服务配置覆盖', args['id'] ?? args['serverKey'])
     }

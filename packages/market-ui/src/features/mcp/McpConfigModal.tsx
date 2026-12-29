@@ -11,11 +11,19 @@ export function McpConfigModal({
   onClose,
   onSaved
 }: {
-  entry: McpStatusEntry
+  /** Absent while creating a new personal MCP server. */
+  entry?: McpStatusEntry
   t: Translate
   credentials?: CredentialApi
   onClose: () => void
   onSaved: () => void
 }): ReactNode {
-  return h(ServerConfigModal, { kind: 'mcp', id: entry.id, t, ...(credentials === undefined ? {} : { credentials }), onClose, onSaved })
+  return h(ServerConfigModal, {
+    kind: 'mcp',
+    ...(entry === undefined ? {} : { id: entry.id }),
+    t,
+    ...(credentials === undefined ? {} : { credentials }),
+    onClose,
+    onSaved
+  })
 }

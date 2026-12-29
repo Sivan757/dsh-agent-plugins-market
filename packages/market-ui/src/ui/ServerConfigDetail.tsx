@@ -1,7 +1,7 @@
 import { createElement as h, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ServerConfigPayload, ServerPolicyPayload } from '../../../market-contracts/src/contracts/market.js'
-import { addLspServer, fetchServerConfig, saveServerConfig } from '../api.js'
+import { addLspServer, addMcpServer, fetchServerConfig, saveServerConfig } from '../api.js'
 import type { CredentialApi } from '../credentials.js'
 import type { Translate } from '../i18n.js'
 import { ServerConfigEditor } from './ServerConfigEditor.js'
@@ -23,6 +23,7 @@ import { DetailFooterAction } from './DetailModal.js'
 import { clientErrorMessage } from './error-message.js'
 
 const NEW_LSP_DOCUMENT = '{"command":"","extensionToLanguage":{}}'
+const NEW_MCP_DOCUMENT = '{"type":"stdio","command":""}'
 
 /** The name field's copy: one form, each kind's own wording. */
 const NAME_COPY: Record<ServerKind, { label: 'mcpServerName' | 'lspServerName'; placeholder: 'mcpServerNamePh' | 'lspServerNamePh' }> = {
@@ -40,7 +41,9 @@ const NAME_COPY: Record<ServerKind, { label: 'mcpServerName' | 'lspServerName'; 
  * half it owns, which is why a key the form has no control for survives an edit.
  *
  * A new MCP service loads the backend's defaults and uses its draft name as the
- * document key. Creation sends its definition and policy in one add request.
+ * document key, then sends its definition in one add request. A personal MCP
+ * server is written to `~/.agents/mcp.json`; a plugin override stays in the
+ * override record.
  */
 export function ServerConfigDetail({
   kind,
@@ -64,9 +67,10 @@ export function ServerConfigDetail({
   onDirtyChange?: (dirty: boolean) => void
   onError?: (error: string | undefined) => void
 }): ReactNode {
-  const localCreate = create && kind === 'lsp'
-  const [text, setText] = useState<string | undefined>(localCreate ? NEW_LSP_DOCUMENT : undefined)
-  const [initialText, setInitialText] = useState<string | undefined>(localCreate ? NEW_LSP_DOCUMENT : undefined)
+  const localCreate = create
+  const template = kind === 'mcp' ? NEW_MCP_DOCUMENT : NEW_LSP_DOCUMENT
+  const [text, setText] = useState<string | undefined>(localCreate ? template : undefined)
+  const [initialText, setInitialText] = useState<string | undefined>(localCreate ? template : undefined)
   const [name, setName] = useState('')
   const [serverKey, setServerKey] = useState('')
   const [editable, setEditable] = useState(localCreate)
@@ -167,7 +171,8 @@ export function ServerConfigDetail({
       if (kind === 'mcp') {
         const document = readDocument(text ?? '')
         const initial = initialText === undefined ? {} : parseServerDocument(initialText, serverKey).policy
-        await saveServerConfig(kind, id ?? '', document.config, policyRequestOfDocuments(initial, document.policy))
+        if (localCreate) await addMcpServer(name.trim(), document.config)
+        else await saveServerConfig(kind, id ?? '', document.config, policyRequestOfDocuments(initial, document.policy))
       } else if (localCreate) {
         await addLspServer(name.trim(), parseServerConfig(text ?? ''))
       } else {

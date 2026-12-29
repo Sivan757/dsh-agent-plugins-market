@@ -78,7 +78,7 @@ DeepSeek Harness 会话的常用工程技能、快捷指令、审查/精简专�
 - `plugin.json` 遵循 Agent Plugins v1 schema（`$schema` 指明版本）；仅当 `extensions["com.deepseek.harness"]` 声明 `"schemaVersion": "1.0.0"` 时才会读取扩展命名空间目录——详见[命名空间指南](../docs/reference/harness-namespace-authoring.md)。
 - 技能位于 `skills/<name>/SKILL.md`——一层深度，与规范固定的发现规则一致。
 - 命名空间扩展面：`com.deepseek.harness/commands/*.md`、`com.deepseek.harness/agents/*.md`、`com.deepseek.harness/output-styles/*.md`、`com.deepseek.harness/hooks/hooks.json` 与 `com.deepseek.harness/lsp.json`。
-- 凭证绝不以明文写入：独立 MCP 连接器由宿主设置（**插件 -> 连接器 / Plugins -> Connectors**）托管，密钥值使用 `${credential:REF}` 引用（或 `com.deepseek.harness` 策略/覆盖中的 `${NAME}`）。
+- 凭证绝不以明文写入：个人 MCP 连接器保存在 `~/.agents/mcp.json`（由插件的 MCP 面板维护），密钥值使用 `${credential:REF}` 引用（或 `com.deepseek.harness` 策略/覆盖中的 `${NAME}`）。
 
 ## 许可
 

@@ -4,7 +4,7 @@
 
 **Guide:** [安装](install.zh.md) · [来源](sources.zh.md) · [自建资源](resources.zh.md) · [服务](services.zh.md) · [翻译](translation.zh.md) · [设置](settings.zh.md) · [工作区](workspace.zh.md)
 
-设置页是版式的准绳，预设管理器渲染同一套部件，连九个页签也相同：它能携带一个输出风格（单选，所以在那里切换就是选中它），也能列出提示词文件——后者没有开关，因为文件存在就会被注入：所有页面共用同一套页签布局（一条可横向滑动的轨道，页签保留完整标签、由轨道滑动而不是截断，当前页签显示为浮起的小块，拖动可把页签移到别的位置），并共用同一套卡片与详情结构（钩子同样如此），以及工具条尾部同一个原文/译文开关：管理器上的开关会同时翻转卡片与卡片背后的详情。工作区 Tab 共用持久化的卡片/列表偏好，搜索与筛选按资源独立。刷新位于各页头；语言引擎同时保留新增入口（写入 `~/.agents/lsp.json`），个人独立 MCP 连接器由宿主设置管理。每张卡片都带启用开关（扩展连接器与语言引擎同样），不必进详情就能停掉一个项。扩展市场按安装状态筛选。连接器与语言引擎两个页面按「需处理」（失败、降级、缺凭据）与「已禁用」筛选，因为状态列表就是用来扫这些的。技能、快捷指令与专家三页不设筛选：行数不多，而且每行已印着归属。输出风格按归属（用户 / 扩展）筛选。宿主配置的连接器在此列表中以只读身份展示状态，并支持重试、测试连接与 OAuth 授权。
+设置页是版式的准绳，预设管理器渲染同一套部件，连九个页签也相同：它能携带一个输出风格（单选，所以在那里切换就是选中它），也能列出提示词文件——后者没有开关，因为文件存在就会被注入：所有页面共用同一套页签布局（一条可横向滑动的轨道，页签保留完整标签、由轨道滑动而不是截断，当前页签显示为浮起的小块，拖动可把页签移到别的位置），并共用同一套卡片与详情结构（钩子同样如此），以及工具条尾部同一个原文/译文开关：管理器上的开关会同时翻转卡片与卡片背后的详情。工作区 Tab 共用持久化的卡片/列表偏好，搜索与筛选按资源独立。刷新位于各页头；语言引擎与连接器都保留新增入口（分别写入 `~/.agents/lsp.json` 与 `~/.agents/mcp.json`）。每张卡片都带启用开关（扩展连接器与语言引擎同样），不必进详情就能停掉一个项。扩展市场按安装状态筛选。连接器与语言引擎两个页面按「需处理」（失败、降级、缺凭据）与「已禁用」筛选，因为状态列表就是用来扫这些的。技能、快捷指令与专家三页不设筛选：行数不多，而且每行已印着归属。输出风格按归属（用户 / 扩展）筛选。宿主配置的连接器在此列表中以只读身份展示状态，并支持重试、测试连接与 OAuth 授权。
 
 ## 排序页签
 
@@ -20,7 +20,7 @@
 
 连接器详情为每个工具列出一个勾选框。勾选表示允许；取消勾选会写入一条拒绝，让该工具在实时注册表丢弃它之后仍然留在列表中，因此可以再次勾选。被扩展声明限定的工具显示为未勾选且不可修改，并注明原因来自扩展。公布了参数结构的工具，点击名称就能展开它的参数列表。列表默认显示前八行并给出其余数量，公布的工具有八个以上时提供按名称过滤，需要时再展开。宿主观测到的项，以及由其它 MCP 客户端挂载的项，这份列表保持只读。连接器详情只用一个状态带承载全部状态：状态点与标签，以及该状态唯一的恢复操作（重试、重新授权）；上一次操作的结果；一句话说明本 DSH 插件识别出的失败类型（缺少凭据、连接被拒绝、找不到命令、接缝已被占用等）；记录下来的诊断原文及其下面的底层消息，收在「诊断详情」折叠项里；最后是端点或命令。状态带的前缘取与卡片相同的状态色，标题用可读的名称——扩展声明用服务键、自建用名称——挂载名与它不同时在概览里紧挨服务键显示。识别不出的原因按原文显示；重试结果只说这次操作有没有重新连上；失败且没有注册到工具时，工具区会说明需要连接后才能读到清单。桥接正在启动、或因开关与工具改动正在重建时显示为**连接中**，不提供恢复操作：此时还没有发生失败，握手完成后这一行会自行恢复。
 
-`GET /api/agent-plugins/server-config?kind=mcp|lsp&id=...` 获取完整可编辑配置，对 MCP 还返回策略视图；`POST /api/agent-plugins/server-config/save` 替换对应配置，并接受可选的 `policy: { toolCallTimeoutMs, startupTimeoutMs, disabledTools, auth, toolLoading }`，设置具体值或传 `null` 恢复继承。`POST /api/agent-plugins/set-mcp-server-tool` 接收 `{ suiteId, serverKey, tool, enabled }`，把工具拒绝写入覆盖记录。`POST /api/agent-plugins/mcp-restart` 重启宿主托管或扩展 MCP 连接器，`POST /api/agent-plugins/mcp-probe` 执行实时连接测试，`POST /api/agent-plugins/mcp-reauthorize` 发起或重新开始宿主 OAuth 授权。扩展 MCP 配置写入已有覆盖文件，扩展 LSP 配置写入 `data/lsp-overrides.json`，不会修改 checkout。未修改的 `[redacted]` 字段保留原凭据。配置修改会重新挂载至宿主 `ctx.mcpManager`（或作用域 `McpClientHost`）。宿主自行管理的独立 MCP 保持只读，请前往宿主设置修改。`POST /api/agent-plugins/lsp-servers/add` 独立新增一个语言引擎，不覆盖其他项。
+`GET /api/agent-plugins/server-config?kind=mcp|lsp&id=...` 获取完整可编辑配置，对 MCP 还返回策略视图；`POST /api/agent-plugins/server-config/save` 替换对应配置，并接受可选的 `policy: { toolCallTimeoutMs, startupTimeoutMs, disabledTools, auth, toolLoading }`，设置具体值或传 `null` 恢复继承。`POST /api/agent-plugins/set-mcp-server-tool` 接收 `{ suiteId, serverKey, tool, enabled }`，把工具拒绝写入覆盖记录。`POST /api/agent-plugins/mcp-restart` 重启宿主托管或扩展 MCP 连接器，`POST /api/agent-plugins/mcp-probe` 执行实时连接测试，`POST /api/agent-plugins/mcp-reauthorize` 发起或重新开始宿主 OAuth 授权。扩展 MCP 配置写入已有覆盖文件，个人 MCP 配置写回 `~/.agents/mcp.json`，扩展 LSP 配置写入 `data/lsp-overrides.json`，不会修改 checkout。未修改的 `[redacted]` 字段保留原凭据。配置修改会重新挂载至宿主 `ctx.mcpManager`（或作用域 `McpClientHost`）。宿主注册的 MCP 在此保持只读。`POST /api/agent-plugins/mcp-servers/add` 与 `/mcp-servers/delete` 不覆盖其他项地新增或删除个人 MCP 服务；`POST /api/agent-plugins/lsp-servers/add` 独立新增一个语言引擎。
 
 ## 操作遮罩
 

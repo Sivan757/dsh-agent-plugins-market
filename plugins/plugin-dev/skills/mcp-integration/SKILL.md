@@ -7,7 +7,7 @@ description: This skill should be used when the user asks to "add an MCP server"
 
 Bundle external tool servers in a plugin's root `mcp.json`, while keeping DSH-specific client policy (OAuth, tool allow/deny lists, timeouts) in `plugin.json` -> `extensions["com.deepseek.harness"].mcpServers`.
 
-For personal standalone MCP servers unrelated to a distributable plugin, direct users to **Host Settings (`Plugins / Connectors`)** (or local `~/.agents/mcp.json`).
+For personal standalone MCP servers unrelated to a distributable plugin, use `~/.agents/mcp.json`, maintained from the Agent Plugins MCP panel (or `agent_plugins_author` `mcp` `add_direct`).
 
 ## Portable `mcp.json` Contract
 
@@ -64,7 +64,7 @@ Portable `mcp.json` rejects client policy fields and keeps `${VAR}` placeholders
 ## Credentials, Secrets & OAuth
 
 - **Never hardcode secrets** in `mcp.json`, `env`, or `headers`.
-- Use **`${credential:REF}`** placeholders in MCP panel overrides, Host Connectors, or namespace-owned settings so DSH resolves write-only host credentials at mount time (missing credentials fail startup with `needs-credentials`).
+- Use **`${credential:REF}`** placeholders in MCP panel overrides or namespace-owned settings so DSH resolves write-only host credentials at mount time (missing credentials fail startup with `needs-credentials`).
 - Remote `streamable-http` servers without a static `Authorization` header trigger the host OAuth 2.1 flow automatically on first `401` when `auth.enabled` is true (default).
 - For `stdio` servers on desktop macOS apps where `PATH` may be minimal, DSH resolves bare commands (such as `npx`) through the user's login shell `PATH`.
 
