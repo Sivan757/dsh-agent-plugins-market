@@ -92,7 +92,7 @@ Use plugin path variables instead of hardcoded paths (and validate all paths sta
 ## Authoring, Management & Enterprise Policy
 
 - **Conversational tools**: `agent_plugins_manage` manages marketplace sources, installs, updates, and workspace extension presets; `agent_plugins_author` creates/edits user resources under `~/.agents/` and configures MCP overrides or LSP declarations.
-- **User-authored resources**: Personal entries live in `~/.agents/{skills,commands,agents,hooks.json,mcp.json,lsp.json}`. Standalone personal MCP servers belong in **Host Settings (`Plugins / Connectors`)**.
+- **User-authored resources**: Personal entries live in `~/.agents/{skills,commands,agents,hooks.json,mcp.json,lsp.json}`. Personal MCP servers are maintained in `~/.agents/mcp.json` from the Agent Plugins MCP panel.
 - **Enterprise policy**: Organizations may enforce `strictKnownMarketplaces`, lock sources/plugins, inject `managedInstructions`, or block external hooks (`allowExternalHooks: false`, `strictPluginOnlyCustomization`). Always fail closed on invalid manifests or configs.
 
 ## Additional Resources

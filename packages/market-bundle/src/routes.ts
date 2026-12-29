@@ -529,6 +529,19 @@ export function mountSuiteRoutes(
     return {}
   })
 
+  // Personal MCP declarations live in ~/.agents/mcp.json; these two routes add
+  // and remove one entry without replacing its siblings or any unknown fields.
+  post(MARKET_ROUTES.addMcpServer, async body => {
+    if (typeof body.name !== 'string') throw new Error('missing MCP server name')
+    await manager.addMcpServer(body.name.trim(), body.config)
+    return {}
+  })
+  post(MARKET_ROUTES.removeMcpServer, async body => {
+    if (typeof body.name !== 'string' || body.name.trim() === '') throw new Error('missing MCP server name')
+    await manager.removeMcpServer(body.name.trim())
+    return {}
+  })
+
   // Manual MCP reconcile: retries failed mounts and clears residual tools
   // without touching any catalog state.
   post(MARKET_ROUTES.mcpRetry, async () => {

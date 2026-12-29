@@ -18,7 +18,7 @@ Analyze codebase patterns to recommend tailored DeepSeek Harness 0.3 automations
 | Capability | Where Configured / Managed | Best For |
 |------------|----------------------------|----------|
 | **Plugins & Presets** | `agent_plugins_manage` / Workspace Presets | Installing first-party suites (`toolkit`, `plugin-dev`, `engineering`, `legacy-modernization`, `safety-guard`, `lsp-essentials`) and scoping active resources per workspace |
-| **MCP Connectors** | Host Settings (`Plugins -> Connectors`) for personal standalone; plugin `mcp.json` (`on-demand` `load_tools`, `${credential:REF}`) or project `.mcp.json`/`.agents/mcp.json` | External APIs, databases, browsers, live docs |
+| **MCP Connectors** | Agent Plugins MCP panel / `~/.agents/mcp.json` for personal standalone; plugin `mcp.json` (`on-demand` `load_tools`, `${credential:REF}`) or project `.mcp.json`/`.agents/mcp.json` | External APIs, databases, browsers, live docs |
 | **LSP Servers** | `lsp-essentials` plugin or `~/.agents/lsp.json` (`agent_plugins_author` `lsp`) | Type-checked symbol navigation & diagnostics (user/plugin level; project LSP is diagnosed, not mounted) |
 | **Skills & Commands** | `~/.agents/{skills,commands}/` (`agent_plugins_author`) or `.agents/{skills,commands}/` (requires `scanProjectLayouts`) | On-demand workflows (`/skill-name`) and domain guides |
 | **Hooks** | `~/.agents/hooks/hooks.json` (`agent_plugins_author`) or `.agents/hooks/hooks.json` (requires `scanProjectLayouts`) | Deterministic checks across DSH's 10 lifecycle events (`PreToolUse`, `PostToolUse`, `Stop`, etc.) |
@@ -43,7 +43,7 @@ Check key indicators: language/framework, formatter/linter configs (`.prettierrc
 
 Consult the detailed reference files as needed:
 - **Plugins & Presets**: [references/plugins-reference.md](references/plugins-reference.md) — recommend from the 6 first-party suites (`toolkit`, `plugin-dev`, `engineering`, `legacy-modernization`, `safety-guard`, `lsp-essentials`) and suggest a scoped **Workspace Preset** when multiple heavy plugins apply.
-- **MCP Connectors**: [references/mcp-servers.md](references/mcp-servers.md) — recommend Host Settings (`Plugins -> Connectors`) for personal servers, plugin `mcp.json` (`on-demand` `load_tools`, `${credential:REF}`) for packaged integrations, or project `.mcp.json`/`.agents/mcp.json` (when `scanProjectLayouts` is on).
+- **MCP Connectors**: [references/mcp-servers.md](references/mcp-servers.md) — recommend the Agent Plugins MCP panel (`~/.agents/mcp.json`) for personal servers, plugin `mcp.json` (`on-demand` `load_tools`, `${credential:REF}`) for packaged integrations, or project `.mcp.json`/`.agents/mcp.json` (when `scanProjectLayouts` is on).
 - **Skills & Commands**: [references/skills-reference.md](references/skills-reference.md) — recommend first-party skills/commands plus 1-2 custom repo workflows (`disable-model-invocation: true` for side effects, `${CLAUDE_SKILL_DIR}` for bundled scripts).
 - **Hooks**: [references/hooks-patterns.md](references/hooks-patterns.md) — use DSH's 10 events and lowercase tool matchers (`write|edit|apply_patch`, `bash`).
 - **Agent Roles (Subagents)**: [references/subagent-templates.md](references/subagent-templates.md) — recommend `subagent_role` cards with `extension_preset` scoping; note `tools:` is preserved for portability but not enforced at runtime.
@@ -66,7 +66,7 @@ Present a concise, actionable report:
 - **Workspace Preset**: [suggested scoped preset if multiple plugins/MCPs are used]
 
 ### MCP Connectors & LSP
-- **[server/LSP]**: [why; configure in Host Settings `Plugins -> Connectors`, `~/.agents/lsp.json`, or `lsp-essentials`]
+- **[server/LSP]**: [why; configure in the Agent Plugins MCP panel (`~/.agents/mcp.json`), `~/.agents/lsp.json`, or `lsp-essentials`]
 
 ### Hooks, Skills & Agent Roles
 - **Hook (`PostToolUse` / `PreToolUse`)**: [matcher `write|edit|apply_patch` or `bash`, exact value]

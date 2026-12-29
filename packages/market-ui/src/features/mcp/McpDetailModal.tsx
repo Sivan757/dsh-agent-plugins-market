@@ -36,6 +36,7 @@ export function McpDetailModal({
   onRetry,
   onReauthorize,
   onProbe,
+  onDelete,
   onRefresh
 }: {
   entry: McpStatusEntry
@@ -52,10 +53,13 @@ export function McpDetailModal({
   onRetry: (entryId: string) => Promise<McpStatusEntry>
   onReauthorize: (id: string, serverName: string, reset?: boolean) => Promise<{ entry: McpStatusEntry; authorizationUrl?: string }>
   onProbe?: (serverName: string) => Promise<Record<string, unknown>>
+  /** Remove one personal MCP declaration from `~/.agents/mcp.json`; absent on read-only surfaces. */
+  onDelete?: (entry: McpStatusEntry) => Promise<void>
   onRefresh: (id: string) => Promise<McpStatusEntry>
 }): ReactNode {
   const [pending, setPending] = useState(false)
   const [confirmAuth, setConfirmAuth] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
   const [authUrlOverride, setAuthUrlOverride] = useState<string | undefined>()
   const [feedback, setFeedback] = useState<{ error: boolean; text: string }>()
   const [probedToolNames, setProbedToolNames] = useState<string[] | undefined>()
@@ -162,6 +166,20 @@ export function McpDetailModal({
       setPending(false)
     }
   }
+  const runDelete = async (): Promise<void> => {
+    if (onDelete === undefined) return
+    setPending(true)
+    setFeedback(undefined)
+    try {
+      await onDelete(entry)
+    } catch (reason) {
+      setFeedback({ error: true, text: t('actionFail') + ': ' + clientErrorMessage(t, reason) })
+      setPending(false)
+      return
+    }
+    setPending(false)
+    onClose()
+  }
   // The block a reader pastes when they ask someone else why a service failed.
   const diagnostics = diagnosticsText({
     surface: t('mcpSection'),
@@ -183,6 +201,23 @@ export function McpDetailModal({
   // text they came to read. The destructive one leads the row, away from the
   // close action at its trailing edge.
   const secondary: ReactNode[] = [
+    ...(!readOnly && onDelete !== undefined && entry.managed === true
+      ? [
+          h(
+            Button,
+            {
+              key: 'delete',
+              variant: 'ghost',
+              disabled: pending,
+              onClick: () => {
+                setConfirmDelete(true)
+                setFeedback(undefined)
+              }
+            },
+            t('panelDelete')
+          )
+        ]
+      : []),
     h(
       Button,
       {
@@ -350,6 +385,29 @@ export function McpDetailModal({
                   }
                 },
                 t('mcpConfirmReauth')
+              )
+            )
+          )
+        : null,
+      confirmDelete && !readOnly && onDelete !== undefined
+        ? h(
+            'div',
+            { className: css.reauthConfirm, role: 'alert' },
+            h('p', { className: css.reauthExplain }, t('mcpDeleteExplain', { name: entry.serverKey ?? mcpDisplayName(entry) })),
+            h(
+              'div',
+              { className: css.reauthActions },
+              h(Button, { variant: 'ghost', onClick: () => setConfirmDelete(false) }, t('cancel')),
+              h(
+                Button,
+                {
+                  variant: 'primary',
+                  disabled: pending,
+                  onClick: () => {
+                    void runDelete()
+                  }
+                },
+                t('confirmDelete')
               )
             )
           )

@@ -34,7 +34,7 @@ Declare OAuth defaults in `plugin.json`:
 ## 2. Host Credential References (`${credential:REF}`)
 
 For API keys, bearer tokens, and `stdio` database secrets:
-- Configure `${credential:REF}` in **Host Connectors** (`Plugins / Connectors`) or in the **MCP panel override** (via UI or `agent_plugins_author` `mcp` `save_override`).
+- Configure `${credential:REF}` in the **MCP panel override** (via UI or `agent_plugins_author` `mcp` `save_override`), or in `~/.agents/mcp.json` for personal servers.
 - Host credential writes are **write-only** — secret values are never written back into `mcp.json`, plugin state, or override JSON.
 - Missing credential references fail startup cleanly with `needs-credentials` rather than passing empty strings.
 

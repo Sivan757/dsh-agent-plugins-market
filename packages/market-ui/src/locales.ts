@@ -250,7 +250,7 @@ export const zh = {
   lspSearch: '搜索语言引擎',
   lspDirect: '用户',
   mcpStatusTitle: '连接器',
-  mcpStatusSubtitle: '管理扩展带来的 MCP 连接器与工具权限；个人独立 MCP 请在宿主设置中管理。',
+  mcpStatusSubtitle: '管理扩展与个人 MCP 连接器及工具权限。',
   hooksCreateTitle: '新建用户钩子',
   hooksCreateHint: '填写事件与命令。保存会追加到你自己的 hooks.json，已有的行不动。',
   hooksEventLabel: '事件',
@@ -382,8 +382,10 @@ export const zh = {
   mcpEmpty: '没有连接器',
   mcpNoTools: '当前没有已注册工具',
   mcpToolsUnreachable: '服务未连接，暂时读不到工具清单',
-  mcpDirectBoundary: '该服务由其它客户端或环境挂载；本市场仅作观测展示，请前往宿主设置管理。',
+  mcpDirectBoundary: '该服务由其它客户端或环境挂载；本市场仅作观测展示。',
   mcpEditTitle: '编辑连接器',
+  mcpAddTitle: '新建连接器',
+  mcpDeleteExplain: '将从 ~/.agents/mcp.json 删除「{name}」，此操作不可撤销。',
   mcpServerName: '服务名称',
   readRetry: '重试',
   copyDiagnostics: '复制诊断',
@@ -765,7 +767,7 @@ export const zh = {
   chatPromptSkills: '/agent-plugins 创建一个个人技能（~/.agents/skills/）。请先向我确认技能名称、触发场景与核心步骤，再生成预览供我确认。我想做的技能是：',
   chatPromptAgents: '/agent-plugins 创建一个专家子代理角色。请先向我确认角色定位、适用场景与工具/模型偏好，再生成预览。我希望的角色是：',
   chatPromptCommands: '/agent-plugins 创建一个快捷斜杠指令。请先向我确认指令名、参数提示（argument-hint）和执行提示词，再生成预览。我想创建的指令是：',
-  chatPromptMcp: '/agent-plugins 配置或排查 MCP 连接器（检查当前 MCP 状态、探测或配置覆写；如需添加个人独立 MCP，请引导我在宿主设置中完成）。我想连接的服务是：',
+  chatPromptMcp: '/agent-plugins 配置或排查 MCP 连接器（检查当前 MCP 状态、探测、编辑或新增 ~/.agents/mcp.json 中的个人 MCP；新增前请先预览并让我确认）。我想连接的服务是：',
   chatPromptLsp: '/agent-plugins 添加或配置一个语言引擎（LSP）。请先向我确认语言扩展名映射、启动命令与参数，再生成预览。目标语言是：',
   chatPromptInstructions: '/agent-plugins 检查当前工作区的 AGENTS.md / CLAUDE.md 指令链，并起草或更新指定层级的系统提示词。我希望补充的规则是：',
   chatPromptOutputStyles: '/agent-plugins 创建一个新的输出风格。请先向我确认风格名称、描述与具体输出规范，再生成预览。我想要的风格是：',
@@ -773,11 +775,11 @@ export const zh = {
   chatPromptPresets: '/agent-plugins 查看当前已安装的扩展资源与工作区预设，并根据我的场景规划并保存一个新的扩展预设。我的工作场景是：',
   mcpHostTab: '宿主',
   mcpReadOnly: '只读',
-  mcpHostConnectorsLocation: '由宿主 Plugins -> Connectors 管理',
-  mcpHostReadOnlyHint: '该连接器由宿主托管（只读）。如需添加、编辑或删除个人 MCP 服务，请前往宿主「Plugins -> Connectors」。',
-  mcpUserFileCompatHint: '该连接器来自本地 ~/.agents/mcp.json 兼容加载；如需在宿主侧统一管理，可迁往宿主「Plugins -> Connectors」（宿主配置同名服务后此处会自动让位）。',
-  mcpHostConnectorsMenuHint: '个人 MCP 请前往宿主 Plugins -> Connectors 添加或编辑',
-  mcpAddConnector: '添加或配置连接器'
+  mcpHostConnectorsLocation: '由宿主 MCP 管理器托管',
+  mcpHostReadOnlyHint: '该连接器由宿主托管，在此仅作只读观测。',
+  mcpUserFileCompatHint: '该连接器保存在 ~/.agents/mcp.json，由本插件维护；编辑会直接写回该文件。',
+  mcpAddMenuHint: '个人 MCP 保存在 ~/.agents/mcp.json',
+  mcpAddConnector: '添加连接器'
 }
 
 export type LocaleKey = keyof typeof zh
@@ -1033,7 +1035,7 @@ export const en: Record<LocaleKey, string> = {
   lspSearch: 'Search LSP servers',
   lspDirect: 'User',
   mcpStatusTitle: 'MCP',
-  mcpStatusSubtitle: 'Plugin MCP servers and tool controls; manage personal MCP servers in Host Settings.',
+  mcpStatusSubtitle: 'Manage plugin and personal MCP servers and tool controls.',
   hooksPanelSubtitle: 'Command hooks from local Agent configuration; new ones can be added.',
   hooksCreateTitle: 'New user hook',
   hooksCreateHint: 'Fill in the event and the command. Saving appends to your own hooks.json and leaves every line already there alone.',
@@ -1168,8 +1170,10 @@ export const en: Record<LocaleKey, string> = {
   mcpEmpty: 'No MCP servers',
   mcpNoTools: 'No registered tools',
   mcpToolsUnreachable: 'The service is not connected, so its tool list cannot be read yet',
-  mcpDirectBoundary: 'Mounted outside the market plugin; managed in Host Settings or another client.',
+  mcpDirectBoundary: 'Mounted outside the market plugin; shown read-only here.',
   mcpEditTitle: 'Edit MCP server',
+  mcpAddTitle: 'New MCP server',
+  mcpDeleteExplain: 'Remove "{name}" from ~/.agents/mcp.json? This cannot be undone.',
   mcpServerName: 'Server name',
   readRetry: 'Retry',
   copyDiagnostics: 'Copy diagnostics',
@@ -1555,7 +1559,7 @@ export const en: Record<LocaleKey, string> = {
   chatPromptCommands:
     '/agent-plugins Help me create a slash command. Confirm the command name, argument-hint, and prompt body first, then preview before writing. The command I want is: ',
   chatPromptMcp:
-    '/agent-plugins Help me configure or troubleshoot an MCP connector (inspect status, probe, config, or overrides; for standalone personal MCP servers, guide me through Host settings). The service I want to connect is: ',
+    '/agent-plugins Help me configure or troubleshoot an MCP connector (inspect status, probe, edit, or add personal MCP servers in ~/.agents/mcp.json; preview new servers before writing). The service I want to connect is: ',
   chatPromptLsp:
     '/agent-plugins Help me add or configure an LSP server. Confirm the file-extension mapping, launch command, and arguments first, then preview before writing. The target language is: ',
   chatPromptInstructions:
@@ -1568,10 +1572,9 @@ export const en: Record<LocaleKey, string> = {
     '/agent-plugins Help me inspect installed extension resources and workspace presets, then plan and save a new extension preset for my workflow. My workflow is: ',
   mcpHostTab: 'Host',
   mcpReadOnly: 'Read-only',
-  mcpHostConnectorsLocation: 'Managed in Host Plugins -> Connectors',
-  mcpHostReadOnlyHint: 'This connector is host-managed (read-only). To add, edit, or remove personal MCP servers, open Host Plugins -> Connectors.',
-  mcpUserFileCompatHint:
-    'Loaded in compatibility mode from ~/.agents/mcp.json. You can migrate it to Host Plugins -> Connectors anytime; a same-named host server takes precedence automatically.',
-  mcpHostConnectorsMenuHint: 'Add or edit personal MCPs in Host Plugins -> Connectors',
-  mcpAddConnector: 'Add or configure connector'
+  mcpHostConnectorsLocation: 'Managed by the host MCP manager',
+  mcpHostReadOnlyHint: 'This connector is host-managed and shown read-only here.',
+  mcpUserFileCompatHint: 'This connector lives in ~/.agents/mcp.json and is managed by this plugin; edits are written back to that file.',
+  mcpAddMenuHint: 'Personal MCPs are stored in ~/.agents/mcp.json',
+  mcpAddConnector: 'Add connector'
 }

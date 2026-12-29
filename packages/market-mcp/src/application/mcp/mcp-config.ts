@@ -228,8 +228,8 @@ export async function toMcpMounts(
  * Whether a suite's MCP declarations are package data under the portable
  * format. Installed v1 suites are; project-native config and every
  * dialect-native file are user-owned data where `${NAME}` credential
- * references stay resolvable. Personal standalone MCP servers belong to Host
- * Settings (`Plugins / Connectors`).
+ * references stay resolvable. Personal standalone MCP servers live in
+ * `~/.agents/mcp.json` and are maintained by this plugin.
  */
 export function isPortableMcp(suite: Suite): boolean {
   return suite.dimension !== 'user' && suite.manifest.layout === 'agent-plugin-v1'

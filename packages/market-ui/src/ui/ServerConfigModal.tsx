@@ -25,7 +25,7 @@ export function ServerConfigModal({
   const create = id === undefined
   const [alert, setAlert] = useState<string | undefined>(undefined)
   return h(FormDialog, {
-    title: t(kind === 'mcp' ? 'mcpEditTitle' : create ? 'lspAddTitle' : 'lspEditTitle'),
+    title: t(create ? (kind === 'mcp' ? 'mcpAddTitle' : 'lspAddTitle') : kind === 'mcp' ? 'mcpEditTitle' : 'lspEditTitle'),
     size: 'md',
     height: 'regular',
     frame: false,

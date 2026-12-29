@@ -1,6 +1,6 @@
 /**
  * Conversational authoring and configuration tool (`agent_plugins_author`) for Skills,
- * Agents, Commands, Output Styles, System Instructions, Hooks, MCP Overrides,
+ * Agents, Commands, Output Styles, System Instructions, Hooks, MCP Servers,
  * and LSP Servers. Loaded lazily (`deferLoading: true`) to keep base tool-schema
  * token overhead low.
  */
@@ -37,6 +37,7 @@ import { toolsServiceOf } from './tool-registry-observer.js'
 export const AGENT_PLUGINS_AUTHOR_TOOL_NAME = 'agent_plugins_author'
 
 const DIRECT_LSP_NAME = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/
+const DIRECT_MCP_NAME = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/
 const INSTRUCTION_SCOPES = ['user-global', 'agents-global', 'project'] as const
 const INSTRUCTION_CANDIDATES = ['AGENTS.md', 'AGENTS.override.md', 'CLAUDE.md'] as const
 
@@ -59,6 +60,9 @@ export interface MarketAuthorPorts {
   mcpStatus(installedOnly?: boolean): Promise<McpStatusPayload>
   serverConfig(kind: 'mcp' | 'lsp', id: string): Promise<ServerConfigPayload>
   saveServerConfig(kind: 'mcp' | 'lsp', id: string, config: unknown, policy?: unknown): Promise<void>
+  validateMcpServer(name: string, config: unknown): Promise<void>
+  addMcpServer(name: string, config: unknown): Promise<void>
+  removeMcpServer(name: string): Promise<void>
   setMcpOverride(sourceId: string, suiteId: string, serverKey: string, override: McpServerOverride | null): Promise<void>
   setMcpServerEnabled(suiteKey: string, serverKey: string, enabled: boolean): Promise<void>
   setMcpServerToolEnabled(suiteKey: string, serverKey: string, tool: string, enabled: boolean): Promise<void>
@@ -143,8 +147,9 @@ const HookArgsSchema = z.object({
 
 const McpArgsSchema = z.object({
   action: z.literal('mcp'),
-  subAction: z.enum(['probe', 'save_override', 'set_enabled', 'set_tool', 'restart']),
+  subAction: z.enum(['probe', 'add_direct', 'delete_direct', 'save_override', 'set_enabled', 'set_tool', 'restart']),
   id: z.string().optional(),
+  name: z.string().optional(),
   suiteKey: z.string().optional(),
   serverKey: z.string().optional(),
   serverName: z.string().optional(),
@@ -152,7 +157,6 @@ const McpArgsSchema = z.object({
   policy: z.record(z.string(), z.unknown()).optional(),
   tool: z.string().optional(),
   enabled: z.boolean().optional(),
-  standalone: z.boolean().optional(),
   confirm: z.boolean().optional()
 })
 
@@ -200,17 +204,17 @@ function parsePluginMcpId(id: string): { suiteKey: string; sourceId: string; sui
   return { suiteKey, ...split, serverKey }
 }
 
-function hostConnectorsGuidance(action: string, subAction: string): MarketToolOutput {
+function hostManagedMcpError(action: string, subAction: string): MarketToolOutput {
   return failClosed(
     action,
-    'Standalone personal MCP servers are owned by Host Connectors (`Host Settings -> Plugins -> Connectors`); this plugin only configures overrides for plugin-bundled MCP servers.',
+    'Host-managed MCP servers are owned by the host and are read-only here; manage personal MCP servers in the plugin with mcp add_direct/delete_direct or save_override (stored in ~/.agents/mcp.json).',
     {
       subAction,
       code: 'host-managed-mcp',
       guidance: {
-        owner: 'host-connectors',
-        location: 'Host Settings -> Plugins -> Connectors',
-        pluginOverrideFormat: 'plugin:<sourceId>/<suiteId>/<serverKey>'
+        owner: 'host-mcp-manager',
+        personalMcpFile: '~/.agents/mcp.json',
+        personalMcpFormat: 'plugin:@user-mcp/user-mcp/<serverName>'
       }
     }
   )
@@ -420,7 +424,7 @@ async function handleGet(args: z.infer<typeof GetArgsSchema>, agent: unknown, po
 
   if (args.kind === 'mcp') {
     if (target.startsWith('host:')) {
-      return hostConnectorsGuidance('get', 'mcp')
+      return hostManagedMcpError('get', 'mcp')
     }
     const payload = await ports.serverConfig('mcp', target)
     return {
@@ -746,18 +750,14 @@ async function handleHook(args: z.infer<typeof HookArgsSchema>, agent: unknown, 
 
 async function resolveMcpServerName(args: z.infer<typeof McpArgsSchema>, ports: MarketAuthorPorts): Promise<string | undefined> {
   if (args.serverName?.trim()) return args.serverName.trim()
-  const id = args.id?.trim()
-  if (!id) return undefined
-  if (id.startsWith('host:')) return id.slice('host:'.length)
+  const target = args.id?.trim() || args.name?.trim()
+  if (!target) return undefined
+  if (target.startsWith('host:')) return target.slice('host:'.length)
   const status = await ports.mcpStatus()
-  return status.entries.find(e => e.id === id || e.name === id)?.name
+  return status.entries.find(e => e.id === target || e.name === target || e.serverKey === target)?.name
 }
 
 async function handleMcp(args: z.infer<typeof McpArgsSchema>, ports: MarketAuthorPorts): Promise<MarketToolOutput> {
-  if (args.standalone === true) {
-    return hostConnectorsGuidance('mcp', args.subAction)
-  }
-
   if (args.subAction === 'probe') {
     const serverName = await resolveMcpServerName(args, ports)
     if (!serverName) return failClosed('mcp', 'subAction "probe" requires serverName or valid server id')
@@ -781,18 +781,59 @@ async function handleMcp(args: z.infer<typeof McpArgsSchema>, ports: MarketAutho
     return { ok: true, action: 'mcp', subAction: 'restart', dryRun: false, serverName }
   }
 
-  // Remaining subActions target plugin-bundled MCP servers only.
-  const id = args.id?.trim()
-  if (id?.startsWith('host:')) return hostConnectorsGuidance('mcp', args.subAction)
+  if (args.subAction === 'add_direct') {
+    const name = args.name?.trim() ?? ''
+    if (!DIRECT_MCP_NAME.test(name)) return failClosed('mcp', 'invalid MCP server name')
+    if (args.config === undefined) return failClosed('mcp', 'subAction "add_direct" requires config')
+    const invalid = await validateMcpConfigFailClosed(name, args.config, ports)
+    if (invalid !== undefined) return failClosed('mcp', invalid)
+    const status = await ports.mcpStatus()
+    if (status.entries.some(entry => entry.managed === true && entry.serverKey === name)) {
+      return failClosed('mcp', `MCP server "${name}" already exists in ~/.agents/mcp.json`)
+    }
+    if (args.confirm !== true) {
+      return {
+        ok: true,
+        action: 'mcp',
+        subAction: 'add_direct',
+        dryRun: true,
+        requiresConfirmation: true,
+        name,
+        config: redactMcpConfig(args.config) as MarketJson
+      }
+    }
+    await ports.addMcpServer(name, args.config)
+    return { ok: true, action: 'mcp', subAction: 'add_direct', dryRun: false, id: `plugin:@user-mcp/user-mcp/${name}`, name }
+  }
 
+  if (args.subAction === 'delete_direct') {
+    const raw = (args.name ?? args.serverKey ?? args.id ?? '').trim()
+    const prefix = 'plugin:@user-mcp/user-mcp/'
+    const name = raw.startsWith(prefix) ? raw.slice(prefix.length) : raw
+    if (name === '') return failClosed('mcp', 'subAction "delete_direct" requires name or id')
+    const status = await ports.mcpStatus()
+    if (!status.entries.some(entry => entry.managed === true && entry.serverKey === name)) {
+      return failClosed('mcp', `personal MCP server "${name}" not found`)
+    }
+    if (args.confirm !== true) {
+      return { ok: true, action: 'mcp', subAction: 'delete_direct', dryRun: true, requiresConfirmation: true, name, id: `plugin:@user-mcp/user-mcp/${name}` }
+    }
+    await ports.removeMcpServer(name)
+    return { ok: true, action: 'mcp', subAction: 'delete_direct', dryRun: false, name, id: `plugin:@user-mcp/user-mcp/${name}` }
+  }
+
+  const id = args.id?.trim()
+  if (id?.startsWith('host:')) return hostManagedMcpError('mcp', args.subAction)
+
+  const directName = args.name?.trim()
   const parsedId = id ? parsePluginMcpId(id) : undefined
-  const suiteKey = args.suiteKey?.trim() || parsedId?.suiteKey
-  const serverKey = args.serverKey?.trim() || parsedId?.serverKey
+  const suiteKey = args.suiteKey?.trim() || parsedId?.suiteKey || (directName !== undefined && id === undefined ? '@user-mcp/user-mcp' : undefined)
+  const serverKey = args.serverKey?.trim() || parsedId?.serverKey || (directName !== undefined && id === undefined ? directName : undefined)
   const split = suiteKey ? splitSuiteKey(suiteKey) : undefined
   const resolvedId = id || (suiteKey && serverKey ? `plugin:${suiteKey}/${serverKey}` : undefined)
 
   if (args.subAction === 'save_override') {
-    if (!resolvedId) return hostConnectorsGuidance('mcp', 'save_override')
+    if (!resolvedId) return failClosed('mcp', 'subAction "save_override" requires id or suiteKey/serverKey; use "add_direct" for a new personal MCP server')
     if (args.config === undefined && args.policy === undefined) {
       return failClosed('mcp', 'subAction "save_override" requires config and/or policy')
     }
@@ -845,6 +886,15 @@ async function handleMcp(args: z.infer<typeof McpArgsSchema>, ports: MarketAutho
   }
   await ports.setMcpServerToolEnabled(suiteKey, serverKey, toolName, args.enabled)
   return { ok: true, action: 'mcp', subAction: 'set_tool', dryRun: false, suiteKey, serverKey, tool: toolName, enabled: args.enabled }
+}
+
+async function validateMcpConfigFailClosed(name: string, config: unknown, ports: MarketAuthorPorts): Promise<string | undefined> {
+  try {
+    await ports.validateMcpServer(name, config)
+    return undefined
+  } catch (error) {
+    return `invalid MCP configuration: ${error instanceof Error ? error.message : String(error)}`
+  }
 }
 
 function validateLspConfigFailClosed(key: string, config: unknown): string | undefined {
@@ -936,12 +986,12 @@ async function handleLsp(args: z.infer<typeof LspArgsSchema>, ports: MarketAutho
 }
 
 const AGENT_PLUGINS_AUTHOR_DESCRIPTION = [
-  'Author and configure Agent Plugins components: Skills, Agents, Commands, Output Styles, System Instructions (AGENTS.md / CLAUDE.md), Hooks, plugin MCP overrides, and LSP servers.',
+  'Author and configure Agent Plugins components: Skills, Agents, Commands, Output Styles, System Instructions (AGENTS.md / CLAUDE.md), Hooks, MCP servers (personal ~/.agents/mcp.json and plugin overrides), and LSP servers.',
   '',
   ' - Read actions (`list`, `get`, `mcp` `probe`) are concurrency-safe and automatically redact secrets/paths.',
   ' - All mutating actions (and `hook` `dry_run`) default to dry-run preview when `confirm !== true`. Present the preview and obtain explicit confirmation before calling with `confirm: true`.',
   ' - Never pass raw API keys/tokens in MCP/LSP `env` or `headers`; use `${credential:REF}` placeholders instead.',
-  ' - Standalone personal MCP servers are configured in Host Settings (`Plugins -> Connectors`); this tool manages plugin-bundled MCP overrides.'
+  ' - Personal MCP servers are owned by this plugin in `~/.agents/mcp.json` (`mcp` `add_direct` / `delete_direct` / `save_override`); host-managed MCP servers stay read-only.'
 ].join('\n')
 
 /** Register the deferred `agent_plugins_author` tool on `ctx.tools` when available. */
@@ -971,14 +1021,15 @@ export function mountMarketAuthorTool(ctx: Context, ports: MarketAuthorPorts): (
       subAction: {
         type: 'string',
         description:
-          'Sub-action: instruction (save/delete), hook (append/dry_run), mcp (probe/save_override/set_enabled/set_tool/restart), lsp (add_direct/save_config/set_enabled/restart/delete_direct).'
+          'Sub-action: instruction (save/delete), hook (append/dry_run), mcp (probe/add_direct/delete_direct/save_override/set_enabled/set_tool/restart), lsp (add_direct/save_config/set_enabled/restart/delete_direct).'
       },
       mode: { type: 'string', enum: ['create', 'update'], description: 'For upsert_markdown: create or update.' },
       idOrName: { type: 'string', description: 'For get: entry id or name.' },
       id: { type: 'string', description: 'Target server/entry identifier (e.g. plugin:<source>/<suite>/<server> or direct/<name>).' },
       name: {
         type: 'string',
-        description: 'Entry name (skills: flat kebab-case; commands: nested path + underscores; agents: nested kebab-case; output_styles: file stem; lsp: server key).'
+        description:
+          'Entry name (skills: flat kebab-case; commands: nested path + underscores; agents: nested kebab-case; output_styles: file stem; mcp: personal server key in ~/.agents/mcp.json; lsp: server key).'
       },
       description: { type: 'string', description: 'For upsert_markdown: concise summary.' },
       body: { type: 'string', description: 'For upsert_markdown: Markdown body.' },
@@ -1005,12 +1056,11 @@ export function mountMarketAuthorTool(ctx: Context, ports: MarketAuthorPorts): (
       config: {
         type: 'object',
         additionalProperties: true,
-        description: 'For mcp save_override or lsp add_direct/save_config: server configuration object (use ${credential:REF} for secrets).'
+        description: 'For mcp add_direct/save_override or lsp add_direct/save_config: server configuration object (use ${credential:REF} for secrets).'
       },
       policy: { type: 'object', additionalProperties: true, description: 'For mcp save_override: optional policy overrides (toolLoading, timeouts, disabledTools, auth).' },
       tool: { type: 'string', description: 'For mcp set_tool: tool name.' },
       enabled: { type: 'boolean', description: 'Target boolean enabled flag.' },
-      standalone: { type: 'boolean', description: 'If true on mcp, returns Host Connectors guidance for standalone personal MCPs.' },
       installedOnly: { type: 'boolean', description: 'For list (mcp/lsp): restrict to installed suites.' },
       workspace: { type: 'string', description: 'Absolute workspace path (defaults to current session workspace).' }
     },

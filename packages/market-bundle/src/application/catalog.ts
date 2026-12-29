@@ -682,6 +682,21 @@ export class Catalog implements MarketService {
     await this.mcp.setServerToolEnabled(suiteKey, serverKey, tool, enabled)
   }
 
+  /** Validate one personal MCP declaration without writing it. */
+  async validateMcpServer(name: string, config: unknown): Promise<void> {
+    await this.mcp.validatePersonalServer(name, config)
+  }
+
+  /** Create one personal MCP declaration in `~/.agents/mcp.json` without replacing others. */
+  async addMcpServer(name: string, config: unknown): Promise<void> {
+    await this.mcp.addServer(name, config)
+  }
+
+  /** Remove one personal MCP declaration from `~/.agents/mcp.json` and drop its stored policy. */
+  async removeMcpServer(name: string): Promise<void> {
+    await this.mcp.removeServer(name)
+  }
+
   /** Re-run the MCP reconcile pass without changing any catalog state. */
   async retryMounts(): Promise<void> {
     await this.mcp.retryMounts()

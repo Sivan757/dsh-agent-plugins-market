@@ -121,10 +121,9 @@ export function buildMcpStatus(
       const serverName = deriveServerName(suite, serverKey)
       const tools = observedByServer.get(serverName) ?? []
       const diagnostic = diagnosticsByKey.get(`${suiteKey}\u0000${serverKey}`)
-      const hostView = hostByServer.get(serverName)
-      // When a personal ~/.agents/mcp.json server is superseded by a same-named Host Connectors row,
-      // yield cleanly to the host-managed row instead of rendering duplicate cards.
-      if (isUserMcpSuite(suite) && diagnostic?.code === 'foreign-mount' && hostView !== undefined) continue
+      // The personal file is this plugin's own source of truth: a same-named host
+      // registration must not take over the row's status or hide its mount error.
+      const hostView = isUserMcpSuite(suite) ? undefined : hostByServer.get(serverName)
       claimedServers.add(serverName)
       const credentialRefs = [...new Set([...refs, ...(diagnostic?.credentialRefs ?? [])])].sort()
       // The declaration stays on the inventory when an override disables it:

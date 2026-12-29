@@ -78,7 +78,7 @@ Installing [dsh-agent-plugins-market](https://github.com/Sivan757/dsh-agent-plug
 - `plugin.json` follows the Agent Plugins v1 schema (`$schema` names the release); the `com.deepseek.harness` namespace is declared in `extensions` (`"schemaVersion": "1.0.0"`) and only then is the namespace directory read — see [the namespace guide](../docs/reference/harness-namespace-authoring.md).
 - Skills live at `skills/<name>/SKILL.md` — one level deep, matching the specification.
 - Namespaced extension surfaces: `com.deepseek.harness/commands/*.md`, `com.deepseek.harness/agents/*.md`, `com.deepseek.harness/output-styles/*.md`, `com.deepseek.harness/hooks/hooks.json`, and `com.deepseek.harness/lsp.json`.
-- Credentials are never written as literal values: standalone MCP servers live in Host Settings (**Plugins -> Connectors**), and secret values use `${credential:REF}` (or `${NAME}` inside `com.deepseek.harness` policy/override seams).
+- Credentials are never written as literal values: personal MCP servers live in `~/.agents/mcp.json` (maintained from the plugin's MCP panel), and secret values use `${credential:REF}` (or `${NAME}` inside `com.deepseek.harness` policy/override seams).
 
 ## License
 

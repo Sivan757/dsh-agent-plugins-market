@@ -15,7 +15,7 @@ Quick reference and troubleshooting guide for `dsh-agent-plugins-market` and Dee
 | **Commands** | Explicit slash prompts with `$ARGUMENTS` / `$1` | `commands/*.md` | `com.deepseek.harness/commands/*.md` |
 | **Agents** | Role cards invoked via `subagent_role` | `agents/*.md` | `com.deepseek.harness/agents/*.md` |
 | **Hooks** | Shell commands on 10 lifecycle events | `hooks/hooks.json` or `hooks.json` | `com.deepseek.harness/hooks/hooks.json` |
-| **MCP** | External tool servers (`stdio` / `streamable-http`) | Host Settings (`Plugins -> Connectors`) | `mcp.json` (+ `extensions["com.deepseek.harness"].mcpServers`) |
+| **MCP** | External tool servers (`stdio` / `streamable-http`) | `mcp.json` (`~/.agents/mcp.json`, Agent Plugins MCP panel) | `mcp.json` (+ `extensions["com.deepseek.harness"].mcpServers`) |
 | **LSP** | Language server diagnostics & navigation | `lsp.json` (`~/.agents/lsp.json`) | `com.deepseek.harness/lsp.json` |
 
 - **Output Styles**: Markdown files with `description` frontmatter under `~/.agents/output-styles/`, plugin `com.deepseek.harness/output-styles/`, or `.claude/output-styles/` (nearest wins). Selecting `default` turns styles off.
@@ -24,14 +24,15 @@ Quick reference and troubleshooting guide for `dsh-agent-plugins-market` and Dee
 ## 2. Conversational Tools: `agent_plugins_manage` vs `agent_plugins_author`
 
 - **`agent_plugins_manage`**: Marketplace & preset management — `search`, `inspect` (`suite`, `sources`, `presets`, `inventory`), `source` (`add`/`remove`/`refresh`), `plugin` (`install`/`uninstall`/`enable`/`disable`), and `preset` (`create`/`update`/`delete`/`set_default`/`select_session`).
-- **`agent_plugins_author`**: Authoring & service config — `list`, `get`, `upsert_markdown`/`delete_markdown` (`skills`, `agents`, `commands`, `output_styles`), `select_output_style`, `instruction` (`save`/`delete`), `hook` (`append`/`dry_run`), `mcp` (`probe`/`save_override`/`set_enabled`/`set_tool`/`restart`), and `lsp` (`add_direct`/`save_config`/`set_enabled`/`restart`/`delete_direct`).
+- **`agent_plugins_author`**: Authoring & service config — `list`, `get`, `upsert_markdown`/`delete_markdown` (`skills`, `agents`, `commands`, `output_styles`), `select_output_style`, `instruction` (`save`/`delete`), `hook` (`append`/`dry_run`), `mcp` (`probe`/`add_direct`/`delete_direct`/`save_override`/`set_enabled`/`set_tool`/`restart`), and `lsp` (`add_direct`/`save_config`/`set_enabled`/`restart`/`delete_direct`).
 - Both tools default mutating calls to **dry-run previews** until you confirm (`confirm: true`).
 
-## 3. Host Connectors vs Plugin MCP
+## 3. Personal, Plugin, and Host-managed MCP
 
-- **Personal standalone MCP servers**: Configure in **Host Settings (`Plugins -> Connectors`)**. They appear read-only in Agent Plugins MCP for status, `Probe`, `Retry`, and OAuth login.
+- **Personal standalone MCP servers**: Stored in `~/.agents/mcp.json` and maintained by the Agent Plugins extension (MCP panel or `agent_plugins_author` `mcp` `add_direct` / `delete_direct` / `save_override`); editing writes back to that file.
 - **Plugin MCP servers**: Defined in `mcp.json` (`stdio` or `streamable-http`; legacy `sse` fails closed with `unsupported-transport`). Global plugin MCP servers mount **`on-demand` by default** so only `load_tools` enters context until requested.
-- **Secrets**: Never put raw tokens in `mcp.json` or overrides — use **`${credential:REF}`** placeholders (`agent_plugins_author` `mcp` `save_override` or the MCP Credential editor).
+- **Host-managed MCP servers**: Registered with the host MCP manager; they appear read-only in the panel for status, `Probe`, `Retry`, and OAuth login.
+- **Secrets**: Never put raw tokens in `mcp.json`, `~/.agents/mcp.json`, or overrides — use **`${credential:REF}`** placeholders (`agent_plugins_author` `mcp` `save_override` or the MCP Credential editor).
 
 ## 4. LSP, Output Styles, Workspace Presets & Agent Routing
 

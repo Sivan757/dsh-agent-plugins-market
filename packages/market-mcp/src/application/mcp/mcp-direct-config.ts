@@ -1,21 +1,21 @@
 /**
- * Read-only compatibility loader for personal MCP declarations in
+ * Loader and writer for the personal MCP declarations this plugin owns in
  * `<agentsRoot>/mcp.json` (`~/.agents/mcp.json`).
  *
- * Personal standalone MCP configuration is migrating toward Host Connectors
- * (`@deepseek-ai/dsh-mcp-manager/server`). While that surface matures and lacks
- * an `~/.agents/mcp.json` importer, this loader keeps existing user-authored
- * servers operational under their top-level server names and yields gracefully
- * whenever a same-named server is configured in Host Connectors.
+ * The file is user-authored local data: entries keep their top-level server
+ * names, unknown keys survive an edit, and one malformed entry does not hide
+ * its healthy siblings. The panel and the authoring tool maintain its
+ * contents directly (add, edit, remove).
  *
  * @module application/mcp/mcp-direct-config
  */
 import { join } from 'node:path'
-import { MCP_SCHEMA_ID, readJsonFile, validateMcpJson } from '../../../../market-catalog/src/index.js'
+import { MCP_SCHEMA_ID, readJsonFile, validateMcpJson, writeJsonDocument } from '../../../../market-catalog/src/index.js'
 import { effectiveSurfaces, type McpSuiteConfig, type Suite } from '../../../../market-contracts/src/model/types.js'
 
 export const USER_MCP_SOURCE = '@user-mcp'
 export const USER_MCP_SUITE = 'user-mcp'
+const USER_MCP_SERVER_NAME = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/
 
 /** Whether one suite represents the user's personal `~/.agents/mcp.json` compatibility file. */
 export function isUserMcpSuite(suite: Pick<Suite, 'sourceId' | 'id'>): boolean {
@@ -25,6 +25,48 @@ export function isUserMcpSuite(suite: Pick<Suite, 'sourceId' | 'id'>): boolean {
 /** The user's personal MCP declaration file: `<agentsRoot>/mcp.json`. */
 export function userMcpPath(agentsRoot: string): string {
   return join(agentsRoot, 'mcp.json')
+}
+
+/** Reject names a new personal server cannot be stored under. */
+export function assertUserMcpServerName(name: string): void {
+  if (!USER_MCP_SERVER_NAME.test(name)) throw new Error('invalid MCP server name')
+}
+
+interface UserMcpRawDocument {
+  raw: Record<string, unknown>
+  servers: Record<string, unknown>
+}
+
+async function readUserMcpRaw(agentsRoot: string): Promise<UserMcpRawDocument> {
+  const raw = await readJsonFile(userMcpPath(agentsRoot))
+  if (raw === undefined) return { raw: { $schema: MCP_SCHEMA_ID, mcpServers: {} }, servers: {} }
+  if (!isRecord(raw)) throw new Error('mcp.json: root must be a JSON object')
+  const servers = raw['mcpServers']
+  if (servers !== undefined && !isRecord(servers)) throw new Error('mcp.json: mcpServers must be an object')
+  return { raw, servers: servers ?? {} }
+}
+
+/** Store one new personal MCP server, preserving every other document field. */
+export async function addUserMcpServer(agentsRoot: string, name: string, server: unknown): Promise<void> {
+  const { raw, servers } = await readUserMcpRaw(agentsRoot)
+  if (Object.hasOwn(servers, name)) throw new Error(`MCP server "${name}" already exists in ~/.agents/mcp.json`)
+  await writeJsonDocument(userMcpPath(agentsRoot), { ...raw, mcpServers: { ...servers, [name]: server } })
+}
+
+/** Replace one existing personal MCP server, preserving every other document field. */
+export async function saveUserMcpServer(agentsRoot: string, name: string, server: unknown): Promise<void> {
+  const { raw, servers } = await readUserMcpRaw(agentsRoot)
+  if (!Object.hasOwn(servers, name)) throw new Error(`MCP server "${name}" is not defined in ~/.agents/mcp.json`)
+  await writeJsonDocument(userMcpPath(agentsRoot), { ...raw, mcpServers: { ...servers, [name]: server } })
+}
+
+/** Remove one personal MCP server; a missing file or entry fails closed. */
+export async function removeUserMcpServer(agentsRoot: string, name: string): Promise<void> {
+  const { raw, servers } = await readUserMcpRaw(agentsRoot)
+  if (!Object.hasOwn(servers, name)) throw new Error(`MCP server "${name}" is not defined in ~/.agents/mcp.json`)
+  const next = { ...servers }
+  delete next[name]
+  await writeJsonDocument(userMcpPath(agentsRoot), { ...raw, mcpServers: next })
 }
 
 /**
