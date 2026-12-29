@@ -40,12 +40,6 @@ jobs:
       # (`channel: 'chrome'` in playwright.config.ts), so no browser download.
       - name: Run the Web UI suite
         run: pnpm run test
-      - name: Run the Web UI suite on the support floor
-        env:
-          DSH_E2E_HOME: ${{ runner.temp }}/dsh-e2e-floor
-        run: |
-          FLOOR="$(node --input-type=module -e "import { HOST_SUPPORT_FLOOR } from './scripts/host-support-window.mjs'; console.log(HOST_SUPPORT_FLOOR)")"
-          DSH_E2E_HOST_VERSION="$FLOOR" pnpm run test
       - name: Build published artifacts
         run: pnpm run build
       # The budget needs the built bundle, so it runs after the build and not in

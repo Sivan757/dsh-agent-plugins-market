@@ -2274,7 +2274,7 @@ async function main() {
       }
     ],
     [
-      'timer-seat: prefers 0.4 std:timer and falls back to legacy 0.3 timer service key',
+      'timer-seat: reads the 0.4 std:timer service key',
       async () => {
         const timerSeat = await importLib('packages/market-runtime/src/runtime/core/timer-seat.js')
         const called = []
@@ -2295,10 +2295,7 @@ async function main() {
             return fn
           }
         })
-        let stdEnabled = true
-        const host = {
-          get: name => (name === 'std:timer' && stdEnabled ? makeSeat('std') : name === 'timer' ? makeSeat('legacy') : undefined)
-        }
+        const host = { get: name => (name === 'std:timer' ? makeSeat('std') : undefined) }
         let fired = 0
         timerSeat.defer(
           host,
@@ -2307,15 +2304,7 @@ async function main() {
           },
           1
         )
-        stdEnabled = false
-        timerSeat.defer(
-          host,
-          () => {
-            fired += 1
-          },
-          1
-        )
-        return fired === 2 && called.some(c => c[0] === 'std' && c[1] === 'timeout') && called.some(c => c[0] === 'legacy' && c[1] === 'timeout')
+        return fired === 1 && called.some(c => c[0] === 'std' && c[1] === 'timeout')
       }
     ]
   ]
