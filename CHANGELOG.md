@@ -9,6 +9,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 <!-- The 0.5.0 section will be created by the first release-please PR, -->
 <!-- covering all commits after the v0.4.5 bootstrap-sha. -->
 
+## [0.19.1](https://github.com/Sivan757/dsh-agent-plugins-market/compare/dsh-agent-plugins-market-v0.19.0...dsh-agent-plugins-market-v0.19.1) (2026-12-29)
+
+
+### Features
+
+* **mcp,ui:** manage personal MCP servers in ~/.agents/mcp.json ([3740564](https://github.com/Sivan757/dsh-agent-plugins-market/commit/3740564ab4a82bdf8bbe84932b9b04ff5fe9ca30))
+* **mcp,ui:** manage personal MCP servers in ~/.agents/mcp.json ([81a513e](https://github.com/Sivan757/dsh-agent-plugins-market/commit/81a513eea532094e947ffd4ce583159ea075b927))
+
+
+### Miscellaneous Chores
+
+* **release:** pin this release to 0.19.1 ([26a8a0a](https://github.com/Sivan757/dsh-agent-plugins-market/commit/26a8a0ab1f1de199c5fd687d6e258ec6124954d1))
+
 ## [0.19.0](https://github.com/Sivan757/dsh-agent-plugins-market/compare/dsh-agent-plugins-market-v0.18.0...dsh-agent-plugins-market-v0.19.0) (2026-12-29)
 
 
