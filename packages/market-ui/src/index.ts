@@ -102,7 +102,7 @@ interface SuiteClientContext {
 }
 
 export const name = 'dsh-agent-plugins-market'
-export const inject = ['slots', 'locale', 'remote', 'remote.credentials']
+export const inject = ['slots', 'locale', 'remote', 'remote:credentials']
 const REQUIRED_PRIMITIVES = ['Button', 'Input', 'Modal', 'Toast', 'Tooltip'] as const
 
 /** Published composer seat after Permissions; blank and ongoing sessions share one icon entry. */
@@ -209,7 +209,7 @@ export function apply(ctx: SuiteClientContext): void {
       }
     }
   }
-  ctx.inject?.(['inputTriggers', 'sessions', 'remote.skills', 'sidebarRight'], resolved => {
+  ctx.inject?.(['inputTriggers', 'sessions', 'remote:skills', 'sidebarRight'], resolved => {
     const scoped = resolved as unknown as SkillRefreshServices
     if (!scoped.inputTriggers || !scoped.sessions || !scoped.remote?.skills || !scoped.sidebarRight) return
     catalog = createSkillCatalogRefresh({
